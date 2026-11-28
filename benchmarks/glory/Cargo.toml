@@ -7,15 +7,16 @@ publish = false
 rust-version = "1.95"
 
 license = "Apache-2.0"
+license-file = "../../LICENSE"
 
 [features]
 handwritten = []
 acceptance = []
 
 [dependencies]
-glory = { path = "../../crates/glory", default-features = false, features = ["dsl"] }
-wasm-bindgen = { version = "=0.2.130", features = ["enable-interning"] }
-web-sys = { version = "=0.3.107", features = ["Window", "Document", "Element"] }
+glory = { workspace = true, features = ["dsl"] }
+wasm-bindgen = { workspace = true, features = ["enable-interning"] }
+web-sys = { workspace = true, features = ["Window", "Document", "Element"] }
 
 [workspace]
 
@@ -32,3 +33,9 @@ codegen-units = 1
 panic = "abort"
 strip = "symbols"
 incremental = false
+
+[workspace.dependencies]
+# Versions and source locations are shared; features stay with each consumer.
+glory = { path = "../../crates/glory", default-features = false }
+wasm-bindgen = "=0.2.130"
+web-sys = "=0.3.107"
