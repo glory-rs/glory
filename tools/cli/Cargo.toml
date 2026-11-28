@@ -4,6 +4,7 @@ version = "0.9.1"
 edition = "2024"
 rust-version = "1.95"
 license = "Apache-2.0"
+license-file = "../../LICENSE"
 repository = "https://github.com/glory-rs/glory"
 description = "Project-local build and development tools for Glory semantic applications"
 readme = "README.md"
@@ -12,16 +13,26 @@ readme = "README.md"
 resolver = "3"
 
 [dependencies]
-serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.154"
-toml_edit = "0.25.17"
-sha2 = "0.11.1"
-notify = "8.2.1"
-ctrlc = "3.5.2"
-flate2 = { version = "1.1.10", default-features = false, features = ["rust_backend"] }
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+toml_edit = { workspace = true }
+sha2 = { workspace = true }
+notify = { workspace = true }
+ctrlc = { workspace = true }
+flate2 = { workspace = true, features = ["rust_backend"] }
 
 [lints.rust]
 unsafe_code = "forbid"
 
 [lints.clippy]
 all = "warn"
+
+[workspace.dependencies]
+# Versions and source locations are shared; features stay with each consumer.
+ctrlc = "3.5.2"
+flate2 = { version = "1.1.10", default-features = false }
+notify = "8.2.1"
+serde = "1.0.229"
+serde_json = "1.0.154"
+sha2 = "0.11.1"
+toml_edit = "0.25.17"

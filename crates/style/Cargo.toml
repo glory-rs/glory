@@ -6,6 +6,7 @@ authors.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+license-file.workspace = true
 description = "Backend independent style values for Glory semantic UI"
 
 [features]
@@ -13,7 +14,7 @@ default = []
 css = ["dep:cssparser"]
 
 [dependencies]
-cssparser = { version = "=0.38.0", optional = true }
+cssparser = { workspace = true, optional = true }
 
 [lints]
 workspace = true

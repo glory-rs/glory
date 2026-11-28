@@ -6,6 +6,7 @@ authors.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+license-file.workspace = true
 description = "Semantic rendering contracts and reference interpreter for Glory"
 
 [features]
@@ -13,7 +14,7 @@ default = []
 conformance = []
 
 [dependencies]
-glory-style = { path = "../style", version = "0.9.1" }
+glory-style = { workspace = true }
 
 [[bench]]
 name = "children_order"

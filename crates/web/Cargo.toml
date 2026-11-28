@@ -6,6 +6,7 @@ authors.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+license-file.workspace = true
 description = "Browser DOM and frame host for Glory semantic UI"
 
 [features]
@@ -16,19 +17,19 @@ resources = ["dep:glory-resource"]
 stream = ["resources", "hydrate"]
 
 [dependencies]
-glory-routing = { path = "../routing", version = "0.9.1", optional = true }
-glory-core = { path = "../core", version = "0.9.1" }
-glory-ui = { path = "../ui", version = "0.9.1" }
-glory-html = { path = "../html", version = "0.9.1" }
-glory-render = { path = "../render", version = "0.9.1" }
-glory-resource = { path = "../resource", version = "0.9.1", optional = true }
+glory-routing = { workspace = true, optional = true }
+glory-core = { workspace = true }
+glory-ui = { workspace = true }
+glory-html = { workspace = true }
+glory-render = { workspace = true }
+glory-resource = { workspace = true, optional = true }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-wasm-bindgen = "=0.2.130"
-js-sys = "=0.3.107"
-wasm-bindgen-futures = "=0.4.80"
-futures-util = { version = "0.3.34", default-features = false, features = ["std", "async-await"] }
-web-sys = { version = "=0.3.107", features = ["Window", "VisualViewport", "Document", "Node", "Element", "DomTokenList", "HtmlElement", "HtmlImageElement", "SvgElement", "HtmlInputElement", "File", "FileList", "Blob", "DragEvent", "DataTransfer", "Url", "HtmlTextAreaElement", "DocumentFragment", "Comment", "Text", "Event", "EventTarget", "AddEventListenerOptions", "SubmitEvent", "InputEvent", "KeyboardEvent", "MediaQueryList", "MediaQueryListEvent", "PointerEvent", "MouseEvent", "FocusEvent", "FocusOptions", "CompositionEvent", "ClipboardEvent", "Selection", "DomRect", "Range", "ResizeObserver", "ResizeObserverEntry", "ResizeObserverOptions", "ResizeObserverBoxOptions", "CssStyleDeclaration", "Performance", "console"] }
+wasm-bindgen = { workspace = true }
+js-sys = { workspace = true }
+wasm-bindgen-futures = { workspace = true }
+futures-util = { workspace = true, features = ["std", "async-await"] }
+web-sys = { workspace = true, features = ["Window", "VisualViewport", "Document", "Node", "Element", "DomTokenList", "HtmlElement", "HtmlImageElement", "SvgElement", "HtmlInputElement", "File", "FileList", "Blob", "DragEvent", "DataTransfer", "Url", "HtmlTextAreaElement", "DocumentFragment", "Comment", "Text", "Event", "EventTarget", "AddEventListenerOptions", "SubmitEvent", "InputEvent", "KeyboardEvent", "MediaQueryList", "MediaQueryListEvent", "PointerEvent", "MouseEvent", "FocusEvent", "FocusOptions", "CompositionEvent", "ClipboardEvent", "Selection", "DomRect", "Range", "ResizeObserver", "ResizeObserverEntry", "ResizeObserverOptions", "ResizeObserverBoxOptions", "CssStyleDeclaration", "Performance", "console"] }
 
 [lints]
 workspace = true

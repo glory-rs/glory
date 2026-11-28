@@ -7,6 +7,7 @@ publish = false
 rust-version = "1.95"
 
 license = "Apache-2.0"
+license-file = "../../LICENSE"
 
 [workspace]
 resolver = "3"
@@ -36,14 +37,14 @@ embed-stream-script = ["stream"]
 gen-snapshot = ["base", "glory/ssr", "glory/resources", "dep:serde_json"]
 
 [dependencies]
-glory = { path = "../../crates/glory", default-features = false, optional = true }
+glory = { workspace = true, optional = true }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-wasm-bindgen = "=0.2.130"
-web-sys = { version = "=0.3.107", features = ["Window", "Document", "Element", "HtmlElement", "Node"] }
+wasm-bindgen = { workspace = true }
+web-sys = { workspace = true, features = ["Window", "Document", "Element", "HtmlElement", "Node"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-serde_json = { version = "=1.0.154", optional = true }
+serde_json = { workspace = true, optional = true }
 
 [[bin]]
 name = "snapshot"
@@ -55,3 +56,10 @@ lto = true
 codegen-units = 1
 debug = false
 strip = "debuginfo"
+
+[workspace.dependencies]
+# Versions and source locations are shared; features stay with each consumer.
+glory = { path = "../../crates/glory", default-features = false }
+serde_json = "=1.0.154"
+wasm-bindgen = "=0.2.130"
+web-sys = "=0.3.107"

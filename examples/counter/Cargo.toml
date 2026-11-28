@@ -7,6 +7,7 @@ publish = false
 rust-version = "1.95"
 
 license = "Apache-2.0"
+license-file = "../../LICENSE"
 
 [workspace]
 resolver = "3"
@@ -36,8 +37,15 @@ path = "src/wry.rs"
 required-features = ["desktop-wry"]
 
 [dependencies]
-glory = { path = "../../crates/glory", default-features = false }
+glory = { workspace = true }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-wasm-bindgen = { version = "=0.2.130", optional = true }
-web-sys = { version = "=0.3.107", optional = true, features = ["Window", "Document", "Element"] }
+wasm-bindgen = { workspace = true, optional = true }
+web-sys = { workspace = true, optional = true, features = ["Window", "Document", "Element"] }
+
+[workspace.dependencies]
+# Versions and source locations are shared; features stay with each consumer.
+glory = { path = "../../crates/glory", default-features = false }
+glory-cli = { path = "../../tools/cli" }
+wasm-bindgen = "=0.2.130"
+web-sys = "=0.3.107"

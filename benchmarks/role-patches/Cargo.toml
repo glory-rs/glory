@@ -7,6 +7,7 @@ publish = false
 rust-version = "1.95"
 
 license = "Apache-2.0"
+license-file = "../../LICENSE"
 
 [workspace]
 
@@ -15,11 +16,11 @@ resolver = "3"
 crate-type = ["rlib", "cdylib"]
 
 [dependencies]
-glory-html = { path = "../../crates/html" }
-glory-render = { path = "../../crates/render" }
+glory-html = { workspace = true }
+glory-render = { workspace = true }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-wasm-bindgen = "=0.2.130"
+wasm-bindgen = { workspace = true }
 
 [profile.release]
 opt-level = 3
@@ -32,3 +33,9 @@ incremental = false
 
 [lints.rust]
 unsafe_code = "forbid"
+
+[workspace.dependencies]
+# Versions and source locations are shared; features stay with each consumer.
+glory-html = { path = "../../crates/html" }
+glory-render = { path = "../../crates/render" }
+wasm-bindgen = "=0.2.130"

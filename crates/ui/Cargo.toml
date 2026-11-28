@@ -6,12 +6,13 @@ authors.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+license-file.workspace = true
 description = "Pure Rust semantic widgets and windowed lists for Glory"
 
 [dependencies]
-glory-core = { path = "../core", version = "0.9.1" }
-glory-render = { path = "../render", version = "0.9.1" }
-glory-style = { path = "../style", version = "0.9.1" }
+glory-core = { workspace = true }
+glory-render = { workspace = true }
+glory-style = { workspace = true }
 
 [[bench]]
 name = "virtual_list"

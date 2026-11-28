@@ -7,13 +7,14 @@ publish = false
 rust-version = "1.95"
 
 license = "Apache-2.0"
+license-file = "../../../LICENSE"
 
 [features]
 rows = []
 
 [dependencies]
-dioxus = { version = "=0.7.10", default-features = false, features = ["web", "launch", "macro", "html", "signals", "hooks"] }
-wasm-bindgen = { version = "=0.2.130", features = ["enable-interning"] }
+dioxus = { workspace = true, features = ["web", "launch", "macro", "html", "signals", "hooks"] }
+wasm-bindgen = { workspace = true, features = ["enable-interning"] }
 
 [workspace]
 
@@ -26,3 +27,8 @@ codegen-units = 1
 panic = "abort"
 strip = "symbols"
 incremental = false
+
+[workspace.dependencies]
+# Versions and source locations are shared; features stay with each consumer.
+dioxus = { version = "=0.7.10", default-features = false }
+wasm-bindgen = "=0.2.130"

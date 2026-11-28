@@ -7,6 +7,7 @@ publish = false
 rust-version = "1.95"
 
 license = "Apache-2.0"
+license-file = "../../LICENSE"
 
 [workspace]
 resolver = "3"
@@ -44,14 +45,21 @@ menu-probe = []
 tags-probe = []
 
 [dependencies]
-counter = { path = "../counter" }
-glory = { path = "../../crates/glory", features = ["apace-shell", "apace-package"] }
+counter = { workspace = true }
+glory = { workspace = true, features = ["apace-shell", "apace-package"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
-jni = { version = "=0.22.4", default-features = false, optional = true }
+jni = { workspace = true, optional = true }
 
 [target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
-futures-timer = { version = "=3.0.4", optional = true }
+futures-timer = { workspace = true, optional = true }
 
 [lints.rust]
 unsafe_code = "deny"
+
+[workspace.dependencies]
+# Versions and source locations are shared; features stay with each consumer.
+counter = { path = "../counter" }
+futures-timer = "=3.0.4"
+glory = { path = "../../crates/glory" }
+jni = { version = "=0.22.4", default-features = false }
