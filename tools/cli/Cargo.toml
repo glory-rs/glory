@@ -31,7 +31,7 @@ all = "warn"
 # Versions and source locations are shared; features stay with each consumer.
 ctrlc = "3.5.2"
 flate2 = { version = "1.1.10", default-features = false }
-notify = "8.2.1"
+notify = "9.0.0"
 serde = "1.0.229"
 serde_json = "1.0.154"
 sha2 = "0.11.1"
