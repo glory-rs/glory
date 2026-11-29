@@ -8,6 +8,39 @@ pub enum RichCommand {
     Bold,
     Italic,
     Code,
+    ContinueLine,
+    Indent,
+    Outdent,
+}
+impl RichCommand {
+    /// Opt-in formatting and Markdown source shortcuts. Ordinary inputs keep
+    /// their native key behavior when no RichCommand interest is registered.
+    pub fn input_key(input: crate::KeyboardInput<'_>) -> Option<Self> {
+        if input.composing || input.repeat || input.alt {
+            return None;
+        }
+        let chord = input.control || input.meta;
+        if chord {
+            return match input.key.to_ascii_lowercase().as_str() {
+                "z" if input.shift => Some(Self::Redo),
+                "z" => Some(Self::Undo),
+                "y" => Some(Self::Redo),
+                "b" if !input.shift => Some(Self::Bold),
+                "i" if !input.shift => Some(Self::Italic),
+                "`" if !input.shift => Some(Self::Code),
+                "]" if !input.shift => Some(Self::Indent),
+                "[" if !input.shift => Some(Self::Outdent),
+                _ => None,
+            };
+        }
+        match input.key {
+            "Enter" if !input.shift => Some(Self::ContinueLine),
+            _ => None,
+        }
+    }
+    pub fn source_only(self) -> bool {
+        matches!(self, Self::ContinueLine | Self::Indent | Self::Outdent)
+    }
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RichEditorProps {

@@ -593,6 +593,17 @@ fn receive(dom: &Rc<Dom>, name: &str, event: web_sys::Event) -> Result<(), glory
             dom.queue(id, event);
         }
         "beforeinput" if entry.edit == EditKind::Text => {
+            if element.tag_name() == "TEXTAREA" && !element.has_attribute("readonly")
+                && !element.has_attribute("disabled") && !entry.editing.borrow().composing
+                && entry.interests.borrow().contains(&EventKind::RichCommand)
+                && let Some(input) = event.dyn_ref::<web_sys::InputEvent>()
+                && matches!(input.input_type().as_str(), "historyUndo" | "historyRedo")
+            {
+                let selection = super::input_edit::selection(&entry.control()?.into())?;
+                event.prevent_default();
+                dom.queue(id, Event::RichCommand { command: if input.input_type() == "historyUndo" { glory_render::RichCommand::Undo } else { glory_render::RichCommand::Redo }, selection: Some(selection), revision: entry.editing.borrow().revision });
+                return Ok(());
+            }
             super::input_edit::before(&entry, &element, &event)?;
         }
         "change" if entry.edit == EditKind::Select => {
@@ -653,6 +664,18 @@ fn receive(dom: &Rc<Dom>, name: &str, event: web_sys::Event) -> Result<(), glory
                         .map_err(backend)?
                         .is_some();
             if tags::key(dom, id, &entry, &element, &node, &event, key)? {
+                return Ok(());
+            }
+            if entry.edit == EditKind::Text && element.tag_name() == "TEXTAREA"
+                && !element.has_attribute("readonly") && !element.has_attribute("disabled")
+                && entry.interests.borrow().contains(&EventKind::RichCommand)
+                && let Some(command) = glory_render::RichCommand::input_key(KeyboardInput {
+                    key: &key.key(), control: key.ctrl_key(), meta: key.meta_key(), alt: key.alt_key(), shift: key.shift_key(), repeat: key.repeat(), composing: false, editable: true,
+                })
+            {
+                let selection = super::input_edit::selection(&entry.control()?.into())?;
+                event.prevent_default();
+                dom.queue(id, Event::RichCommand { command, selection: Some(selection), revision: entry.editing.borrow().revision });
                 return Ok(());
             }
             if element.has_attribute("data-gly-tree-item")

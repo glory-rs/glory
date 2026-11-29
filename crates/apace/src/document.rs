@@ -970,7 +970,7 @@ impl Dom {
             physical = self.doc.get_node(physical)?.parent?;
         }
     }
-    fn selection(&self, id: NodeId) -> Result<QueryValue, Error> {
+    pub(super) fn selection(&self, id: NodeId) -> Result<QueryValue, Error> {
         if self.range(id)?.edit != EditKind::Text {
             return Err(Error::Unsupported("selection requires a text input"));
         }

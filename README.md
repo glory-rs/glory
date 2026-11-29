@@ -19,6 +19,9 @@ Glory brings owned, fine-grained reactivity to browser interfaces, server-render
 HTML and native applications. Write widgets with Rust builders or the optional
 XML-like `view!` syntax, then select the rendering host in your application.
 
+The optional [`markdown` feature](docs/markdown-editing.md) adds source-preserving
+CommonMark/GFM editing, selection-aware commands and safe semantic previews.
+
 - **State with a lifetime.** `Cage`, `Bond` and `Vary` connect values to their
   consumers. Owners release bindings, callbacks and tasks when a widget retires.
 - **HTML where you want it.** Raw elements compile to shared templates and dynamic

@@ -548,6 +548,7 @@ pub(super) fn receive(
                         dom.queue(
                             id,
                             Event::RichCommand {
+                                selection: None,
                                 command: if input_type == "historyUndo" {
                                     glory_render::RichCommand::Undo
                                 } else {
@@ -647,6 +648,7 @@ pub(super) fn receive(
                 dom.queue(
                     id,
                     Event::RichCommand {
+                        selection: None,
                         command,
                         revision: entry.editing.borrow().revision,
                     },
