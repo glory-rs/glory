@@ -957,7 +957,11 @@ impl WireEvent {
             Self::RichRejected { revision } => Event::RichRejected {
                 revision: protocol::integer(&revision)?,
             },
-            Self::RichCommand { revision, command, selection } => Event::RichCommand {
+            Self::RichCommand {
+                revision,
+                command,
+                selection,
+            } => Event::RichCommand {
                 selection: selection.map(Into::into),
                 revision: protocol::integer(&revision)?,
                 command: match command.as_str() {

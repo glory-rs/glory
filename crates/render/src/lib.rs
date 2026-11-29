@@ -1248,15 +1248,40 @@ impl Event {
         if let Self::RichRejected { revision } | Self::RichCommand { revision, .. } = self {
             let current = match node.props {
                 Props::RichEditor(editor) => {
-                    if let Self::RichCommand { command, .. } = self && command.source_only() { return Err(Error::InvalidEvent("source command requires a multiline input")); }
-                    if let Self::RichCommand { selection: Some(_), .. } = self { return Err(Error::InvalidEvent("rich command cannot carry a source selection")); }
+                    if let Self::RichCommand { command, .. } = self
+                        && command.source_only()
+                    {
+                        return Err(Error::InvalidEvent(
+                            "source command requires a multiline input",
+                        ));
+                    }
+                    if let Self::RichCommand {
+                        selection: Some(_), ..
+                    } = self
+                    {
+                        return Err(Error::InvalidEvent(
+                            "rich command cannot carry a source selection",
+                        ));
+                    }
                     editor.revision
                 }
-                Props::Input(input) if input.multiline && matches!(self, Self::RichCommand { .. }) => {
-                    if let Self::RichCommand { selection: Some(selection), .. } = self { selection.validate(1_048_576)?; }
+                Props::Input(input)
+                    if input.multiline && matches!(self, Self::RichCommand { .. }) =>
+                {
+                    if let Self::RichCommand {
+                        selection: Some(selection),
+                        ..
+                    } = self
+                    {
+                        selection.validate(1_048_576)?;
+                    }
                     input.revision
-                },
-                _ => return Err(Error::InvalidEvent("formatting command requires its editor")),
+                }
+                _ => {
+                    return Err(Error::InvalidEvent(
+                        "formatting command requires its editor",
+                    ));
+                }
             };
             if *revision > current {
                 return Err(Error::InputRevision {
