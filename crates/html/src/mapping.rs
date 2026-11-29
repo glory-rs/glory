@@ -95,6 +95,9 @@ fn view_tag(
                 "th"
             }
             glory_render::DocumentPart::TableCell => "td",
+            glory_render::DocumentPart::Strong => "strong",
+            glory_render::DocumentPart::Emphasis => "em",
+            glory_render::DocumentPart::Strikethrough => "del",
         };
     }
     if let Some(part) = part {

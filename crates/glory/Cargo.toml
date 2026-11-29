@@ -12,6 +12,7 @@ autotests = false
 
 [features]
 default = []
+markdown = ["glory-ui/markdown"]
 dsl = ["web", "dep:glory-view-macros"]
 css = ["glory-style/css", "glory-html?/css", "glory-ssr?/css", "glory-apace?/css", "glory-wry?/css"]
 html = ["dep:glory-html"]

@@ -864,6 +864,58 @@ fn native_keyboard_queues_real_commands_and_preserves_composition_and_shift_ente
 }
 
 #[test]
+fn native_markdown_shortcuts_capture_the_real_source_selection_without_business_reentry() {
+    let mut app = WindowApp::new();
+    let reference = app.app.scope().cage(None);
+    let seen = Rc::new(RefCell::new(Vec::new()));
+    let output = seen.clone();
+    app.mount(
+        input()
+            .multiline(true)
+            .value("中文😀")
+            .node_ref(reference)
+            .on(EventKind::RichCommand, move |event| {
+                output.borrow_mut().push(event)
+            }),
+    )
+    .unwrap();
+    tick(&mut app);
+    let id = reference.get().unwrap();
+    native_focus(&mut app, id);
+    app.app
+        .scope()
+        .set_input_selection(
+            id,
+            glory_render::TextSelection {
+                start: 0,
+                end: 4,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    tick(&mut app);
+    key(&mut app, "b", Modifiers::CONTROL, false, false);
+    assert!(seen.borrow().is_empty());
+    tick(&mut app);
+    assert!(matches!(
+        seen.borrow().last(),
+        Some(Event::RichCommand {
+            command: glory_render::RichCommand::Bold,
+            selection: Some(glory_render::TextSelection {
+                start: 0,
+                end: 4,
+                ..
+            }),
+            ..
+        })
+    ));
+    seen.borrow_mut().clear();
+    key(&mut app, "Enter", Modifiers::empty(), true, false);
+    tick(&mut app);
+    assert!(seen.borrow().is_empty());
+}
+
+#[test]
 fn native_drag_uses_real_pointer_hit_testing_and_delivers_drop_to_sibling() {
     let mut app = WindowApp::new();
     app.renderer.set_viewport(400, 300, 1.).unwrap();

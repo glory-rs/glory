@@ -31,6 +31,9 @@ fn document_and_inline_kinds_keep_their_intrinsic_tags_and_cannot_be_replaced() 
         (DocumentPart::DescriptionList, "dl"),
         (DocumentPart::Term, "dt"),
         (DocumentPart::Definition, "dd"),
+        (DocumentPart::Strong, "strong"),
+        (DocumentPart::Emphasis, "em"),
+        (DocumentPart::Strikethrough, "del"),
     ] {
         let mut d = document(part);
         d.name = Some("Named content".into());

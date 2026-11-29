@@ -9,10 +9,15 @@ license.workspace = true
 license-file.workspace = true
 description = "Pure Rust semantic widgets and windowed lists for Glory"
 
+[features]
+default = []
+markdown = ["dep:pulldown-cmark"]
+
 [dependencies]
 glory-core = { workspace = true }
 glory-render = { workspace = true }
 glory-style = { workspace = true }
+pulldown-cmark = { workspace = true, optional = true }
 
 [[bench]]
 name = "virtual_list"

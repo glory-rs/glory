@@ -957,7 +957,12 @@ impl WireEvent {
             Self::RichRejected { revision } => Event::RichRejected {
                 revision: protocol::integer(&revision)?,
             },
-            Self::RichCommand { revision, command } => Event::RichCommand {
+            Self::RichCommand {
+                revision,
+                command,
+                selection,
+            } => Event::RichCommand {
+                selection: selection.map(Into::into),
                 revision: protocol::integer(&revision)?,
                 command: match command.as_str() {
                     "undo" => RichCommand::Undo,
@@ -965,6 +970,9 @@ impl WireEvent {
                     "bold" => RichCommand::Bold,
                     "italic" => RichCommand::Italic,
                     "code" => RichCommand::Code,
+                    "continue_line" => RichCommand::ContinueLine,
+                    "indent" => RichCommand::Indent,
+                    "outdent" => RichCommand::Outdent,
                     _ => return Err(Error::InvalidEvent("Wry rich command")),
                 },
             },

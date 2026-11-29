@@ -624,6 +624,9 @@ pub enum Event {
     RichCommand {
         command: RichCommand,
         revision: u64,
+        /// Source inputs capture the exact selection at keydown; rich editors
+        /// continue to use their independently accepted rich selection.
+        selection: Option<TextSelection>,
     },
     /// Current physical content exceeded the finite rich document grammar or
     /// budgets. The host restores its accepted value before publishing this.
@@ -899,11 +902,25 @@ impl EventKind {
         }
         if matches!(
             self,
-            Self::RichEdit | Self::RichSelection | Self::RichRejected | Self::RichCommand
+            Self::RichEdit | Self::RichSelection | Self::RichRejected
         ) && !matches!(node.props, Props::RichEditor(_))
         {
             return Err(Error::InvalidProps(
                 "rich observations require a RichEditor",
+            ));
+        }
+        if self == Self::RichCommand
+            && !matches!(
+                node.props,
+                Props::RichEditor(_)
+                    | Props::Input(InputProps {
+                        multiline: true,
+                        ..
+                    })
+            )
+        {
+            return Err(Error::InvalidProps(
+                "formatting commands require a rich editor or multiline input",
             ));
         }
         if self == Self::Swipe
@@ -1229,12 +1246,46 @@ impl Event {
             return Err(Error::InvalidEvent("undeclared display activation slot"));
         }
         if let Self::RichRejected { revision } | Self::RichCommand { revision, .. } = self {
-            let Props::RichEditor(editor) = node.props else {
-                return Err(Error::InvalidEvent("rich rejection requires its editor"));
+            let current = match node.props {
+                Props::RichEditor(editor) => {
+                    if let Self::RichCommand { command, .. } = self
+                        && command.source_only()
+                    {
+                        return Err(Error::InvalidEvent(
+                            "source command requires a multiline input",
+                        ));
+                    }
+                    if let Self::RichCommand {
+                        selection: Some(_), ..
+                    } = self
+                    {
+                        return Err(Error::InvalidEvent(
+                            "rich command cannot carry a source selection",
+                        ));
+                    }
+                    editor.revision
+                }
+                Props::Input(input)
+                    if input.multiline && matches!(self, Self::RichCommand { .. }) =>
+                {
+                    if let Self::RichCommand {
+                        selection: Some(selection),
+                        ..
+                    } = self
+                    {
+                        selection.validate(1_048_576)?;
+                    }
+                    input.revision
+                }
+                _ => {
+                    return Err(Error::InvalidEvent(
+                        "formatting command requires its editor",
+                    ));
+                }
             };
-            if *revision > editor.revision {
+            if *revision > current {
                 return Err(Error::InputRevision {
-                    current: editor.revision,
+                    current,
                     incoming: *revision,
                 });
             }

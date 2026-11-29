@@ -11,6 +11,8 @@ mod control;
 pub mod each;
 pub use each::{Each, EachBuilder, each};
 mod input;
+#[cfg(feature = "markdown")]
+pub mod markdown;
 mod plan;
 pub use plan::{Plan, PlanInstance, PlanPart, plan};
 pub mod list;

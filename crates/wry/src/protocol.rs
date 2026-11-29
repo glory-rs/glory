@@ -156,6 +156,8 @@ pub enum WireEvent {
     RichCommand {
         revision: String,
         command: String,
+        #[serde(default)]
+        selection: Option<WireSelection>,
     },
     Sheet {
         revision: String,

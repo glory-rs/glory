@@ -63,11 +63,11 @@ accesskit_consumer = "=0.39.2"
 anyrender = "=0.14.0"
 anyrender_vello_cpu = "=0.18.0"
 anyrender_vello_hybrid = "=0.11.0"
-apace-dom = { version = "=0.4.0", path = "../apace/packages/apace-dom", default-features = false }
-apace-paint = { version = "=0.4.0", path = "../apace/packages/apace-paint", default-features = false }
-apace-shell = { version = "=0.4.0", path = "../apace/packages/apace-shell", default-features = false }
-apace-traits = { version = "=0.4.0", path = "../apace/packages/apace-traits", default-features = false }
-apace_accesskit = { version = "=0.2.3", path = "../apace/packages/apace_accesskit" }
+apace-dom = { version = "=0.4.0", default-features = false }
+apace-paint = { version = "=0.4.0", default-features = false }
+apace-shell = { version = "=0.4.0", default-features = false }
+apace-traits = { version = "=0.4.0", default-features = false }
+apace_accesskit = "=0.2.3"
 arboard = { version = "=3.7.0", default-features = false }
 cap-fs-ext = "=3.4.6"
 cap-std = "=3.4.6"
@@ -105,6 +105,7 @@ peniko = "=0.6.1"
 percent-encoding = "2.3.2"
 png = "0.18.1"
 proc-macro2 = "1.0.107"
+pulldown-cmark = { version = "=0.13.6", default-features = false }
 quote = "1.0.47"
 rcgen = { version = "0.14.10", default-features = false }
 reqwest = { version = "0.13.5", default-features = false }
@@ -124,5 +125,5 @@ url = "2.5.8"
 wasm-bindgen = "=0.2.130"
 wasm-bindgen-futures = "=0.4.80"
 web-sys = "=0.3.107"
-wingy = { version = "=0.31.2", path = "../wingy/wingy" }
+wingy = "=0.31.2"
 wry = "=0.57.1"

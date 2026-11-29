@@ -1,0 +1,9 @@
+# Local engine development stays checkout-local. Cargo does not inherit this
+# file when Glory is consumed as a Git dependency from another application.
+[patch.crates-io]
+apace-dom = { path = "../apace/packages/apace-dom" }
+apace-paint = { path = "../apace/packages/apace-paint" }
+apace-shell = { path = "../apace/packages/apace-shell" }
+apace-traits = { path = "../apace/packages/apace-traits" }
+apace_accesskit = { path = "../apace/packages/apace_accesskit" }
+wingy = { path = "../wingy/wingy" }

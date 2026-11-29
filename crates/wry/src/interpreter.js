@@ -682,6 +682,9 @@ function gloryWry(config, factories) {
         if(e.prevent || element.tagName==="A") domEvent.preventDefault();
         if(observed(e,"Activate")) event(e,{kind:"activate"});break;
       case "beforeinput":
+        if(e.edit==="Text" && input.tagName==="TEXTAREA" && !disabled && !input.readOnly && !e.composing && e.interests.has("RichCommand") && ["historyUndo","historyRedo"].includes(domEvent.inputType)) {
+          domEvent.preventDefault();event(e,{kind:"rich_command",command:domEvent.inputType==="historyUndo"?"undo":"redo",revision:e.revision,selection:{start:input.selectionStart,end:input.selectionEnd,direction:input.selectionDirection}});return;
+        }
         if(e.edit==="Text" && !disabled && !input.readOnly && e.interests.has("InputEdit")) {
           const selection=textSelection(input,Number(element.dataset.glyInputEdit));
           const type=domEvent.inputType || "";
@@ -719,6 +722,13 @@ function gloryWry(config, factories) {
         if(keyboard.key(domEvent,e) || domEvent.defaultPrevented || domEvent.isComposing || e.composing || domEvent.altKey) return;
         const key=domEvent.key,editable=e.edit==="Text";
         const chord=domEvent.ctrlKey || domEvent.metaKey;
+        if(editable && element.tagName==="TEXTAREA" && !element.readOnly && !element.disabled && e.interests.has("RichCommand") && !domEvent.repeat) {
+          const lower=key.toLowerCase();
+          const command=chord ? ({z:domEvent.shiftKey?"redo":"undo",y:"redo",b:!domEvent.shiftKey&&"bold",i:!domEvent.shiftKey&&"italic","`":"code","]":"indent","[":"outdent"})[lower] : key==="Enter"&&!domEvent.shiftKey?"continue_line":null;
+          if(command && typeof element.selectionStart==="number") {
+            domEvent.preventDefault();event(e,{kind:"rich_command",command,revision:e.revision,selection:{start:element.selectionStart,end:element.selectionEnd,direction:element.selectionDirection}});return;
+          }
+        }
         const boundary=domEvent.target.closest?.("[data-gly-navigation]");
         const virtual=element.closest("[data-gly-virtual=root]");
         if(!boundary && !editable && e.edit!=="Select" && !domEvent.ctrlKey && !domEvent.metaKey && !domEvent.shiftKey &&

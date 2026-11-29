@@ -993,10 +993,12 @@ impl Memory {
         }
         if let Event::RichCommand { revision, .. } | Event::RichRejected { revision } = event {
             event.validate_payload(id, &target.descriptor)?;
-            let Props::RichEditor(editor) = target.descriptor.view().props else {
-                unreachable!()
+            let current = match target.descriptor.view().props {
+                Props::RichEditor(editor) => editor.revision,
+                Props::Input(input) => input.revision,
+                _ => unreachable!(),
             };
-            return Ok(*revision == editor.revision
+            return Ok(*revision == current
                 && Self::active_in(nodes, id)
                 && Self::enabled_in(nodes, id)
                 && interactive()

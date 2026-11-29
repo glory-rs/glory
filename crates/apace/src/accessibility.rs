@@ -1380,6 +1380,9 @@ fn role(d: glory_render::DescriptorView<'_>) -> AxRole {
             glory_render::DocumentPart::ColumnHeader => AxRole::ColumnHeader,
             glory_render::DocumentPart::RowHeader => AxRole::RowHeader,
             glory_render::DocumentPart::TableCell => AxRole::Cell,
+            glory_render::DocumentPart::Strong
+            | glory_render::DocumentPart::Emphasis
+            | glory_render::DocumentPart::Strikethrough => AxRole::GenericContainer,
         };
     }
     if let Some(part) = d.field_part() {

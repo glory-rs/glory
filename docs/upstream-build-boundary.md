@@ -6,6 +6,12 @@ in the consumer repository. The declared rendering engines in
 `docs/engine-forks.json` use sibling sources for Apace, Takia and Wingy during
 coordinated development, and checksum-verified registry packages for Stylo.
 
+Engine dependencies in the library manifests specify exact registry versions.
+Checkout-local patches in `.cargo/config.toml` select the declared engine siblings
+for coordinated development. Cargo does not propagate that configuration into a
+Git consumer, so applications can pin a Glory Git revision without recreating
+Glory's sibling directory layout. Keep engine paths out of library manifests.
+
 `scripts/library_lockfiles.py` prepares only the explicit `LIBRARY_MANIFESTS`
 workspaces. It does not discover nested Cargo projects or resolve peer-framework
 comparison fixtures. Jobs can select their own workspace with repeatable

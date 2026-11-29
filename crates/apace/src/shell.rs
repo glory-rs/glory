@@ -1007,6 +1007,44 @@ fn keyboard(state: &mut State, target: EngineId, key: &ApaceKeyEvent) -> bool {
             )
         });
         let key_name = key.key.to_string();
+        if state.focused == Some(origin)
+            && state
+                .subscriptions
+                .contains(&(origin, EventKind::RichCommand))
+            && state.mapper.tree().enabled(origin)
+            && let Ok(node) = state.mapper.tree().node(origin)
+            && !node.descriptor.view().readonly()
+            && let glory_render::Props::Input(input) = node.descriptor.view().props
+            && input.multiline
+            && let Some(command) =
+                glory_render::RichCommand::input_key(glory_render::KeyboardInput {
+                    key: &key_name,
+                    control: key.modifiers.contains(Modifiers::CONTROL),
+                    meta: key.modifiers.contains(Modifiers::META),
+                    alt: key.modifiers.contains(Modifiers::ALT),
+                    shift: key.modifiers.contains(Modifiers::SHIFT),
+                    repeat: key.is_auto_repeating,
+                    composing: false,
+                    editable: true,
+                })
+            && let Ok(glory_render::QueryValue::Selection { start, end }) =
+                state.dom.selection(origin)
+        {
+            let revision = input.revision;
+            state.inputs.push(Input::Event {
+                node: origin,
+                event: Event::RichCommand {
+                    command,
+                    revision,
+                    selection: Some(glory_render::TextSelection {
+                        start,
+                        end,
+                        ..Default::default()
+                    }),
+                },
+            });
+            return true;
+        }
         #[cfg(feature = "clipboard")]
         if clipboard_io::editor::key(state, origin, target, key, &key_name) {
             return true;

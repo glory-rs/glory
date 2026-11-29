@@ -21,6 +21,9 @@ pub enum DocumentPart {
     ColumnHeader,
     RowHeader,
     TableCell,
+    Strong,
+    Emphasis,
+    Strikethrough,
 }
 
 /// The parent is the nearest boxed parent, crossing only boxless Groups. A
