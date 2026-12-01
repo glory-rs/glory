@@ -548,7 +548,7 @@ impl Emitter {
                 ) {
                     return Err(syn::Error::new(
                         path.span(),
-                        "unsupported HTML tag; current display profile supports div, span and button",
+                        "unsupported HTML tag in the display template",
                     ));
                 }
                 if match parent {

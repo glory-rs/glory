@@ -18,15 +18,10 @@ homepage = "https://glory.taidge.org"
 repository = "https://github.com/glory-rs/glory"
 documentation = "https://docs.rs/glory/"
 readme = "./README.md"
-keywords = ["http", "async", "web", "framework", "server"]
+keywords = ["ui", "gui", "reactive", "wasm", "ssr"]
 license = "Apache-2.0"
 license-file = "LICENSE"
-categories = [
-  "web-programming::http-server",
-  "web-programming::websocket",
-  "network-programming",
-  "asynchronous",
-]
+categories = ["gui", "wasm", "web-programming"]
 
 [profile.release]
 codegen-units = 1
