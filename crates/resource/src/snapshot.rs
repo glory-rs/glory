@@ -52,6 +52,7 @@ struct Wire {
 pub struct Snapshot {
     pub(crate) records: Vec<Record>,
     pub(crate) limits: Limits,
+    seeded_bytes: Option<usize>,
 }
 impl Default for Snapshot {
     fn default() -> Self {
@@ -63,6 +64,7 @@ impl Snapshot {
         Self {
             records: Vec::new(),
             limits,
+            seeded_bytes: None,
         }
     }
     pub fn len(&self) -> usize {
@@ -85,6 +87,7 @@ impl Snapshot {
         let snapshot = Self {
             records: wire.records,
             limits,
+            seeded_bytes: None,
         };
         snapshot.validate()?;
         Ok(snapshot)
@@ -122,11 +125,20 @@ impl Snapshot {
             return Err(Error::Limit("snapshot records"));
         }
         let record = encode(name, schema, key, result)?;
+        // Imported and registry-built snapshots can start with existing records.
+        // Measure their canonical wire representation once, on the first seed.
+        let previous = match self.seeded_bytes {
+            Some(bytes) => bytes,
+            None => self.to_json()?.len(),
+        };
+        let record_bytes = serde_json::to_vec(&record)?.len();
+        let bytes = previous
+            .checked_add(usize::from(!self.records.is_empty()))
+            .and_then(|base| base.checked_add(record_bytes))
+            .filter(|bytes| *bytes <= self.limits.bytes)
+            .ok_or(Error::Limit("snapshot bytes"))?;
         self.records.push(record);
-        if let Err(error) = self.to_json() {
-            self.records.pop();
-            return Err(error);
-        }
+        self.seeded_bytes = Some(bytes);
         Ok(())
     }
     fn validate(&self) -> Result<(), Error> {
@@ -158,4 +170,29 @@ pub(crate) fn encode<K: Serialize, T: Serialize, E: Serialize>(
             Err(error) => Outcome::Failed(serde_json::to_value(error)?),
         },
     })
+}
+
+#[cfg(test)]
+mod budget_tests {
+    use super::*;
+
+    #[test]
+    fn incremental_budget_matches_canonical_json_after_import_and_rejection() {
+        let mut sample = Snapshot::default();
+        let seed = |s: &mut Snapshot, name: &str, text: &str| {
+            s.seed::<_, _, ()>(name, "v1", &name, Ok(&text))
+        };
+        seed(&mut sample, "first", "中文\\\"").unwrap();
+        let imported = sample.to_json().unwrap();
+        seed(&mut sample, "second", "🦀").unwrap();
+        let expected = sample.to_json().unwrap();
+        let limits = Limits {
+            bytes: expected.len(),
+            ..Limits::default()
+        };
+        let mut actual = Snapshot::from_json(&imported, limits).unwrap();
+        assert!(seed(&mut actual, "second", "🦀x").is_err());
+        seed(&mut actual, "second", "🦀").unwrap();
+        assert_eq!(actual.to_json().unwrap(), expected);
+    }
 }
