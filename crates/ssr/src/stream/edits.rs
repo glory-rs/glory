@@ -16,9 +16,8 @@ struct Declaration {
 
 pub(super) struct Edits {
     keys: HashMap<NodeId, u64>,
-    pub values: Vec<Value>,
+    encoded: Vec<u8>,
     pub recording: bool,
-    bytes: usize,
     limit: usize,
     queue: Rc<Queue>,
     frames: HashMap<NodeId, Rc<Frame>>,
@@ -29,9 +28,8 @@ impl Edits {
     pub fn new(limit: usize) -> Self {
         Self {
             keys: HashMap::new(),
-            values: Vec::new(),
+            encoded: Vec::new(),
             recording: false,
-            bytes: 0,
             limit,
             queue: Rc::default(),
             frames: HashMap::new(),
@@ -39,9 +37,8 @@ impl Edits {
             declarations: HashMap::new(),
         }
     }
-    pub fn take(&mut self) -> Vec<Value> {
-        self.bytes = 0;
-        std::mem::take(&mut self.values)
+    pub fn take(&mut self) -> String {
+        String::from_utf8(std::mem::take(&mut self.encoded)).expect("JSON is UTF-8")
     }
     pub fn clear(&mut self) {
         self.frames.clear();
@@ -49,8 +46,7 @@ impl Edits {
         self.declarations.clear();
         self.queue.take();
         self.keys = HashMap::new();
-        self.values = Vec::new();
-        self.bytes = 0;
+        self.encoded = Vec::new();
     }
     pub fn ids(&self) -> Vec<NodeId> {
         self.keys.keys().copied().collect()
@@ -102,17 +98,19 @@ impl Edits {
         Ok(value)
     }
     fn push(&mut self, value: Value) -> Result<(), Error> {
-        let bytes = serde_json::to_vec(&value)
-            .map_err(|error| Error::Backend(error.to_string()))?
-            .len();
-        self.bytes = self
-            .bytes
-            .checked_add(bytes + 1)
-            .ok_or(Error::InvalidProps("stream edit size exhausted"))?;
-        if self.bytes > self.limit {
+        let start = self.encoded.len();
+        if start != 0 {
+            self.encoded.push(b',');
+        }
+        if let Err(error) = serde_json::to_writer(&mut self.encoded, &value) {
+            self.encoded.truncate(start);
+            return Err(Error::Backend(error.to_string()));
+        }
+        // The wire budget charges one separator per operation, including the first.
+        if self.encoded.len() >= self.limit {
+            self.encoded.truncate(start);
             return Err(Error::InvalidProps("stream edit chunk byte limit"));
         }
-        self.values.push(value);
         Ok(())
     }
     pub fn flush_display(&mut self) -> Result<(), Error> {
