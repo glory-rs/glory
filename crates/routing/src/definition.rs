@@ -525,15 +525,13 @@ impl Routes {
         }
     }
     pub fn resolve(&self, location: &Location) -> Result<MatchPlan> {
-        let validated = Location::parse_with(&location.to_string(), self.0.limits)?;
-        let path = validated.path();
+        location.validate_for(self.0.limits)?;
+        let path = location.path();
         let path = path
             .strip_prefix(&self.0.base)
             .filter(|rest| rest.is_empty() || rest.starts_with('/'))
             .ok_or(Error::OutsideBase)?;
-        let relative =
-            Location::parse_with(if path.is_empty() { "/" } else { path }, self.0.limits)?;
-        let values = relative.segments()?;
+        let values = Location::path_segments(path)?;
         let trailing = path.ends_with('/') && !values.is_empty();
         let mut steps = 0;
         let mut best: Option<(&Leaf, Params, Vec<u8>, Omissions)> = None;
