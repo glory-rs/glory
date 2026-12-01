@@ -17,7 +17,10 @@ pub trait Source: sealed::Source + 'static {
     type Data: 'static;
     type Ownership: super::Ownership;
     fn validate(&self, runtime: RuntimeId) -> Result;
-    fn refresh(&mut self, mounted: impl Fn(&Self::Key) -> bool) -> Result<usize>;
+    fn refresh(&mut self) -> Result<usize> {
+        self.refresh_with(|_| false)
+    }
+    fn refresh_with(&mut self, mounted: impl Fn(&Self::Key) -> bool) -> Result<usize>;
     fn key(&self, index: usize) -> Self::Key;
     fn prepare(&self, index: usize, key: &Self::Key) -> Result<Self::Seed>;
     fn row(&self, seed: Self::Seed, owner: &CoreScope) -> (Self::Row, Self::Data);
@@ -71,7 +74,7 @@ impl<K: Clone + Eq + Hash + 'static, T: 'static> Source for Members<K, T> {
         }
         Ok(())
     }
-    fn refresh(&mut self, mounted: impl Fn(&u64) -> bool) -> Result<usize> {
+    fn refresh_with(&mut self, mounted: impl Fn(&u64) -> bool) -> Result<usize> {
         // Snapshot new tokens before any row factory can mutate the list.
         self.tokens = self.source.try_with_order(|order| {
             order
@@ -194,7 +197,7 @@ where
     fn validate(&self, runtime: RuntimeId) -> Result {
         validate(&self.source, runtime)
     }
-    fn refresh(&mut self, _: impl Fn(&K) -> bool) -> Result<usize> {
+    fn refresh_with(&mut self, _: impl Fn(&K) -> bool) -> Result<usize> {
         self.items = self.source.try_get()?;
         Ok(self.items.len())
     }
@@ -260,8 +263,8 @@ impl<S: Initial> Source for Seeds<S> {
     fn validate(&self, runtime: RuntimeId) -> Result {
         self.0.validate(runtime)
     }
-    fn refresh(&mut self, mounted: impl Fn(&Self::Key) -> bool) -> Result<usize> {
-        self.0.refresh(mounted)
+    fn refresh_with(&mut self, mounted: impl Fn(&Self::Key) -> bool) -> Result<usize> {
+        self.0.refresh_with(mounted)
     }
     fn key(&self, index: usize) -> Self::Key {
         self.0.key(index)
