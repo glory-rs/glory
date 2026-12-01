@@ -335,3 +335,39 @@ fn invalid_definitions_base_boundaries_slash_and_limits() {
     assert!(Location::parse("/a#").unwrap().fragment().is_some());
     assert!(Location::parse("/a").unwrap().fragment().is_none());
 }
+
+#[test]
+fn matching_checks_builder_values_and_route_specific_limits() {
+    let root = Location::parse("/app").unwrap();
+    for location in [
+        root.clone(),
+        Location::parse("/app?x=%E4%B8%AD#section").unwrap(),
+        root.clone().with_query("x", "\n"),
+        root.clone().with_fragment("\0"),
+        root.clone().with_query("x", "1").with_query("y", "2"),
+        root.clone().with_query("x", "a long query"),
+    ] {
+        for limits in [
+            Limits::default(),
+            Limits {
+                url_bytes: 9,
+                ..Limits::default()
+            },
+            Limits {
+                query_pairs: 1,
+                ..Limits::default()
+            },
+        ] {
+            let routes = Routes::builder()
+                .limits(limits)
+                .base("/app")
+                .root(RouteDef::new(HOME, ""))
+                .finish()
+                .unwrap();
+            assert_eq!(
+                routes.resolve(&location).map(|_| ()),
+                Location::parse_with(&location.to_string(), limits).map(|_| ()),
+            );
+        }
+    }
+}
