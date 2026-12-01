@@ -117,6 +117,20 @@ Timeout tests also retain unread responses and open sockets while pending
 resources expire, verify error classification and Owner cleanup, and reuse the
 released admission slot.
 
+To measure concurrent pending streams over loopback HTTP, run:
+
+```sh
+cargo test --locked --release -p glory-salvo --features stream --test stream measure_stream_concurrency -- --ignored --nocapture
+```
+
+At 1, 8 and 32 simultaneous clients, the probe counts distinct renderer worker
+threads used by the pending requests. Shell latency starts at TCP connect and
+ends when the client reads the stream start marker. Clients then disconnect one
+at a time while all other slots stay occupied. Reuse latency includes detecting
+the disconnect, acquiring the released slot and constructing a replacement
+shell directly through the renderer. The probe reports medians and maxima in
+microseconds. Compare repeated runs on the same machine.
+
 The library and example are native-only (empty on wasm32). Merely using the
 Glory facade/default/HTML/SSR features does not enable this HTTP integration.
 Other old Salvo application directories remain extraction references unless
