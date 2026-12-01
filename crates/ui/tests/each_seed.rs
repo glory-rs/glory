@@ -103,3 +103,29 @@ fn keyed_members_support_the_same_initial_value_mode() {
     app.clear().unwrap();
     assert_eq!(app.stats().nodes, 0);
 }
+
+#[test]
+fn mounted_member_keys_are_not_cloned_during_list_refresh() {
+    thread_local! { static CLONED: RefCell<Vec<u32>> = const { RefCell::new(Vec::new()) }; }
+    #[derive(Hash, Eq, PartialEq)]
+    struct Key(u32);
+    impl Clone for Key {
+        fn clone(&self) -> Self {
+            CLONED.with_borrow_mut(|keys| keys.push(self.0));
+            Key(self.0)
+        }
+    }
+    let app = App::memory();
+    let rows = app.scope().keyed_list(vec![1, 2, 3], |n| Key(*n)).unwrap();
+    app.mount(each(rows).children(|row| text().content(row.key().0.to_string())))
+        .unwrap();
+    CLONED.with_borrow_mut(Vec::clear);
+    rows.swap(0, 2).unwrap();
+    app.flush().unwrap();
+    rows.remove_key(&Key(2)).unwrap();
+    app.flush().unwrap();
+    CLONED.with_borrow(|keys| assert!(keys.is_empty()));
+    rows.extend(vec![4]).unwrap();
+    app.flush().unwrap();
+    CLONED.with_borrow(|keys| assert!(keys.contains(&4) && keys.iter().all(|key| *key == 4)));
+}

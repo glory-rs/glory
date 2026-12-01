@@ -181,7 +181,7 @@ where
         let mut cache = crate::list::Cache::default();
         let mut revision = 0u64;
         scope.structural(move || {
-            let count = match host.source.refresh() {
+            let count = match host.source.refresh_with(|key| cache.row(key).is_some()) {
                 Ok(count) => count,
                 Err(error) => {
                     host.parent.report(error);

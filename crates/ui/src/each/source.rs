@@ -17,7 +17,10 @@ pub trait Source: sealed::Source + 'static {
     type Data: 'static;
     type Ownership: super::Ownership;
     fn validate(&self, runtime: RuntimeId) -> Result;
-    fn refresh(&mut self) -> Result<usize>;
+    fn refresh(&mut self) -> Result<usize> {
+        self.refresh_with(|_| false)
+    }
+    fn refresh_with(&mut self, mounted: impl Fn(&Self::Key) -> bool) -> Result<usize>;
     fn key(&self, index: usize) -> Self::Key;
     fn prepare(&self, index: usize, key: &Self::Key) -> Result<Self::Seed>;
     fn row(&self, seed: Self::Seed, owner: &CoreScope) -> (Self::Row, Self::Data);
@@ -31,9 +34,22 @@ pub trait IntoSource: sealed::Input {
     fn into_source(self) -> Self::Source;
 }
 
+enum Member<K> {
+    Mounted(u64),
+    New(RowToken<K>),
+}
+impl<K> Member<K> {
+    fn token(&self) -> Result<&RowToken<K>> {
+        match self {
+            Self::New(token) => Ok(token),
+            Self::Mounted(_) => Err(crate::Error::Gone),
+        }
+    }
+}
+
 pub struct Members<K: 'static, T: 'static> {
     source: KeyedList<K, T>,
-    tokens: Vec<RowToken<K>>,
+    tokens: Vec<Member<K>>,
 }
 impl<K, T> sealed::Input for KeyedList<K, T> {}
 impl<K, T> IntoSource for KeyedList<K, T> {
@@ -58,15 +74,30 @@ impl<K: Clone + Eq + Hash + 'static, T: 'static> Source for Members<K, T> {
         }
         Ok(())
     }
-    fn refresh(&mut self) -> Result<usize> {
-        self.tokens = self.source.try_with_order(<[_]>::to_vec)?;
+    fn refresh_with(&mut self, mounted: impl Fn(&u64) -> bool) -> Result<usize> {
+        // Snapshot new tokens before any row factory can mutate the list.
+        self.tokens = self.source.try_with_order(|order| {
+            order
+                .iter()
+                .map(|token| {
+                    if mounted(&token.id()) {
+                        Member::Mounted(token.id())
+                    } else {
+                        Member::New(token.clone())
+                    }
+                })
+                .collect()
+        })?;
         Ok(self.tokens.len())
     }
     fn key(&self, index: usize) -> u64 {
-        self.tokens[index].id()
+        match &self.tokens[index] {
+            Member::Mounted(id) => *id,
+            Member::New(token) => token.id(),
+        }
     }
     fn prepare(&self, index: usize, _: &u64) -> Result<Self::Seed> {
-        Ok(self.source.entry(&self.tokens[index])?)
+        Ok(self.source.entry(self.tokens[index].token()?)?)
     }
     fn row(&self, seed: Self::Seed, _: &CoreScope) -> (Self::Row, ()) {
         (seed, ())
@@ -166,7 +197,7 @@ where
     fn validate(&self, runtime: RuntimeId) -> Result {
         validate(&self.source, runtime)
     }
-    fn refresh(&mut self) -> Result<usize> {
+    fn refresh_with(&mut self, _: impl Fn(&K) -> bool) -> Result<usize> {
         self.items = self.source.try_get()?;
         Ok(self.items.len())
     }
@@ -217,7 +248,7 @@ impl<K: Clone + Eq + Hash + 'static, T: Clone + 'static> Initial for Members<K, 
     fn initial(&self, index: usize) -> Result<T> {
         Ok(self
             .source
-            .entry(&self.tokens[index])?
+            .entry(self.tokens[index].token()?)?
             .try_with_untracked(Clone::clone)?)
     }
 }
@@ -232,8 +263,8 @@ impl<S: Initial> Source for Seeds<S> {
     fn validate(&self, runtime: RuntimeId) -> Result {
         self.0.validate(runtime)
     }
-    fn refresh(&mut self) -> Result<usize> {
-        self.0.refresh()
+    fn refresh_with(&mut self, mounted: impl Fn(&Self::Key) -> bool) -> Result<usize> {
+        self.0.refresh_with(mounted)
     }
     fn key(&self, index: usize) -> Self::Key {
         self.0.key(index)
