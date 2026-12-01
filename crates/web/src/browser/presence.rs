@@ -219,9 +219,6 @@ impl Dom {
                 }
             }
         }
-        if self.presences.borrow().needs_frame() {
-            self.frame.input();
-        }
     }
     fn complete_presence(&self, id: NodeId, entry: &Entry, revision: u64) {
         let abort = {

@@ -240,8 +240,13 @@ impl Render for Renderer {
             .layers
             .borrow_mut()
             .update(mapper.tree(), metadata, &changes.state);
-        self.dom.update_collapses(mapper.tree(), metadata);
-        self.dom.update_presences(mapper.tree(), metadata);
+        if changes.state.inherited() {
+            self.dom.update_collapses(mapper.tree(), metadata);
+            self.dom.update_presences(mapper.tree(), metadata);
+        }
+        if self.dom.collapses.borrow().needs_frame() || self.dom.presences.borrow().needs_frame() {
+            self.dom.frame.input();
+        }
         self.dom
             .update_translations(mapper.tree(), metadata, &changes.state);
         self.dom.update_clipboard(mapper.tree());

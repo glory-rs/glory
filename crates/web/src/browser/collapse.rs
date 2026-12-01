@@ -194,9 +194,6 @@ impl Dom {
                 drop(previous);
             }
         }
-        if self.collapses.borrow().needs_frame() {
-            self.frame.input();
-        }
     }
     fn complete_collapse(&self, id: NodeId, entry: &Entry, revision: u64) {
         let abort = {
