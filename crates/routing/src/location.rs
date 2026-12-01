@@ -141,11 +141,37 @@ impl Location {
         self.fragment.as_deref()
     }
     pub fn segments(&self) -> Result<Vec<String>> {
-        let path = self.path.trim_start_matches('/').trim_end_matches('/');
+        Self::path_segments(&self.path)
+    }
+    pub(crate) fn path_segments(path: &str) -> Result<Vec<String>> {
+        let path = path.trim_matches('/');
         if path.is_empty() {
             return Ok(Vec::new());
         }
         path.split('/').map(decode).collect()
+    }
+    pub(crate) fn validate_for(&self, limits: Limits) -> Result<()> {
+        if self.to_string().len() > limits.url_bytes {
+            return Err(Error::OverLimit("URL bytes"));
+        }
+        // Builders may append decoded data after the path has been parsed.
+        if self
+            .query
+            .0
+            .iter()
+            .flat_map(|(k, v)| [k.as_str(), v.as_str()])
+            .chain(self.fragment.as_deref())
+            .any(|s| s.chars().any(char::is_control))
+        {
+            return Err(Error::BadUrl("decoded control character".into()));
+        }
+        if self.path.bytes().filter(|b| *b == b'/').count() > limits.segments {
+            return Err(Error::OverLimit("path segments"));
+        }
+        if self.query.0.len() > limits.query_pairs {
+            return Err(Error::OverLimit("query pairs"));
+        }
+        Ok(())
     }
     pub fn with_query(mut self, name: impl Into<String>, value: impl ToString) -> Self {
         self.query.0.push((name.into(), value.to_string()));
