@@ -64,6 +64,7 @@ apace-shell = { version = "=0.4.0", default-features = false }
 apace-traits = { version = "=0.4.0", default-features = false }
 apace_accesskit = "=0.2.3"
 arboard = { version = "=3.7.0", default-features = false }
+base64 = "0.22.1"
 cap-fs-ext = "=3.4.6"
 cap-std = "=3.4.6"
 cssparser = "=0.38.0"
