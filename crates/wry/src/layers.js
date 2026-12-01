@@ -340,14 +340,16 @@ function createLayers({ origin, event, post, createMotion }) {
     const retired = [];
     for (const [panel, record] of scopes) {
       if (active.has(panel)) continue;
-      // A nested scope may outlive the scope that held its return target.
-      for (const other of scopes.values()) {
-        if (panel.contains(other.previous)) other.previous = record.previous;
-      }
       retired.push([panel, record]);
     }
     for (const [panel, record] of retired.reverse()) {
       scopes.delete(panel);
+      // Only a surviving scope needs a new fallback. Scopes closing together
+      // restore inside-out, allowing each to apply its own return policy.
+      for (const live of active) {
+        const other = scopes.get(live);
+        if (other && panel.contains(other.previous)) other.previous = record.previous;
+      }
       if (!record.restore) continue;
       const keptFocus = [...active].some(
         (inner) => panel.contains(inner) && scopeOwns(inner, document.activeElement),

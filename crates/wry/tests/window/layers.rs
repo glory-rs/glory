@@ -144,7 +144,7 @@ pub(super) fn mount(app: &WindowApp) -> glory_ui::Result {
     mount_sheet(app)?;
     mount_windows(app)?;
     let presence = scope.cage(String::new());
-    let trapped = scope.cage(false);
+    let trapped = scope.cage(None::<bool>);
     let nested = scope.cage(None::<bool>);
     app.mount(
         group().fill((
@@ -248,7 +248,13 @@ pub(super) fn mount(app: &WindowApp) -> glory_ui::Result {
                 .class("scope-trigger")
                 .label("Activate focus scope")
                 .on(EventKind::Activate, move |_| {
-                    trapped.revise(|value| *value = true)
+                    trapped.revise(|value| *value = Some(false))
+                }),
+            button()
+                .class("scope-explicit-trigger")
+                .label("Activate scope with return target")
+                .on(EventKind::Activate, move |_| {
+                    trapped.revise(|value| *value = Some(true))
                 }),
             view()
                 .class("focus-scope")
@@ -256,7 +262,12 @@ pub(super) fn mount(app: &WindowApp) -> glory_ui::Result {
                 .semantics(trapped.map(|active| {
                     Some(Box::new(Semantics {
                         focus_scope: Some(glory_render::FocusScopeConfig {
-                            active: *active,
+                            active: active.is_some(),
+                            return_focus: if *active == Some(true) {
+                                id("wry-trigger")
+                            } else {
+                                None
+                            },
                             ..Default::default()
                         }),
                         ..Default::default()
@@ -300,10 +311,17 @@ pub(super) fn mount(app: &WindowApp) -> glory_ui::Result {
                                 .on(EventKind::Activate, move |_| nested.revise(|v| *v = None)),
                         ),
                     button()
+                        .class("scope-close-both")
+                        .label("Close both scopes")
+                        .on(EventKind::Activate, move |_| {
+                            nested.revise(|value| *value = None);
+                            trapped.revise(|value| *value = None);
+                        }),
+                    button()
                         .class("scope-last")
                         .label("Done")
                         .on(EventKind::Activate, move |_| {
-                            trapped.revise(|value| *value = false)
+                            trapped.revise(|value| *value = None)
                         }),
                 )),
             view()

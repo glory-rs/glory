@@ -96,6 +96,14 @@ document.addEventListener("DOMContentLoaded",()=>{
       nestedClose.click();
       await wait(()=>document.activeElement===expected);
     }
+    const explicitTrigger=document.querySelector(".scope-explicit-trigger");
+    explicitTrigger.focus();explicitTrigger.click();
+    await wait(()=>document.activeElement===scopeFirst);
+    scopeFirst.click();
+    await wait(()=>document.activeElement===nestedClose);
+    document.querySelector(".scope-close-both").click();
+    await wait(()=>document.querySelector(".focus-scope").dataset.glyFocusScope!=="true");
+    if(document.activeElement!==trigger)throw Error("Simultaneous close lost outer return target");
     const stream=document.querySelector(".looping");
     if(!matchMedia("(prefers-reduced-motion: reduce)").matches) {
       await wait(()=>stream.getAnimations().some(animation=>animation.playState==="running" && animation.currentTime>0));
