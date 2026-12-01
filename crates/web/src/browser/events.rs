@@ -49,7 +49,7 @@ fn queue_commit(
     Ok(())
 }
 
-struct Listener {
+pub(super) struct Listener {
     target: EventTarget,
     name: &'static str,
     // Focus containment can synchronously dispatch another native focusin.
@@ -58,7 +58,7 @@ struct Listener {
     callback: Closure<dyn Fn(web_sys::Event)>,
 }
 pub(super) struct Listeners {
-    listeners: Vec<Listener>,
+    _listeners: Vec<Listener>,
     _resize: Option<Closure<dyn FnMut(js_sys::Array)>>,
 }
 impl Listeners {
@@ -139,30 +139,13 @@ impl Listeners {
             "pointerover",
             "pointerout",
             "lostpointercapture",
-            "blur",
-            "resize",
         ] {
             let weak = Rc::downgrade(&dom);
             let callback = Closure::new(move |event: web_sys::Event| {
                 let Some(dom) = weak.upgrade() else { return };
-                if dom.frame.is_stopped() {
-                    return;
-                }
-                if let Err(error) = super::plot_pointer::receive(&dom, name, &event) {
-                    dom.error.borrow_mut().get_or_insert(error);
-                    dom.frame.input();
-                }
-                if let Err(error) = receive(&dom, name, event) {
-                    dom.error.borrow_mut().get_or_insert(error);
-                    dom.frame.input();
-                }
+                dispatch(&dom, name, event);
             });
-            let target: EventTarget = if matches!(name, "blur" | "resize") {
-                dom.document
-                    .default_view()
-                    .map(Into::into)
-                    .unwrap_or_else(|| dom.document.clone().into())
-            } else if matches!(
+            let target: EventTarget = if matches!(
                 name,
                 "keydown"
                     | "selectionchange"
@@ -273,7 +256,7 @@ impl Listeners {
             Err(_) => None,
         };
         Self {
-            listeners,
+            _listeners: listeners,
             _resize: resize,
         }
     }
@@ -311,19 +294,49 @@ fn border_size(dom: &Dom, entry: &web_sys::ResizeObserverEntry) -> Option<glory_
         ..Default::default()
     })
 }
-impl Drop for Listeners {
+impl Drop for Listener {
     fn drop(&mut self) {
-        for listener in &self.listeners {
-            let _ = listener
-                .target
-                .remove_event_listener_with_callback_and_bool(
-                    listener.name,
-                    listener.callback.as_ref().unchecked_ref(),
-                    true,
-                );
-        }
+        let _ = self.target.remove_event_listener_with_callback_and_bool(
+            self.name,
+            self.callback.as_ref().unchecked_ref(),
+            true,
+        );
     }
 }
+
+pub(super) fn window_listeners(
+    document: &web_sys::Document,
+    coordinator: &Rc<super::layers::DocumentLayers>,
+) -> Result<[Listener; 2], glory_render::Error> {
+    let target: EventTarget = document
+        .default_view()
+        .map(Into::into)
+        .unwrap_or_else(|| document.clone().into());
+    let listen = |name| {
+        let weak = Rc::downgrade(coordinator);
+        let callback = Closure::new(move |event: web_sys::Event| {
+            if let Some(coordinator) = weak.upgrade() {
+                for dom in coordinator.apps() {
+                    dispatch(&dom, name, event.clone());
+                }
+            }
+        });
+        target
+            .add_event_listener_with_callback_and_bool(
+                name,
+                callback.as_ref().unchecked_ref(),
+                true,
+            )
+            .map_err(backend)?;
+        Ok::<_, glory_render::Error>(Listener {
+            target: target.clone(),
+            name,
+            callback,
+        })
+    };
+    Ok([listen("blur")?, listen("resize")?])
+}
+
 pub(super) fn target(dom: &Dom, element: &Element) -> Option<(NodeId, Element)> {
     let boundary = element.closest("[data-gly-app]").ok().flatten()?;
     if boundary != dom.root {
@@ -333,6 +346,20 @@ pub(super) fn target(dom: &Dom, element: &Element) -> Option<(NodeId, Element)> 
     let id = dom.id_for_token(&target.get_attribute("data-gly-node")?)?;
     Some((id, target))
 }
+fn dispatch(dom: &Rc<Dom>, name: &str, event: web_sys::Event) {
+    if dom.frame.is_stopped() {
+        return;
+    }
+    if let Err(error) = super::plot_pointer::receive(dom, name, &event) {
+        dom.error.borrow_mut().get_or_insert(error);
+        dom.frame.input();
+    }
+    if let Err(error) = receive(dom, name, event) {
+        dom.error.borrow_mut().get_or_insert(error);
+        dom.frame.input();
+    }
+}
+
 fn receive(dom: &Rc<Dom>, name: &str, event: web_sys::Event) -> Result<(), glory_render::Error> {
     if name == "selectionchange" {
         if let Some(element) = dom.document.active_element()

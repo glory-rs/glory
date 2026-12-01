@@ -22,13 +22,14 @@ struct Global {
 }
 #[derive(Default)]
 struct State {
-    apps: Vec<Weak<Dom>>,
     stack: Vec<Global>,
     inert: Vec<Element>,
     scroll: Option<ScrollLock>,
 }
 pub(in crate::browser) struct DocumentLayers {
     document: Document,
+    apps: RefCell<Vec<Weak<Dom>>>,
+    window_listeners: RefCell<Option<[super::super::events::Listener; 2]>>,
     state: RefCell<State>,
     busy: Cell<bool>,
     event_tag: js_sys::Object,
@@ -189,6 +190,8 @@ impl DocumentLayers {
         } else {
             let created = Rc::new(Self {
                 document: document.clone(),
+                apps: RefCell::default(),
+                window_listeners: RefCell::default(),
                 state: RefCell::new(State::default()),
                 busy: Cell::new(false),
                 event_tag: js_sys::Object::new(),
@@ -197,16 +200,32 @@ impl DocumentLayers {
             DOCUMENTS.with(|documents| documents.borrow_mut().push(Rc::downgrade(&created)));
             created
         };
-        let mut state = result.state.borrow_mut();
-        state.apps.retain(|app| app.strong_count() > 0);
-        if state.apps.len() >= MAX_APPS {
+        let mut apps = result.apps.borrow_mut();
+        apps.retain(|app| app.strong_count() > 0);
+        if apps.len() >= MAX_APPS {
             return Err(Error::Unsupported("document live App layer budget"));
         }
-        drop(state);
+        drop(apps);
         Ok(result)
     }
-    pub(in crate::browser) fn register(&self, dom: &Rc<Dom>) {
-        self.state.borrow_mut().apps.push(Rc::downgrade(dom))
+    pub(in crate::browser) fn register(self: &Rc<Self>, dom: &Rc<Dom>) {
+        self.apps.borrow_mut().push(Rc::downgrade(dom));
+        if self.window_listeners.borrow().is_none() {
+            match super::super::events::window_listeners(&self.document, self) {
+                Ok(listeners) => *self.window_listeners.borrow_mut() = Some(listeners),
+                Err(error) => {
+                    dom.error.borrow_mut().get_or_insert(error);
+                }
+            }
+        }
+    }
+    // Release the registry borrow before host calls that can synchronously dispatch events.
+    pub(in crate::browser) fn apps(&self) -> Vec<Rc<Dom>> {
+        self.apps
+            .borrow()
+            .iter()
+            .filter_map(Weak::upgrade)
+            .collect()
     }
     fn restore_inert(state: &mut State) {
         for element in state.inert.drain(..) {
@@ -235,12 +254,7 @@ impl DocumentLayers {
             state: std::mem::take(&mut *self.state.borrow_mut()),
         };
         Self::restore_inert(&mut state);
-        state.apps.retain(|app| app.strong_count() > 0);
-        let apps = state
-            .apps
-            .iter()
-            .filter_map(Weak::upgrade)
-            .collect::<Vec<_>>();
+        let apps = self.apps();
         let current = apps
             .iter()
             .filter(|dom| dom.live.get())
@@ -456,10 +470,11 @@ impl DocumentLayers {
         self.sync_scopes()
     }
     pub(in crate::browser) fn unregister(&self, dom: &Dom) {
-        self.state
-            .borrow_mut()
-            .apps
-            .retain(|app| !std::ptr::eq(app.as_ptr(), dom) && app.strong_count() > 0);
+        let mut apps = self.apps.borrow_mut();
+        apps.retain(|app| !std::ptr::eq(app.as_ptr(), dom) && app.strong_count() > 0);
+        if apps.is_empty() {
+            self.window_listeners.borrow_mut().take();
+        }
     }
     pub(in crate::browser) fn modal_scope(&self) -> Option<Element> {
         self.state
@@ -576,14 +591,7 @@ impl DocumentLayers {
             return Ok(false);
         }
         if matches!(name, "scroll" | "resize") {
-            let apps = self
-                .state
-                .borrow()
-                .apps
-                .iter()
-                .filter_map(Weak::upgrade)
-                .collect::<Vec<_>>();
-            for dom in apps {
+            for dom in self.apps() {
                 if !dom.layers.borrow().stack.is_empty() {
                     dom.layer_layout.set(true);
                     dom.frame.input();
