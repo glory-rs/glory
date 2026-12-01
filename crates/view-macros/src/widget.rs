@@ -96,7 +96,8 @@ pub fn expand(args: TokenStream, item: TokenStream) -> syn::Result<TokenStream> 
     let empty = fields.iter().map(|f| quote!(#f:None));
     let take = fields
         .iter()
-        .map(|f| quote!(let #f=self.#f.take().ok_or(#api::Error::Gone)?;));
+        .map(|f| quote!(let #f=self.#f.take().ok_or(#api::Error::Gone)?;))
+        .collect::<Vec<_>>();
     let output = &signature.output;
     let arguments = fields
         .iter()
@@ -138,6 +139,12 @@ pub fn expand(args: TokenStream, item: TokenStream) -> syn::Result<TokenStream> 
         impl ::core::default::Default for #name {fn default()->Self {Self{#(#empty),*}}}
         impl #parameters #name #parameters {#(#setters)*}
         impl #api::Widget for #name #ready {
+            fn mount_with_host<'__glory_scope, __GloryHost: #api::WidgetHost<'__glory_scope>>(mut self, host: __GloryHost) -> __GloryHost::Output {
+                host.compose(|#scope| {
+                    #(#take)*
+                    Ok(Some(Self::__glory_body(#scope,#(#fields),*)))
+                })
+            }
             fn compose(&mut self,#scope:&#facade::core::Scope)->#api::Result<::core::option::Option<::std::boxed::Box<dyn #api::Widget>>> {
                 #(#take)*
                 Ok(Some(Box::new(Self::__glory_body(#scope,#(#fields),*))))

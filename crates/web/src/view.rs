@@ -395,42 +395,61 @@ struct DisplayMount {
 }
 /// Mount any Widget; raw views retain their sparse template fast path.
 #[cfg(target_arch = "wasm32")]
-pub fn mount(
-    mut widget: impl Widget,
-    app: &crate::template::App,
-    scope: &Scope,
-) -> Result<Mounted> {
+pub fn mount(widget: impl Widget, app: &crate::template::App, scope: &Scope) -> Result<Mounted> {
     app.ensure_live()?;
     if !scope.is_alive() || scope.runtime() != app.runtime().id() {
         return Err(error("foreign or disposed widget scope"));
     }
-    let mut context = DisplayMount {
-        app: app.clone(),
-        result: None,
-    };
-    if widget.native_host() == Some(std::any::TypeId::of::<DisplayMount>()) {
-        if !widget.mount_host(scope, &mut context).map_err(error)? {
-            return Err(error("widget native host did not mount"));
+    widget.mount_with_host(Host { app, scope })
+}
+#[cfg(target_arch = "wasm32")]
+struct Host<'a> {
+    app: &'a crate::template::App,
+    scope: &'a Scope,
+}
+#[cfg(target_arch = "wasm32")]
+impl<'scope> glory_ui::WidgetHost<'scope> for Host<'scope> {
+    type Output = Result<Mounted>;
+    fn compose<W: Widget>(
+        self,
+        factory: impl FnOnce(&'scope Scope) -> glory_ui::Result<Option<W>>,
+    ) -> Self::Output {
+        let Self { scope, app } = self;
+        match glory_core::untracked(|| scope.enter(|| factory(scope))).map_err(error)? {
+            Some(child) => mount(child, app, scope),
+            None => mount(empty(), app, scope),
         }
-        return context
-            .result
-            .ok_or_else(|| error("widget host did not mount"))?;
     }
-    if widget.is_empty() {
-        return mount(empty(), app, scope);
+    fn mount<W: Widget>(self, mut widget: W) -> Self::Output {
+        let Self { scope, app } = self;
+        let mut context = DisplayMount {
+            app: app.clone(),
+            result: None,
+        };
+        if widget.native_host() == Some(std::any::TypeId::of::<DisplayMount>()) {
+            if !widget.mount_host(scope, &mut context).map_err(error)? {
+                return Err(error("widget native host did not mount"));
+            }
+            return context
+                .result
+                .ok_or_else(|| error("widget host did not mount"))?;
+        }
+        if widget.is_empty() {
+            return mount(empty(), app, scope);
+        }
+        if let Some(child) =
+            glory_core::untracked(|| scope.enter(|| widget.compose(scope))).map_err(error)?
+        {
+            return mount(child, app, scope);
+        }
+        if widget.mount_host(scope, &mut context).map_err(error)? {
+            return context
+                .result
+                .ok_or_else(|| error("widget host did not mount"))?;
+        }
+        app.mount_widget(scope, widget)
+            .map(|instance| Mounted { instance })
     }
-    if let Some(child) =
-        glory_core::untracked(|| scope.enter(|| widget.compose(scope))).map_err(error)?
-    {
-        return mount(child, app, scope);
-    }
-    if widget.mount_host(scope, &mut context).map_err(error)? {
-        return context
-            .result
-            .ok_or_else(|| error("widget host did not mount"))?;
-    }
-    app.mount_widget(scope, widget)
-        .map(|instance| Mounted { instance })
 }
 #[cfg(target_arch = "wasm32")]
 #[derive(Clone)]
