@@ -91,7 +91,8 @@ struct Language {
 /// invalid resources or duplicate definitions never produce a usable catalog.
 pub struct Catalog {
     fallback: Locale,
-    languages: BTreeMap<String, Language>,
+    languages: Vec<Language>,
+    by_locale: BTreeMap<Locale, usize>,
 }
 
 impl Catalog {
@@ -137,9 +138,17 @@ impl Catalog {
         if !languages.contains_key(&fallback.to_string()) {
             return Err(Error::MissingFallback(fallback.to_string()));
         }
+        // Preserve canonical tag order for locales() and completeness diagnostics.
+        let languages: Vec<_> = languages.into_values().collect();
+        let by_locale = languages
+            .iter()
+            .enumerate()
+            .map(|(index, language)| (language.id.clone(), index))
+            .collect();
         Ok(Self {
             fallback,
             languages,
+            by_locale,
         })
     }
 
@@ -147,7 +156,7 @@ impl Catalog {
         &self.fallback
     }
     pub fn locales(&self) -> impl Iterator<Item = &Locale> {
-        self.languages.values().map(|language| &language.id)
+        self.languages.iter().map(|language| &language.id)
     }
 
     /// Format in the requested language, then the configured fallback only if
@@ -177,16 +186,16 @@ impl Catalog {
         key: &str,
         args: Option<&Args<'_>>,
     ) -> Result<String, Error> {
-        let locale = locale.to_string();
-        let language = self
-            .languages
-            .get(&locale)
-            .ok_or_else(|| Error::UnknownLocale(locale.clone()))?;
+        let index = self
+            .by_locale
+            .get(locale)
+            .ok_or_else(|| Error::UnknownLocale(locale.to_string()))?;
+        let language = &self.languages[*index];
         let (id, attribute) = key
             .split_once('.')
             .map_or((key, None), |(id, attr)| (id, Some(attr)));
         let missing = || Error::MissingMessage {
-            locale: locale.clone(),
+            locale: locale.to_string(),
             key: key.to_owned(),
         };
         let message = language.bundle.get_message(id).ok_or_else(missing)?;
@@ -203,7 +212,7 @@ impl Catalog {
             Ok(result.into_owned())
         } else {
             Err(Error::Format {
-                locale,
+                locale: locale.to_string(),
                 key: key.to_owned(),
                 errors: errors.iter().map(ToString::to_string).collect(),
             })
@@ -215,18 +224,19 @@ impl Catalog {
     /// This is a schema check, not a proof that all possible arguments resolve;
     /// `format_exact` still reports missing references, cycles and bad arguments.
     pub fn validate_complete(&self) -> Vec<TranslationIssue> {
-        let reference = &self.languages[&self.fallback.to_string()].signature;
+        let reference = &self.languages[self.by_locale[&self.fallback]].signature;
         let mut issues = Vec::new();
-        for (locale, language) in &self.languages {
+        for language in &self.languages {
+            let locale = &language.id;
             for (key, expected) in reference {
                 match language.signature.get(key) {
                     None => issues.push(TranslationIssue::Missing {
-                        locale: locale.clone(),
+                        locale: locale.to_string(),
                         key: key.clone(),
                     }),
                     Some(actual) if actual != expected => {
                         issues.push(TranslationIssue::Variables {
-                            locale: locale.clone(),
+                            locale: locale.to_string(),
                             key: key.clone(),
                             expected: expected.iter().cloned().collect(),
                             actual: actual.iter().cloned().collect(),
@@ -241,7 +251,7 @@ impl Catalog {
                 .filter(|key| !reference.contains_key(*key))
             {
                 issues.push(TranslationIssue::Unexpected {
-                    locale: locale.clone(),
+                    locale: locale.to_string(),
                     key: key.clone(),
                 });
             }
