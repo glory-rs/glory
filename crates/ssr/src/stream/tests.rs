@@ -12,6 +12,16 @@ use super::*;
 mod presence;
 
 #[test]
+fn empty_shell_has_an_empty_node_manifest() {
+    let mut stream = stream_with(Resources::default(), Config::default(), |_, _| {
+        widget(|_| Ok(()))
+    })
+    .unwrap();
+    let shell = frame(&mut stream);
+    assert_eq!(shell.initial.as_deref(), Some("[]"));
+}
+
+#[test]
 fn stream_links_reject_executable_targets_and_keep_safe_shell_output() {
     use glory_render::{Change, Descriptor, LinkProps, Patch, Props};
     let mut stream = stream_with(Resources::default(), Config::default(), |_, _| {

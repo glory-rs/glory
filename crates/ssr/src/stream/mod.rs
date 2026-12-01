@@ -294,13 +294,31 @@ pub fn stream_with<W: Widget>(
     );
     let initial = {
         let model = mapper.borrow();
-        let mut ids = edits.borrow().ids();
+        let mut edits = edits.borrow_mut();
+        let mut ids = edits.ids();
         ids.sort_by_key(|id| model.key(*id));
-        let nodes = ids.into_iter().map(|id| {
+        // Encode in key order so template declarations still precede their uses.
+        // Only the current node needs a JSON value tree.
+        let mut encoded = vec![b'['];
+        for (index, id) in ids.into_iter().enumerate() {
             let node = model.tree().node(id)?;
-            Ok(json!({"key":model.key(id).expect("key").to_string(),"shape":edits.borrow_mut().shape(glory_html::shape_in(model.tree(),id)?)?,"parent":node.parent.and_then(|id|model.key(id)).map(|key|key.to_string()),"children":node.children.iter().map(|id|model.key(*id).expect("key").to_string()).collect::<Vec<_>>(),"placed":node.placed,"suspended":node.suspended}))
-        }).collect::<Result<Vec<_>,glory_render::Error>>()?;
-        serde_json::to_string(&nodes)?
+            let key = |id| model.key(id).expect("live node key").to_string();
+            let shape = glory_html::shape_in(model.tree(), id)?;
+            let value = json!({
+                "key": key(id),
+                "shape": edits.shape(shape)?,
+                "parent": node.parent.and_then(|id| model.key(id)).map(|key| key.to_string()),
+                "children": node.children.iter().copied().map(key).collect::<Vec<_>>(),
+                "placed": node.placed,
+                "suspended": node.suspended,
+            });
+            if index != 0 {
+                encoded.push(b',');
+            }
+            serde_json::to_writer(&mut encoded, &value)?;
+        }
+        encoded.push(b']');
+        String::from_utf8(encoded).expect("JSON is UTF-8")
     };
     if shell.len().saturating_add(initial.len()) > config.chunk_bytes {
         return Err(Error::Limit("shell bytes"));
