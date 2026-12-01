@@ -3,13 +3,11 @@
 use super::{
     backend,
     dom::{Dom, Entry},
+    motion::{Accepted, MotionState, visible},
 };
 use futures_util::future::{AbortHandle, Abortable};
 use glory_render::{CollapseConfig, Error, Event, EventKind, Input, NodeId, memory::Memory};
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    rc::Rc,
-};
+use std::rc::Rc;
 use wasm_bindgen::JsCast;
 use wasm_bindgen_futures::JsFuture;
 
@@ -25,80 +23,7 @@ impl Drop for Observer {
         }
     }
 }
-#[derive(Clone, Copy, PartialEq, Eq)]
-struct Accepted {
-    config: CollapseConfig,
-    visible: bool,
-}
-#[derive(Default)]
-pub(super) struct Collapses {
-    pub supported: bool,
-    live: BTreeMap<NodeId, Accepted>,
-    pending: BTreeSet<NodeId>,
-    ready: BTreeMap<NodeId, u64>,
-}
-fn visible(tree: &Memory, id: NodeId) -> bool {
-    let Ok(node) = tree.node(id) else {
-        return false;
-    };
-    node.placed
-        && !node.suspended
-        && node
-            .parent
-            .is_none_or(|parent| tree.active(parent) && !tree.inert(parent))
-}
-impl Collapses {
-    pub fn update(
-        &mut self,
-        tree: &Memory,
-        changes: &crate::semantic_changes::Changes<'_>,
-    ) -> Vec<NodeId> {
-        let mut changed = BTreeSet::new();
-        for (id, semantics) in changes {
-            if let Some(config) = semantics.and_then(|s| s.collapse) {
-                let next = Accepted {
-                    config,
-                    visible: visible(tree, *id),
-                };
-                if self.live.get(id) != Some(&next) {
-                    self.live.insert(*id, next);
-                    self.pending.insert(*id);
-                    self.ready.remove(id);
-                    changed.insert(*id);
-                }
-            } else if self.live.remove(id).is_some() {
-                self.pending.remove(id);
-                self.ready.remove(id);
-                changed.insert(*id);
-            }
-        }
-        // Only current motion members are inspected, following their current
-        // ancestor chain. There is no model/source scan or ancestry history.
-        self.live.retain(|id, accepted| {
-            if tree.node(*id).is_err() {
-                self.pending.remove(id);
-                self.ready.remove(id);
-                return false;
-            }
-            let next = visible(tree, *id);
-            if accepted.visible != next {
-                accepted.visible = next;
-                self.pending.insert(*id);
-                changed.insert(*id);
-            }
-            true
-        });
-        changed.into_iter().collect()
-    }
-    pub fn retire(&mut self, id: NodeId) {
-        self.live.remove(&id);
-        self.pending.remove(&id);
-        self.ready.remove(&id);
-    }
-    pub fn needs_frame(&self) -> bool {
-        !self.pending.is_empty() || !self.ready.is_empty()
-    }
-}
+pub(super) type Collapses = MotionState<CollapseConfig>;
 impl Dom {
     pub(super) fn configure_collapse(&self) -> Result<(), Error> {
         let css = js_sys::Reflect::get(&js_sys::global(), &"CSS".into()).ok();
@@ -173,7 +98,10 @@ impl Dom {
         tree: &Memory,
         changes: &crate::semantic_changes::Changes<'_>,
     ) {
-        let changed = self.collapses.borrow_mut().update(tree, changes);
+        let changed = self
+            .collapses
+            .borrow_mut()
+            .update(tree, changes, |s| s.collapse);
         for id in changed {
             let Ok(entry) = self.entry(id) else { continue };
             let current = self.collapses.borrow().live.get(&id).copied();

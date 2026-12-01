@@ -86,3 +86,7 @@ pub fn hydrate_resources_with<W: glory_ui::Widget>(
     data.remove();
     Ok((app, resources))
 }
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+#[path = "browser/motion.rs"]
+mod motion;
