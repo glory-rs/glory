@@ -6,7 +6,6 @@ authors.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-license-file.workspace = true
 description = "HTML snapshot rendering for Glory semantic UI"
 
 [features]

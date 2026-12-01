@@ -11,16 +11,12 @@ authors = ["Chris Young <chris@veco.id>"]
 edition = "2024"
 # Minimum supported Rust version for the coordinated 0.9.1 development series.
 rust-version = "1.95"
-description = """
-Glory is a Rust semantic UI framework with replaceable rendering hosts.
-"""
 homepage = "https://glory.taidge.org"
 repository = "https://github.com/glory-rs/glory"
 documentation = "https://docs.rs/glory/"
 readme = "./README.md"
 keywords = ["ui", "gui", "reactive", "wasm", "ssr"]
 license = "Apache-2.0"
-license-file = "LICENSE"
 categories = ["gui", "wasm", "web-programming"]
 
 [profile.release]

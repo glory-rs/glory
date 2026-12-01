@@ -1,5 +1,8 @@
 [package]
 repository.workspace = true
+homepage.workspace = true
+documentation.workspace = true
+readme.workspace = true
 keywords.workspace = true
 categories.workspace = true
 name = "glory"
@@ -8,7 +11,6 @@ authors.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-license-file.workspace = true
 description = "Pure Rust semantic UI with replaceable rendering hosts"
 autotests = false
 

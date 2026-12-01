@@ -6,7 +6,6 @@ authors.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-license-file.workspace = true
 description = "Owned incremental runtime for Glory semantic UI"
 # Keep the runtime's integration tests and benches explicit.
 autotests = false

@@ -6,7 +6,6 @@ authors.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-license-file.workspace = true
 description = "Browser DOM and frame host for Glory semantic UI"
 
 [features]
@@ -17,14 +16,14 @@ resources = ["dep:glory-resource"]
 stream = ["resources", "hydrate"]
 
 [dependencies]
-glory-routing = { workspace = true, optional = true }
 glory-core = { workspace = true }
 glory-ui = { workspace = true }
 glory-html = { workspace = true }
 glory-render = { workspace = true }
-glory-resource = { workspace = true, optional = true }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
+glory-routing = { workspace = true, optional = true }
+glory-resource = { workspace = true, optional = true }
 wasm-bindgen = { workspace = true }
 js-sys = { workspace = true }
 wasm-bindgen-futures = { workspace = true }

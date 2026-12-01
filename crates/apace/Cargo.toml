@@ -6,7 +6,6 @@ authors.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-license-file.workspace = true
 description = "Incremental Apace document host for Glory semantic UI"
 
 [features]
@@ -64,6 +63,8 @@ libc = { workspace = true, optional = true }
 accesskit = { workspace = true, optional = true }
 apace_accesskit = { workspace = true, optional = true }
 cap-std = { workspace = true, optional = true }
+
+[target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
 cap-fs-ext = { workspace = true, optional = true }
 
 [target.'cfg(target_os = "android")'.dependencies]

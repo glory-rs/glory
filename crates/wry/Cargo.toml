@@ -6,24 +6,23 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-license-file.workspace = true
 description = "Native Rust semantic UI host with an IPC-driven system WebView"
 
 [features]
 default = []
 css = ["glory-html/css"]
-shell = ["dep:wry", "dep:tao", "dep:url"]
+shell = ["dep:glory-core", "dep:glory-ui", "dep:wry", "dep:tao", "dep:url"]
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 base64 = { workspace = true }
 glory-render = { workspace = true }
 glory-html = { workspace = true }
-glory-core = { workspace = true }
-glory-ui = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 
 [target.'cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))'.dependencies]
+glory-core = { workspace = true, optional = true }
+glory-ui = { workspace = true, optional = true }
 wry = { workspace = true, optional = true }
 tao = { workspace = true, optional = true }
 url = { workspace = true, optional = true }
