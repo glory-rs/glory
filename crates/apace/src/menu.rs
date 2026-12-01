@@ -1,4 +1,4 @@
-//! Native connections to the shared, component-owned menu/context protocols.
+//! Native connections to the shared, widget-owned menu/context protocols.
 //! Only current semantic ancestry and bounded mounted Tab traversal participate.
 use super::*;
 use glory_render::{

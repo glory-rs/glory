@@ -10,7 +10,7 @@ use std::{
 };
 use wasm_bindgen::prelude::*;
 
-#[g::component(g)]
+#[g::widget(g)]
 fn Custom(scope: &Scope, shared: Cage<usize>) -> impl Widget {
     let own = scope.cage(0usize);
     g::view! {
@@ -22,7 +22,7 @@ fn Custom(scope: &Scope, shared: Cage<usize>) -> impl Widget {
         </div>
     }
 }
-#[g::component(g)]
+#[g::widget(g)]
 fn Panel(children: g::ui::Children) -> impl Widget {
     g::ui::view().class("semantic-panel").fill(children)
 }

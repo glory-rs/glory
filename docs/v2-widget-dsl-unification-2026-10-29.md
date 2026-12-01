@@ -1,10 +1,10 @@
 # Unified Widget authoring in the XML DSL
 
-`Widget` is the component contract for handwritten widgets, Sapid and function
+`Widget` is the widget contract for handwritten widgets, Sapid and function
 widgets. The former display `Component`, `Component::Props`, `ComponentView`,
 `IntoView` and `ChildContent` interfaces have been removed. `View` is template
-configuration implementing `Widget`, rather than a second component interface.
-`#[component]` remains a function-authoring macro and generates a Widget builder.
+configuration implementing `Widget`, rather than a second widget interface.
+`#[widget]` is a function-authoring macro and generates a Widget builder.
 
 The sparse host now recognizes View's complete host path before type-erased
 composition, using the internal `Widget::native_host` hint. Ordinary widgets
@@ -43,7 +43,7 @@ Some adapters deliberately remain: standard hosts have semantic outlet anchors,
 while sparse browser mounts own detached ranges. The unified Each adapts
 `Vary<Vec<T>>` item/index cages and generational `KeyedList` members without
 converting their storage. These source and placement policies share one
-component contract and reconciliation controller. Browser create,
+widget contract and reconciliation controller. Browser create,
 hydration adoption, SSR serialization, incremental wire edits and native physical
 node/AX operations also retain their necessary target-specific implementations.
 The classic stream JS validates untrusted wire data independently of Rust.
@@ -66,7 +66,7 @@ Component or Source fixture. These are correctness checks, not new timing claims
 use glory::display::prelude::*;
 use sapid::Button;
 
-#[component]
+#[widget]
 fn Counter(scope: &Scope, initial: usize) -> impl Widget {
     let count = scope.cage(initial);
     view! {
@@ -94,7 +94,7 @@ let app = App::launch("main", Counter::default().initial(0))?;
 - A type requiring construction arguments uses `init`, e.g.
   `<sapid::ActionIcon init={sapid::action_icon("Refresh")} icon={icon}/>`.
   The initializer is checked against the named type. This is still an ordinary
-  Widget; no DSL registration or additional component trait is required.
+  Widget; no DSL registration or additional widget trait is required.
   Type aliases share their underlying type's Default; alternative factories
   such as `dropzone()` also use an explicit initializer to select that behavior.
 - Child tags call `.fill(defer(move || ...))`. Function widgets declare
@@ -197,7 +197,7 @@ No timing or WASM-size improvement is claimed by this migration.
 
 `ssr::stream_with` accepts the same `view!` result, including Sapid and
 `<{factory(args)}/>` tags. The existing pull-driven Shell/Patch/End envelope and
-`Bootstrap` API remain the transport interface; no separate component trait or
+`Bootstrap` API remain the transport interface; no separate widget trait or
 stream-specific DSL is needed.
 
 Root shapes carry a declaration key, current typed slot values and (on the first

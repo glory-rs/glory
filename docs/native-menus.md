@@ -16,7 +16,7 @@ not supply input. Palette shortcuts use the nearest explicit Palette/Keyboard
 scope, preserving editor input and the shared modifier/repeat restrictions.
 
 `Semantics.menu_search` declares a single-line `Purpose::Search` input with a
-distinct named Menu owner and matching controls relation. Its component owns the
+distinct named Menu owner and matching controls relation. Its widget owns the
 query, filtering and one current highlight. Shared SearchNext/SearchPrevious/
 SearchCommit commands preserve editing focus; horizontal/Home/End keys, modifier
 shortcuts and IME retain ordinary editing. Enter repeats do not activate twice.

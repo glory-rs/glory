@@ -243,7 +243,7 @@ fn focused(host: &WindowApp) -> Option<NodeId> {
 }
 
 #[test]
-fn native_choice_routes_bursts_against_component_state_and_preserves_popup_focus_on_hover_click_tab_and_escape()
+fn native_choice_routes_bursts_against_widget_state_and_preserves_popup_focus_on_hover_click_tab_and_escape()
  {
     let mut f = fixture(ComboboxKind::Select);
     focus(&mut f.host, f.trigger);

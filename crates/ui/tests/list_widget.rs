@@ -1301,7 +1301,7 @@ fn segmented_scroll_seeks_huge_offsets_without_scaling_wheel_motion_or_rebase_lo
 }
 
 #[test]
-fn component_owners_tasks_handlers_and_model_slots_stay_bounded_across_far_jumps() {
+fn widget_owners_tasks_handlers_and_model_slots_stay_bounded_across_far_jumps() {
     let (app, observed) = app();
     let position = app.scope().cage(0.0);
     let created = Rc::new(Cell::new(0));
@@ -2321,7 +2321,7 @@ fn far_segment_roundoff_does_not_hide_a_fractional_viewport_resize() {
 }
 
 #[test]
-fn oversized_initial_windows_fail_before_source_access_or_component_creation() {
+fn oversized_initial_windows_fail_before_source_access_or_widget_creation() {
     use glory_ui::list::{DEFAULT_ROW_LIMIT, Error as ListError};
     for (height, row_height, overscan) in [
         (600.0, 1e-9, 4),

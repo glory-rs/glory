@@ -35,11 +35,11 @@ Start here when evaluating or extending Glory:
 
 - [Keyed display API and XML guide](v2-display-keyed-content-guide-2026-10-28.md):
   implemented Each/Show/Content, authoritative keyed values and field projections,
-  component children/macros, boolean classes, display prelude and a normal application example.
+  widget children/macros, boolean classes, display prelude and a normal application example.
 
 - [v2 display API, DSL and performance completion plan](v2-display-completion-plan-2026-10-28.md):
   staged keyed data ownership, public lists and content ranges, XML control flow and children,
-  concise canonical application, measured performance gates and component ergonomics.
+  concise canonical application, measured performance gates and widget ergonomics.
   Implementation status and the original measurable exit conditions are kept separately.
 
 - [Canonical benchmark migration to the display DSL](benchmark-display-dsl-migration-2026-10-28.md):
@@ -55,7 +55,7 @@ Start here when evaluating or extending Glory:
   experiments, four alternating rounds against current v2 and Dioxus, fault/GC acceptance and scope limits.
 
 - [v2 HTML display templates and higher-level widgets](v2-html-template-runtime-architecture-2026-10-28.md):
-  user-directed HTML/CSS display contract, raw elements versus components,
+  user-directed HTML/CSS display contract, raw elements versus widgets,
   pinned Dioxus 0.7.10 implementation comparison, sparse instance records and migration criteria.
   The first limited browser runtime and XML frontend are implemented; platform migration remains.
 
@@ -76,15 +76,15 @@ Start here when evaluating or extending Glory:
   SSR framework integration remains Salvo-only.
 
 - [Semantic UI architecture report](semantic-ui-rendering-architecture-report-2026-10-21.md):
-  breaking rewrite decisions, short component names, crate boundaries, CSS/Blitz/Taffy,
+  breaking rewrite decisions, short widget names, crate boundaries, CSS/Blitz/Taffy,
   toolkit tradeoffs, concrete platform/crate organization and implementation priorities.
   Start with §0 for the adopted names and decisions; §13.4 defines legacy retirement.
 - [Semantic UI implementation evidence](semantic-ui-implementation.md):
   delivered behavior, reproducible checks and remaining release requirements.
 - [Windowed-list baseline](semantic-ui-list-baseline-2026-10-21.md):
   bounded large-list behavior and the scope of browser/native evidence.
-- [Semantic component contract audit](semantic-ui-contract.md):
-  eight-component content, event/query/action targets, adapter conformance and
+- [Semantic widget contract audit](semantic-ui-contract.md):
+  eight-widget content, event/query/action targets, adapter conformance and
   explicit remaining R0 work.
 - [Current browser framework comparison](performance.md): semantic Glory/Leptos/Dioxus
   full-row workloads, independent builds, actual results and explicit historical boundaries.

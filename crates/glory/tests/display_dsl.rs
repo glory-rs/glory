@@ -130,7 +130,7 @@ fn configuration_rejects_wrong_kind_duplicates_foreign_and_disposed_inputs() {
     assert!(view(&HAND).bind(LABEL, retired).validate(&scope).is_err());
     assert_eq!(runtime.stats().nodes, 0);
 }
-#[renamed::component(renamed)]
+#[renamed::widget(renamed)]
 fn Counter(scope: &Scope, initial: i32) -> impl Widget {
     let count = scope.cage(initial);
     renamed::view! {<span>{count}</span>}
@@ -146,7 +146,7 @@ fn widget_tags_preserve_sparse_templates_and_real_outlets() {
     assert_eq!(definition.slots[0].kind, glory::html::template::Kind::Range);
 }
 #[test]
-fn fragments_and_plain_values_do_not_require_a_component_or_a_bond() {
+fn fragments_and_plain_values_do_not_require_a_widget_or_a_bond() {
     let runtime = glory::Runtime::new();
     let scope = runtime.scope();
     let count = scope.cage(2);
@@ -173,17 +173,17 @@ fn rust_blocks_can_prepare_owned_captures_and_return_a_reactive_closure() {
     assert_eq!(std::rc::Rc::strong_count(&value), 3);
 }
 
-#[renamed::component(renamed)]
+#[renamed::widget(renamed)]
 fn Panel(children: glory::ui::Children) -> impl Widget {
     renamed::view! {<div><Content value={children}/></div>}
 }
-#[renamed::component(renamed)]
+#[renamed::widget(renamed)]
 fn Simple(scope: &Scope, initial: i32) -> impl Widget {
     let value = scope.cage(initial);
     renamed::view! {<span>{value}</span>}
 }
 #[test]
-fn structural_content_components_and_fields_share_the_public_api() {
+fn structural_content_widgets_and_fields_share_the_public_api() {
     let runtime = glory::Runtime::new();
     let scope = runtime.scope();
     let source = scope

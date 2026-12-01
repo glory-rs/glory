@@ -20,8 +20,8 @@ To select it for project-local CLI build/bundle commands, configure the existing
 desktop host with `bin = "counter-wry"` and `features = ["desktop-wry"]` in
 `package.metadata.glory.desktop`. Native packaging remains owned by `glory-cli`.
 
-One semantic `Counter` component runs in a browser, an Apace desktop window, or a Wry system WebView.
-All hosts mount exactly the same component, including its state, event handlers
+One semantic `Counter` widget runs in a browser, an Apace desktop window, or a Wry system WebView.
+All hosts mount exactly the same widget, including its state, event handlers
 and typed styles. No DOM event conversion or host-specific CSS is used by it.
 
 - `src/lib.rs`: shared `Widget`, Owner-owned text `Cage` with a derived integer, semantic
@@ -33,7 +33,7 @@ Clear resets to zero; -1/+1 decrement/increment; the text field accepts signed
 32-bit integers. In-progress text (including a lone minus) stays editable;
 empty, invalid or out-of-range text displays a numeric value of zero. Committing
 the input with Enter or pressing a button normalizes the text.
-Arithmetic saturates at the integer limits. State belongs to each mounted component, so
+Arithmetic saturates at the integer limits. State belongs to each mounted widget, so
 independent mounts do not share a counter.
 
 An owned Effect uses the semantic `Scope::set_input_value` helper after each host
@@ -45,7 +45,7 @@ This is a standalone example workspace. Its default features select no host.
 `web` enables the DOM host; `desktop` enables Apace's desktop shell and AccessKit.
 The desktop entry targets Windows, Linux and macOS; Android still needs a mobile
 host. Platform device/OS input acceptance follows Glory's adapter support, not
-the fact that the shared component compiles.
+the fact that the shared widget compiles.
 
 ## Project-local commands
 
@@ -102,7 +102,7 @@ Desktop installers, mobile hosts and Rust hot-patching are not implemented.
 ## Checks
 
 Set Cargo home, target and temporary directories on D: and verify metadata first.
-Then the shared component can still be tested directly:
+Then the shared widget can still be tested directly:
 
 ```powershell
 cargo test --locked --manifest-path examples/counter/Cargo.toml

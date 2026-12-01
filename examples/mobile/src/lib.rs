@@ -1,4 +1,4 @@
-//! Mobile application host; the component remains shared with Web/desktop.
+//! Mobile application host; the widget remains shared with Web/desktop.
 use glory::apace::{
     Config,
     assets::{Bytes, LoadConfig, Loader, Url},

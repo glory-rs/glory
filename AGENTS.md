@@ -58,8 +58,8 @@ the handwritten named-slot API are now implemented; follow
 provides `view!`/`template!` through `glory-view-macros`; default runtime graphs
 must not acquire that compiler. Raw data lives in html::view, configurations in
 web::view, facade exports in glory::display. Both frontends use the same sparse
-host. The user unified component authoring on 2026-10-29: `Widget` is the sole
-component contract; `#[component]` generates a typed Widget builder, not a
+host. The user unified widget authoring on 2026-10-29: `Widget` is the sole
+widget contract; `#[widget]` generates a typed Widget builder, not a
 second Component/Props trait. View configurations implement Widget and retain
 the sparse display fast path. See `docs/v2-widget-dsl-unification-2026-10-29.md`.
 All template entry points use the checked, cached `html::view::Template`
@@ -73,14 +73,14 @@ finite target boundaries; smaller WASM does not prove full semantic equivalence.
 
 The keyed/content guide `docs/v2-display-keyed-content-guide-2026-10-28.md`
 describes the current public API: KeyedList with generational member identities,
-Each/Show/Content ranges, field projections, component children, optional
-component macro and display prelude. The canonical benchmark delegates row
+Each/Show/Content ranges, field projections, widget children, optional
+widget macro and display prelude. The canonical benchmark delegates row
 ownership to Each. The standard table fixture is separate in the sibling
 js-framework-benchmark; do not mix its scores with the self-suite's div workload.
 
 ## Active architecture
 
-Glory must not depend on downstream component repositories in runtime, tooling,
+Glory must not depend on downstream widget repositories in runtime, tooling,
 tests, examples, benchmarks, registry verification or default CI. Keep consumer
 compatibility suites in the consumer repository. Use the explicit maintained
 workspace list in scripts/library_lockfiles.py; never discover every independent
@@ -242,10 +242,10 @@ retired feature aliases or count compilation as proof of platform acceptance.
   a rejected proposal. No group/history registry or business-source scan.
   Intrinsic arrows/Home/End and one Auto Tab stop use current host-tree order,
   skipping unavailable/readonly selection targets. Explicit Navigate handlers
-  and explicit tab stops remain component-owned. Detached trees are independent;
+  and explicit tab stops remain widget-owned. Detached trees are independent;
   reattachment and name/type/form changes re-evaluate current association.
   Combobox/option refinements route shared Choice and scalar Typeahead through
-  the current focused control. Components own matching/selection; no host query,
+  the current focused control. Widgets own matching/selection; no host query,
   visited-option registry or competing controller. Listbox layers Preserve focus;
   option pointerdown/click must not focus the intrinsic Button, including after
   the popup closes. Tree layers Manage focus and restore the current trigger.
@@ -271,7 +271,7 @@ retired feature aliases or count compilation as proof of platform acceptance.
   Actual Sapid Select/Combobox/MultiSelect consumers now pass; retain prior failed
   evidence. OS input/reader acceptance stays separate. See docs/native-choice.md.
   Menu/Menubar/ContextMenu/Palette reuse shared commands and current ancestry;
-  components retain matching, controlled state and submenu policy. ContextPoint
+  widgets retain matching, controlled state and submenu policy. ContextPoint
   uses finite viewport CSS pixels and current modal/focus scopes. Border-box
   placement/hit tests undo only the queried node's own scroll. ExitMenu permits
   its own controlled-close hidden range, rejects disconnected/suspended ancestry,
@@ -294,7 +294,7 @@ retired feature aliases or count compilation as proof of platform acceptance.
   The fork retires display-none descendant animations after style and drops
   obsolete boxed-container rosters/anonymous boxes on display:contents. Keep
   current-pin tests/provenance and actual Sapid policy consumers in agreement.
-  CPU/component/target checks do not prove OS input, readers or mobile devices.
+  CPU/widget/target checks do not prove OS input, readers or mobile devices.
   See docs/native-collapse.md.
   TagsInput retains an ordinary Input and shared revisioned Tags commands; Sapid
   owns accepted values, tokenization, duplicates and atomic proposals. Preserve
@@ -305,7 +305,7 @@ retired feature aliases or count compilation as proof of platform acceptance.
   Read one provider clipboard snapshot, bound its returned UTF-8 before copying
   or editing, and retain UTF-16 selection on body-free budget rejection. Provider
   OS allocation is outside that payload budget. Ordinary paste uses the same
-  editor; delimited paste remains an atomic component proposal. Stock platform
+  editor; delimited paste remains an atomic widget proposal. Stock platform
   clipboard services and real mobile input/readers stay separate from injected
   provider/CPU/AX evidence. See docs/native-tags.md.
   Optional clipboard (facade apace-clipboard) requires an explicit Config service.
@@ -435,7 +435,7 @@ retired feature aliases or count compilation as proof of platform acceptance.
 - Copy reactive handles are local (!Send/!Sync), generational, and Owner-owned.
   `get()` now returns an owned clone. For large data use `with(...)` to borrow
   just the indexed data needed; never clone or scan a full list on scroll.
-- Reads track only the immediate Bond/Binding/Effect. Bare component-build
+- Reads track only the immediate Bond/Binding/Effect. Bare widget-build
   reads are not subscriptions. Derived equality is opt-in; do not require all
   values to implement PartialEq.
 - Cage::field(name, get, get_mut) aliases a fixed inline field in the original
@@ -901,7 +901,7 @@ retired feature aliases or count compilation as proof of platform acceptance.
   geometry settles. Anchor events restore an owned row and a pixel inset.
   Skip physical list actions when the host lacks scroll or the subtree is
   suspended; do not wait for acknowledgement of an unapplied action.
-- Dynamic factories must enter the component's Owner. App::mount_with,
+- Dynamic factories must enter the widget's Owner. App::mount_with,
   Widget::build, each/when/list factories and task polling do so. A Cage::map
   made outside construction belongs to the source Owner; do not accidentally
   put per-row maps of global sources into that global lifetime.

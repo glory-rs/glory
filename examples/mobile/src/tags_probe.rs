@@ -1,4 +1,4 @@
-//! Protocol display/input fixture; component-specific policy is tested by consumer repositories.
+//! Protocol display/input fixture; widget-specific policy is tested by consumer repositories.
 use glory::prelude::*;
 use glory::render::{EventKind, Semantics, TagSeparators, TagsCommand};
 

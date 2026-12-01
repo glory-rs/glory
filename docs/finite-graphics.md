@@ -40,7 +40,7 @@ frames. Raw author CSS is outside this typed graphic box promise.
 
 `GraphicProps::animation` optionally requests `GraphicAnimation::Rotate` with a
 period in 16..=60000 milliseconds. This is a finite host command, with no
-component timer, frame callback or reactive write. HTML rotates the content path
+widget timer, frame callback or reactive write. HTML rotates the content path
 around the viewport center using shared CSS; a dynamic reduced-motion media
 query disables that rotation. Removing animation clears both its marker and
 duration, as checked by the full-shape oracle and classic stream patch test.
@@ -55,7 +55,7 @@ hidden or suspended drawings stop requesting frames and disposal removes their
 membership. Engine detachment unloads widgets, so Place/Resume restores missing
 drawings in the moved subtree without replacing their engine identities. There
 is no visited-node history. A quarter-turn raster test proves path rotation and
-zero component source writes, including ancestor clip/opacity and resume.
+zero widget source writes, including ancestor clip/opacity and resume.
 
 Focused evidence includes render command/budget unit tests, raw/prepared rollback
 tests, UI initial/update preflight tests, HTML's differential field oracle and
@@ -89,7 +89,7 @@ Shared render transition tests, the field oracle and classic-stream config tests
 cover rejection/reset. Native `tests/graphic_transition.rs` proves actual raster
 interpolation, continuous interruption, equal/Keep behavior, final frame/idle clock,
 reduction, clip/opacity and hidden/Owner cancellation. Sapid Burger uses this path
-for three bars, with component/browser evidence in its `docs/burger.md`.
+for three bars, with widget/browser evidence in its `docs/burger.md`.
 
 ## Finite pulse and viewport fit (2026-11-05)
 

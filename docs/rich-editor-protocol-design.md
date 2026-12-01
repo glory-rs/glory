@@ -1,7 +1,7 @@
 # Finite rich editor protocol
 
 The shared protocol and Web driver use HTML format 13. Native explicitly rejects
-the facet until a native rich editing engine exists. Component acceptance and
+the facet until a native rich editing engine exists. Widget acceptance and
 the preserved first-browser failure are recorded in Sapid's `docs/rich-editor.md`.
 
 ## Value model
@@ -102,12 +102,12 @@ program value. Old late draft/commit observations never overwrite it. Cancellati
 or Owner retirement removes current membership and late acceptance.
 
 Selection reads and any caret repairs are a host observation/write operation,
-not work from a DOM listener or component factory. Parse failure/budget overflow
+not work from a DOM listener or widget factory. Parse failure/budget overflow
 has a typed result and restores only the last accepted finite value; it cannot
 quietly swallow an unresolved live pending state. OS IME, screen-reader and
 cross-browser acceptance must be stated separately from Chromium CDP input tests.
 
-## Sapid component and bounded history
+## Sapid widget and bounded history
 
 An optional dependency-free `editor` feature exposes RichTextEditor and its
 controller/finite document types. It retains Cage/Bond/Vary, four themes,

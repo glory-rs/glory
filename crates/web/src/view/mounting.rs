@@ -3,7 +3,7 @@ use super::*;
 
 type UiResult<T = ()> = glory_ui::Result<T>;
 
-/// Internal operations for named configuration actions, not a component API.
+/// Internal operations for named configuration actions, not a widget API.
 #[doc(hidden)]
 pub trait Mount {
     fn text<V: TextValue + 'static>(&self, field: Field, value: V) -> UiResult;

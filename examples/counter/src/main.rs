@@ -1,4 +1,4 @@
-//! Desktop host. The component and all event handlers live in the shared library.
+//! Desktop host. The widget and all event handlers live in the shared library.
 #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     use glory::apace::shell::{Shell, WindowApp, WindowAttributes};

@@ -25,7 +25,7 @@
   `{expr}` 保持文本语义，不推断任意 Rust 返回值是否是视图。
 - `field!(row.label)` 生成固定字段名与读写投影；不复制标签值到另一棵数据树。
   `class:danger={computed(...)}` 使用布尔槽，初值相同则省略写入，不反复构造完整 class 字符串。
-- 可选 `#[component]` 生成 Props 与 Component 实现；具体同步 Props 继续由 Rust 检查。
+- 可选 当时的函数组件属性宏（现为 `#[widget]`） 生成 Props 与 Component 实现；具体同步 Props 继续由 Rust 检查。
   `display::prelude::*` 与 `App::launch` 减少根挂载样板。
   [普通计数器/列表示例](../examples/display-web/src/bin/counter.rs)包含组件 children、条件和列表。
 - 具名模板增加本 workload 所需的 a/h1/table/tbody/tr/td、静态 id 和模板内表格层级检查。

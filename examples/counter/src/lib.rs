@@ -1,4 +1,4 @@
-//! Shared semantic component: no DOM, window, HTML or renderer types.
+//! Shared semantic widget: no DOM, window, HTML or renderer types.
 use glory::prelude::*;
 
 #[cfg(all(feature = "web", target_arch = "wasm32"))]

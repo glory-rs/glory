@@ -2,7 +2,7 @@
 
 The native adapter connects the shared `ComboboxKind::{Select,Editable,
 Autocomplete,Multiple}`, `ChoiceCommand`, scalar Typeahead and Pointer protocol.
-The component owns matching, an active cursor and controlled selection; the
+The widget owns matching, an active cursor and controlled selection; the
 host performs no business-source scan or alternate selection controller.
 
 Choice commands require the current focused control and live interest. Editing,
@@ -17,11 +17,11 @@ coverage here is for this pair; other AppKit command/raw-key pairs and actual
 OS input still need their separate audit/acceptance. Collection search observes only an explicitly opted-in
 boundary/navigation item and stops at the nearest boundary. The event contains
 one printable nonspace scalar and the document's bounded monotonic clock;
-components own query length, matching and timeout policy.
+widgets own query length, matching and timeout policy.
 
 Listbox top layers Preserve focus. Pointer activation of the intrinsic option
 Button never transfers focus away from the editor/trigger, including when the
-controlled component closes the popup. Tab skips options. Tree top layers Manage
+controlled widget closes the popup. Tab skips options. Tree top layers Manage
 focus and restore the current trigger; they reuse the existing Tree navigation.
 RevealOption resolves the closest matching live semantic listbox and reveals
 only inside it. No surrounding document/viewport scroll is introduced.

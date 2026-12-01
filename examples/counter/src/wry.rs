@@ -1,4 +1,4 @@
-//! The same Counter component, with native Rust logic and a system WebView.
+//! The same Counter widget, with native Rust logic and a system WebView.
 #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     use glory::wry::shell::{Config, Shell, WindowApp};

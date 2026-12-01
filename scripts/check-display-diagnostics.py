@@ -19,8 +19,8 @@ env = dict(os.environ, CARGO_HOME=os.environ.get("CARGO_HOME", local_build_path(
     '[package]\nname="display-diagnostics"\nversion="0.0.0"\nedition="2024"\n'
     '[workspace]\n[dependencies]\ng={package="glory",path=' + json.dumps((repo / "crates/glory").as_posix())
     + ',default-features=false,features=["dsl"]}\n', encoding="utf-8")
-component = """use g::display::*;
-#[g::component(g)] fn Counter(initial:u32)->impl Widget {g::view!{<span>{initial}</span>}}
+widget = """use g::display::*;
+#[g::widget(g)] fn Counter(initial:u32)->impl Widget {g::view!{<span>{initial}</span>}}
 fn accept(_:impl Widget){}
 """
 cases = [
@@ -29,16 +29,17 @@ cases = [
     ("unquoted_text", 'fn main(){let _=g::view!{<span>hello</span>};}', "quoted text"),
     ("invalid_content", 'fn main(){let _=g::view!{<button><div/></button>};}', "invalid HTML content context"),
     ("unsupported_tag", 'fn main(){let _=g::view!{<input/>};}', "unsupported HTML tag"),
-    ("missing_prop", component+'fn main(){accept(g::view!{<Counter/>});}', "trait bound"),
-    ("unknown_prop", component+'fn main(){let _=g::view!{<Counter inital={1}/>};}', "no method named `inital`"),
-    ("wrong_prop_type", component+'fn main(){let _=g::view!{<Counter initial={"bad"}/>};}', "mismatched types"),
+    ("missing_prop", widget+'fn main(){accept(g::view!{<Counter/>});}', "trait bound"),
+    ("unknown_prop", widget+'fn main(){let _=g::view!{<Counter inital={1}/>};}', "no method named `inital`"),
+    ("wrong_prop_type", widget+'fn main(){let _=g::view!{<Counter initial={"bad"}/>};}', "mismatched types"),
     ("wrong_slot_kind", 'fn main(){let _=g::template!{<span><field slot={g::display::Click::new("click")}/></span>};}', "mismatched types"),
     ("not_displayable", 'fn main(){let _=g::view!{<span>{vec![1,2]}</span>};}', "TextValue"),
     ("empty_fragment", 'fn main(){let _=g::view!{<></>};}', "empty XML view"),
     ("private_template_cache", 'fn main(){let _=g::display::Template{roots:&[],compiled:Default::default()};}', "private"),
-    ("renamed_component_and_children", 'use g::display::*; #[g::component(g)] fn Panel(children:g::ui::Children)->impl Widget {g::view!{<div><Content value={children}/></div>}} fn main(){let _=g::view!{<Panel><span>"ok"</span></Panel>};}', None),
-    ("prelude_component", 'use g::display::*; #[component(g)] fn Counter(scope:&Scope,initial:i32)->impl Widget {let value=scope.cage(initial);view!{<span>{value}</span>}} fn main(){let _=view!{<Counter initial={1}/>};}', None),
-    ("wrong_injected_scope", 'use g::display::*; #[g::component(g)] fn Counter(scope:&g::Scope)->impl Widget {view!{<span>"bad"</span>}} fn main(){}', "mismatched types"),
+    ("renamed_widget_and_children", 'use g::display::*; #[g::widget(g)] fn Panel(children:g::ui::Children)->impl Widget {g::view!{<div><Content value={children}/></div>}} fn main(){let _=g::view!{<Panel><span>"ok"</span></Panel>};}', None),
+    ("macro_and_closure_builder", 'use g::widget; use g::ui::widget; #[widget(g)] fn Local()->impl g::Widget {widget(|_| Ok(()))} fn main(){let _:Box<dyn g::Widget>=Box::new(Local::default());}', None),
+    ("prelude_widget", 'use g::display::*; #[widget(g)] fn Counter(scope:&Scope,initial:i32)->impl Widget {let value=scope.cage(initial);view!{<span>{value}</span>}} fn main(){let _=view!{<Counter initial={1}/>};}', None),
+    ("wrong_injected_scope", 'use g::display::*; #[g::widget(g)] fn Counter(scope:&g::Scope)->impl Widget {view!{<span>"bad"</span>}} fn main(){}', "mismatched types"),
     ("each_missing_factory", 'fn main(){let _=g::view!{<Each each={items}/>};}', "requires children"),
     ("each_unknown_property", 'fn main(){let _=g::view!{<Each each={items} unknown={key} children={factory}/>};}', "unknown structural property"),
     ("vector_each_missing_key", 'fn main(){let _=g::view!{<Each each={vec![1usize]} children={|_|g::view!{<span>"row"</span>}}/>};}', "unsatisfied trait bounds"),
@@ -46,12 +47,12 @@ cases = [
     ("vector_each_seed", 'fn main(){let _:Box<dyn g::Widget>=Box::new(g::view!{<Each each={vec![1usize]} key={|id|*id} seed={|id|g::view!{<span>{id}</span>}}/>});}', None),
     ("each_children_and_seed", 'fn main(){let _=g::view!{<Each each={items} children={factory} seed={factory}/>};}', "either children or seed"),
     ("show_missing_condition", 'fn main(){let _=g::view!{<Show children={factory}/>};}', "requires when"),
-    ("children_twice", component+'fn main(){let _=g::view!{<Counter initial={1} children={children}><span>"bad"</span></Counter>};}', "children supplied twice"),
-    ("generic_component", 'use g::display::*; #[g::component(g)] fn Example<T>(value:T)->impl Widget {g::view!{<span>"bad"</span>}} fn main(){}', "concrete property types"),
-    ("unsafe_component", 'use g::display::*; #[g::component(g)] unsafe fn Example()->impl Widget {g::view!{<span>"bad"</span>}} fn main(){}', "component requires a synchronous function with concrete property types"),
-    ("async_component", 'use g::display::*; #[g::component(g)] async fn Example()->impl Widget {g::view!{<span>"bad"</span>}} fn main(){}', "component requires a synchronous function with concrete property types"),
-    ("const_component", 'use g::display::*; #[g::component(g)] const fn Example()->impl Widget {g::view!{<span>"bad"</span>}} fn main(){}', "component requires a synchronous function with concrete property types"),
-    ("extern_component", 'use g::display::*; #[g::component(g)] extern "C" fn Example()->impl Widget {g::view!{<span>"bad"</span>}} fn main(){}', "component requires a synchronous function with concrete property types"),
+    ("children_twice", widget+'fn main(){let _=g::view!{<Counter initial={1} children={children}><span>"bad"</span></Counter>};}', "children supplied twice"),
+    ("generic_widget", 'use g::display::*; #[g::widget(g)] fn Example<T>(value:T)->impl Widget {g::view!{<span>"bad"</span>}} fn main(){}', "concrete property types"),
+    ("unsafe_widget", 'use g::display::*; #[g::widget(g)] unsafe fn Example()->impl Widget {g::view!{<span>"bad"</span>}} fn main(){}', "widget requires a synchronous function with concrete property types"),
+    ("async_widget", 'use g::display::*; #[g::widget(g)] async fn Example()->impl Widget {g::view!{<span>"bad"</span>}} fn main(){}', "widget requires a synchronous function with concrete property types"),
+    ("const_widget", 'use g::display::*; #[g::widget(g)] const fn Example()->impl Widget {g::view!{<span>"bad"</span>}} fn main(){}', "widget requires a synchronous function with concrete property types"),
+    ("extern_widget", 'use g::display::*; #[g::widget(g)] extern "C" fn Example()->impl Widget {g::view!{<span>"bad"</span>}} fn main(){}', "widget requires a synchronous function with concrete property types"),
     ("opaque_factory", 'use g::Widget; fn button()->impl Widget {g::ui::button().label("factory")} fn main(){let _:Box<dyn Widget>=Box::new(g::view!{<div><{button()}/></div>});}', None),
     ("opaque_factory_setter", 'use g::Widget; fn button()->impl Widget {g::ui::button()} fn main(){let _=g::view!{<{button()} label="hidden"/>};}', "no method named `label`"),
     ("concrete_factory_children", 'fn main(){let _:Box<dyn g::Widget>=Box::new(g::view!{<{g::ui::group()}><span>"child"</span></>});}', None),

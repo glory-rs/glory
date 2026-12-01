@@ -21,7 +21,7 @@ pub fn expand(args: TokenStream, item: TokenStream) -> syn::Result<TokenStream> 
     {
         return Err(syn::Error::new(
             signature.span(),
-            "component requires a synchronous function with concrete property types",
+            "widget requires a synchronous function with concrete property types",
         ));
     }
     let name = &signature.ident;
@@ -35,7 +35,7 @@ pub fn expand(args: TokenStream, item: TokenStream) -> syn::Result<TokenStream> 
     let mut scope_type = quote!(&#facade::core::Scope);
     for (index, arg) in signature.inputs.iter().enumerate() {
         let FnArg::Typed(arg) = arg else {
-            return Err(syn::Error::new(arg.span(), "component cannot have self"));
+            return Err(syn::Error::new(arg.span(), "widget cannot have self"));
         };
         let Pat::Ident(pattern) = arg.pat.as_ref() else {
             return Err(syn::Error::new(

@@ -35,7 +35,7 @@ enum Node {
         factory: Option<Expr>,
         attrs: Vec<Attribute>,
         children: Vec<Node>,
-        component: bool,
+        widget: bool,
         self_closed: bool,
     },
     Fragment(Vec<Node>),
@@ -107,7 +107,7 @@ fn node(input: ParseStream<'_>, depth: usize) -> syn::Result<Node> {
     } else {
         path(input)?
     };
-    let component = factory.is_some()
+    let widget = factory.is_some()
         || tag.segments.len() > 1
         || tag
             .segments
@@ -171,7 +171,7 @@ fn node(input: ParseStream<'_>, depth: usize) -> syn::Result<Node> {
         factory,
         attrs,
         children,
-        component,
+        widget,
         self_closed,
     })
 }
@@ -212,14 +212,14 @@ impl Emitter {
                     factory,
                     attrs,
                     children,
-                    component: true,
+                    widget: true,
                     ..
                 } if !matches!(
                     path.to_token_stream().to_string().as_str(),
                     "Each" | "Show" | "Content"
                 ) =>
                 {
-                    values.push(self.component(path, factory.as_ref(), attrs, children)?);
+                    values.push(self.widget(path, factory.as_ref(), attrs, children)?);
                 }
                 Node::Fragment(children) => {
                     let Some(value) = self.widget_sequence(children)? else {
@@ -281,7 +281,7 @@ impl Emitter {
                 .push(quote_spanned!(expr.span()=> .bind(#slot,#expr)));
         }
     }
-    fn component(
+    fn widget(
         &self,
         path: &syn::Path,
         factory: Option<&Expr>,
@@ -411,17 +411,17 @@ impl Emitter {
                 factory,
                 attrs,
                 children,
-                component,
+                widget,
                 self_closed,
             } => {
-                if *component {
+                if *widget {
                     if !self.live {
-                        return Err(syn::Error::new(path.span(), "components require view!"));
+                        return Err(syn::Error::new(path.span(), "widgets require view!"));
                     }
                     if parent.is_some_and(|p| !matches!(p, "div" | "tbody" | "td")) {
                         return Err(syn::Error::new(
                             path.span(),
-                            "nested components require a div parent in this profile",
+                            "nested widgets require a div parent in this profile",
                         ));
                     }
                     let tag = path.to_token_stream().to_string();
@@ -519,7 +519,7 @@ impl Emitter {
                         self.actions.push(quote!(.child(#outlet,#value)));
                         return Ok(quote!(#api::outlet(#outlet)));
                     }
-                    let props = self.component(path, factory.as_ref(), attrs, children)?;
+                    let props = self.widget(path, factory.as_ref(), attrs, children)?;
                     let outlet = self.slot("Outlet")?;
                     self.actions
                         .push(quote!(.child(#outlet,#api::lazy({let __glory_widget=#props;move || __glory_widget}))));
@@ -784,10 +784,10 @@ pub fn expand_field(input: TokenStream) -> TokenStream {
     });
     result.unwrap_or_else(|e| e.into_compile_error()).into()
 }
-mod component;
+mod widget;
 #[proc_macro_attribute]
-pub fn component(args: TokenStream, item: TokenStream) -> TokenStream {
-    component::expand(args.into(), item.into())
+pub fn widget(args: TokenStream, item: TokenStream) -> TokenStream {
+    widget::expand(args.into(), item.into())
         .unwrap_or_else(|e| e.into_compile_error())
         .into()
 }

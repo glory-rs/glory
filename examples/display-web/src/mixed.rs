@@ -42,7 +42,7 @@ fn opaque_button(count: Cage<usize>) -> impl Widget {
         .on_press(move || count.revise(|n| *n += 1))
 }
 
-#[g::component(g)]
+#[g::widget(g)]
 fn Panel(children: g::ui::Children) -> impl Widget {
     g::ui::view().class("panel").fill(children)
 }

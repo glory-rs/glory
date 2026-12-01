@@ -59,7 +59,7 @@ fn assert_value(app: &App, value: i32) {
 }
 
 #[test]
-fn shared_component_handles_buttons_signed_edits_and_invalid_values() {
+fn shared_widget_handles_buttons_signed_edits_and_invalid_values() {
     let app = App::memory();
     app.mount(Counter).unwrap();
     assert_value(&app, 0);
