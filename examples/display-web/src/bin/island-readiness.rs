@@ -28,6 +28,9 @@ mod browser {
     impl Widget for Island {
         fn build(&mut self, scope: &Scope) -> g::ui::Result {
             let index = self.index;
+            if index == usize::MAX {
+                return Err(g::render::Error::InvalidProps("fixture widget failed").into());
+            }
             let value = scope.cage("initial".to_owned());
             let input = g::ui::input()
                 .class(format!("editor editor-{index}"))
@@ -221,33 +224,62 @@ mod browser {
         })
     }
     #[wasm_bindgen]
-    pub fn island_reject_extra() -> Result<String, JsValue> {
+    pub fn island_append(index: usize) -> Result<(), JsValue> {
         DEMO.with(|slot| {
             let borrow = slot.borrow();
             let demo = borrow.as_ref().unwrap();
-            assert_eq!(demo.app.stats().islands, 64);
-            let root = web_sys::window()
-                .unwrap()
-                .document()
-                .unwrap()
-                .create_element("div")
-                .unwrap();
-            // Preserve the exact native error variant at the WebApp boundary.
-            let typed = matches!(
-                g::web::launch(root.clone(), g::ui::input()),
-                Err(g::ui::Error::Render(g::render::Error::Unsupported(
-                    "document live App layer budget"
-                )))
-            );
-            assert!(!root.has_child_nodes() && !root.has_attribute("data-gly-app"));
-            // The same admission rule must reject an actual 65th sparse island.
-            demo.rows.extend(vec![64]).unwrap();
-            let rejected = matches!(demo.app.flush().err(), Some(g::web::view::Error(message))
-                if message == "Render(Unsupported(\"document live App layer budget\"))");
-            Ok(format!(
-                "{{\"typedHostRejection\":{typed},\"actualIslandRejection\":{rejected}}}"
-            ))
+            demo.rows.extend(vec![index]).unwrap();
+            demo.app
+                .flush()
+                .map_err(|error| JsValue::from_str(&error.to_string()))
         })
+    }
+    #[wasm_bindgen]
+    pub fn check_standalone_budget() {
+        let document = web_sys::window().unwrap().document().unwrap();
+        let mut hosts = Vec::new();
+        for _ in 0..64 {
+            let root = document.create_element("div").unwrap();
+            hosts.push(g::web::launch(root, g::ui::input()).unwrap());
+        }
+        let root = document.create_element("div").unwrap();
+        assert!(matches!(
+            g::web::launch(root.clone(), g::ui::input()),
+            Err(g::ui::Error::Render(g::render::Error::Unsupported(
+                "document live App layer budget"
+            )))
+        ));
+        assert!(!root.has_child_nodes() && !root.has_attribute("data-gly-app"));
+        // A live display app can still add an island while every standalone slot is occupied.
+        island_append(64).unwrap();
+        hosts.pop();
+        let _replacement = g::web::launch(root, g::ui::input()).unwrap();
+    }
+    thread_local! { static PEER: RefCell<Option<App>> = const { RefCell::new(None) }; }
+    #[wasm_bindgen]
+    pub fn peer_modal(open: bool) {
+        PEER.with(|peer| {
+            if open {
+                let app = App::at_id("peer").unwrap();
+                let dialog = g::ui::view()
+                    .role(g::render::Role::Dialog)
+                    .name("Island dialog")
+                    .focus(g::render::FocusMode::Programmatic)
+                    .semantics(Some(Box::new(g::render::Semantics {
+                        id: Some(g::render::SemanticId::new("peer-dialog").unwrap()),
+                        layer: Some(g::render::Layer {
+                            modal: true,
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    })))
+                    .fill(g::ui::button().class("peer-close").label("Dialog action"));
+                app.render(dialog).unwrap();
+                *peer.borrow_mut() = Some(app);
+            } else {
+                peer.borrow_mut().take().unwrap().close().unwrap();
+            }
+        });
     }
 }
 fn main() {}

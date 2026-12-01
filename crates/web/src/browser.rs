@@ -693,7 +693,7 @@ pub fn launch_with<W: Widget>(
         .ok_or(Error::Unsupported("document has no window"))?;
     base_style(&document)?;
     let frame = Frame::new(window);
-    let dom = Dom::new(document, root, frame.clone())?;
+    let dom = Dom::new(document, root, frame.clone(), dom::RootKind::Standalone)?;
     let app = Rc::new(App::with_host(frame.clone(), |runtime| {
         Renderer::new(runtime, dom.clone())
     }));
@@ -719,7 +719,7 @@ pub(crate) fn launch_in_runtime(
         .ok_or(Error::Unsupported("document has no window"))?;
     base_style(&document)?;
     let frame = Frame::new(window);
-    let dom = Dom::new(document, root, frame.clone())?;
+    let dom = Dom::new(document, root, frame.clone(), dom::RootKind::Island)?;
     let app = Rc::new(App::in_owner(runtime, parent, |id| {
         Renderer::new(id, dom.clone())
     })?);

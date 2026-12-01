@@ -308,7 +308,13 @@ pub(super) struct DragSession {
     pub captured: bool,
     pub(super) raw: Option<super::events::drag::RawMotion>,
 }
+pub(super) enum RootKind {
+    Standalone,
+    Island,
+}
+
 pub(super) struct Dom {
+    standalone_slot: Cell<Option<super::layers::StandaloneSlot>>,
     pub(super) pointer_interests: Cell<usize>,
     pub(super) plot_pointer: RefCell<super::plot_pointer::Pointers>,
     pub(super) rich_pending: RefCell<Vec<NodeId>>,
@@ -349,11 +355,21 @@ pub(super) struct Dom {
     pub root_end: RefCell<Option<Node>>,
 }
 impl Dom {
-    pub fn new(document: Document, root: Element, frame: Rc<Frame>) -> Result<Rc<Self>, Error> {
-        let document_layers = super::layers::DocumentLayers::acquire(&document)?;
+    pub fn new(
+        document: Document,
+        root: Element,
+        frame: Rc<Frame>,
+        kind: RootKind,
+    ) -> Result<Rc<Self>, Error> {
+        let document_layers = super::layers::DocumentLayers::acquire(&document);
+        let standalone_slot = match kind {
+            RootKind::Standalone => Some(document_layers.reserve_standalone()?),
+            RootKind::Island => None,
+        };
         let error = root.set_attribute("data-gly-app", "").err().map(backend);
         let files = super::files::Files::new(&document)?;
         let dom = Rc::new(Self {
+            standalone_slot: Cell::new(standalone_slot),
             pointer_interests: Cell::new(0),
             plot_pointer: RefCell::default(),
             rich_pending: RefCell::new(Vec::new()),
@@ -1075,6 +1091,7 @@ impl Dom {
         if self.cleared.replace(true) {
             return;
         }
+        self.standalone_slot.take();
         if let Some(observer) = self.observer.borrow_mut().take() {
             observer.disconnect();
         }
