@@ -667,12 +667,12 @@ type Factory =
     Box<dyn FnOnce() -> std::result::Result<ssr::stream::Stream, ssr::stream::Error> + Send>;
 struct HttpStream {
     renderer: StreamRenderer,
-    factory: Mutex<Option<Factory>>,
+    factories: Mutex<Vec<Factory>>,
 }
 #[handler]
 impl HttpStream {
     async fn handle(&self, response: &mut Response) {
-        let factory = self.factory.lock().unwrap().take().unwrap();
+        let factory = self.factories.lock().unwrap().pop().unwrap();
         *response = self.renderer.render(page(), factory).await.unwrap();
     }
 }
@@ -706,6 +706,18 @@ async fn server_with_renderer(
     salvo::server::ServerHandle,
     tokio::task::JoinHandle<std::io::Result<()>>,
 ) {
+    let (address, handle, task) = listen(renderer, vec![Box::new(factory)]).await;
+    (connect(address).await, handle, task)
+}
+
+async fn listen(
+    renderer: StreamRenderer,
+    factories: Vec<Factory>,
+) -> (
+    std::net::SocketAddr,
+    salvo::server::ServerHandle,
+    tokio::task::JoinHandle<std::io::Result<()>>,
+) {
     let acceptor = TcpListener::new("127.0.0.1:0").bind().await;
     let address = acceptor.holdings()[0]
         .local_addr
@@ -716,15 +728,19 @@ async fn server_with_renderer(
     let handle = server.handle();
     let router = Router::new().get(HttpStream {
         renderer,
-        factory: Mutex::new(Some(Box::new(factory))),
+        factories: Mutex::new(factories),
     });
     let task = tokio::spawn(server.try_serve(router));
+    (address, handle, task)
+}
+
+async fn connect(address: std::net::SocketAddr) -> tokio::net::TcpStream {
     let mut client = tokio::net::TcpStream::connect(address).await.unwrap();
     client
         .write_all(b"GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
         .await
         .unwrap();
-    (client, handle, task)
+    client
 }
 async fn read_until(client: &mut tokio::net::TcpStream, needle: &str) -> String {
     timeout(Duration::from_secs(5), async {
@@ -897,3 +913,6 @@ async fn a_paused_tcp_reader_stops_rendering_then_disconnect_cancels_the_produce
     handle.stop_graceful(Some(Duration::from_secs(1)));
     task.await.unwrap().unwrap();
 }
+
+#[path = "stream/concurrency.rs"]
+mod concurrency;
