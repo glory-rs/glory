@@ -408,11 +408,11 @@ struct Host<'a> {
     scope: &'a Scope,
 }
 #[cfg(target_arch = "wasm32")]
-impl glory_ui::WidgetHost for Host<'_> {
+impl<'scope> glory_ui::WidgetHost<'scope> for Host<'scope> {
     type Output = Result<Mounted>;
     fn compose<W: Widget>(
         self,
-        factory: impl FnOnce(&Scope) -> glory_ui::Result<Option<W>>,
+        factory: impl FnOnce(&'scope Scope) -> glory_ui::Result<Option<W>>,
     ) -> Self::Output {
         let Self { scope, app } = self;
         match glory_core::untracked(|| scope.enter(|| factory(scope))).map_err(error)? {

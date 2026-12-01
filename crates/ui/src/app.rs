@@ -1827,7 +1827,7 @@ impl std::ops::Deref for Scope {
 /// A widget is built once; dynamic props/control flow install owned bindings.
 pub trait Widget: 'static {
     #[doc(hidden)]
-    fn mount_with_host<H: crate::WidgetHost>(self, host: H) -> H::Output
+    fn mount_with_host<'scope, H: crate::WidgetHost<'scope>>(self, host: H) -> H::Output
     where
         Self: Sized,
     {

@@ -139,7 +139,7 @@ pub fn expand(args: TokenStream, item: TokenStream) -> syn::Result<TokenStream> 
         impl ::core::default::Default for #name {fn default()->Self {Self{#(#empty),*}}}
         impl #parameters #name #parameters {#(#setters)*}
         impl #api::Widget for #name #ready {
-            fn mount_with_host<__GloryHost: #api::WidgetHost>(mut self, host: __GloryHost) -> __GloryHost::Output {
+            fn mount_with_host<'__glory_scope, __GloryHost: #api::WidgetHost<'__glory_scope>>(mut self, host: __GloryHost) -> __GloryHost::Output {
                 host.compose(|#scope| {
                     #(#take)*
                     Ok(Some(Self::__glory_body(#scope,#(#fields),*)))
