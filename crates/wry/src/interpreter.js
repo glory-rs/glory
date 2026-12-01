@@ -3,11 +3,16 @@ function gloryWry(config, factories) {
   const {createLayers, createKeyboard, createFiles, createPlots, createMotion, createRichEditor} = factories;
   if (window !== window.top) return;
   const entries = new Map(), owners = new WeakMap();
+  const mediaEntries = new Set();
+  const encoder = new TextEncoder();
+  // UTF-8 uses between one and three bytes per UTF-16 code unit.
+  const exceedsBytes = (text, limit) => text.length > limit ||
+    (text.length * 3 > limit && encoder.encode(text).length > limit);
   let root, stopped = false, sequence = 0n;
   const post = payload => {
     if (stopped) return;
     const message = JSON.stringify({v: config.v, session: config.session, ...payload});
-    if (new TextEncoder().encode(message).length > config.maxIpcBytes) {
+    if (exceedsBytes(message, config.maxIpcBytes)) {
       window.ipc.postMessage(JSON.stringify({v:config.v,session:config.session,type:"fault",message:"IPC byte budget"}));
       stopped = true;
       return;
@@ -33,7 +38,7 @@ function gloryWry(config, factories) {
     } else if(value.kind==="rich_edit") {
       editing.add(e);
     } else if(editing.size && ["rich_command","activate","commit","keyboard","key_binding","tags","form_submit","form_reset","focus"].includes(value.kind)) {
-      const bytes=new TextEncoder().encode(JSON.stringify(value)).length;
+      const bytes=encoder.encode(JSON.stringify(value)).length;
       if(deferred.length>=128 || deferredBytes+bytes>config.maxDeferredBytes) throw Error("pending input action budget");
       deferredBytes+=bytes; deferred.push({e,value,bytes}); return;
     }
@@ -136,7 +141,7 @@ function gloryWry(config, factories) {
     const prior=e.beforeEdit?.revision===e.revision ? e.beforeEdit : null;
     e.beforeEdit=null;
     let edit;
-    if(input.value.length>limit || new TextEncoder().encode(input.value).length>limit) {
+    if(exceedsBytes(input.value, limit)) {
       edit={status:"too_long"};
     } else {
       const value=readValue(e), selection=textSelection(input,value.length);
@@ -262,7 +267,7 @@ function gloryWry(config, factories) {
       }
     }
     e.parent=command.parent;
-    for(const child of entries.values()) if(child.mediaSuspended && alive(child) && contains(e,child.start)) {installMedia(child);child.mediaSuspended=false;}
+    for(const child of mediaEntries) if(child.mediaSuspended && alive(child) && contains(e,child.start)) {installMedia(child);child.mediaSuspended=false;}
   }
   function contains(e,node) {
     for(let current=e.start;current;current=current.nextSibling) {
@@ -321,7 +326,7 @@ function gloryWry(config, factories) {
     } else {player.src=value.path;main(e).appendChild(player);e.localMedia=player;}
   }
   function suspend(e) {
-    for(const child of entries.values()) if(child.localMedia && contains(e,child.localMedia)) {stopMedia(child,true);child.mediaSuspended=true;}
+    for(const child of mediaEntries) if(child.localMedia && contains(e,child.localMedia)) {stopMedia(child,true);child.mediaSuspended=true;}
     const focused=origin(document.activeElement);
     if(focused && contains(e,document.activeElement)) {
       if(focused.composing) {
@@ -362,7 +367,7 @@ function gloryWry(config, factories) {
   async function copyText(e,a) {
     const complete=outcome=>{if(entries.get(e.id)===e)event(e,{kind:'clipboard',request:a.request,revision:a.revision,outcome});};
     if(!config.textClipboard||!alive(e)||control(e).disabled||e.clipboardRevision!==a.revision){complete('unavailable');return;}
-    if(clipboardPending>=16||new TextEncoder().encode(a.text).length>65536){complete('failed');return;}
+    if(clipboardPending>=16||exceedsBytes(a.text, 65536)){complete('failed');return;}
     clipboardPending++;
     try {
       // A temporary plain-text editor avoids HTML interpretation. Restore the
@@ -419,6 +424,7 @@ function gloryWry(config, factories) {
       case "local_media": {
         stopMedia(e);
         e.mediaConfig=command.value;e.mediaPosition=0;e.mediaSuspended=false;
+        if(command.value) mediaEntries.add(e); else mediaEntries.delete(e);
         if(alive(e)) installMedia(e);else e.mediaSuspended=!!command.value;
         break;
       }
@@ -449,7 +455,7 @@ function gloryWry(config, factories) {
         extract(e);
         for(const id of command.subtree) {
           const old=entries.get(id);
-          if(old) { layers.track(main(old),false); files.clear(old); if(drag?.e===old)finishDrag("cancel",drag.x,drag.y); stopMedia(old); if(main(old)) observer.unobserve(main(old)); entries.delete(id); editing.delete(old); old.proposal=null; old.dirty=false; old.park.replaceChildren(); }
+          if(old) { layers.track(main(old),false); files.clear(old); if(drag?.e===old)finishDrag("cancel",drag.x,drag.y); stopMedia(old); if(main(old)) observer.unobserve(main(old)); entries.delete(id); mediaEntries.delete(old); editing.delete(old); old.proposal=null; old.dirty=false; old.park.replaceChildren(); }
         }
         break;
       default: throw Error("unknown operation");
