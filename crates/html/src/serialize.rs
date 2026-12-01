@@ -4,6 +4,10 @@ use glory_render::{Error, NodeId};
 
 pub fn escape(value: &str) -> String {
     let mut out = String::with_capacity(value.len());
+    escape_into(value, &mut out);
+    out
+}
+fn escape_into(value: &str, out: &mut String) {
     for ch in value.chars() {
         match ch {
             '&' => out.push_str("&amp;"),
@@ -15,7 +19,6 @@ pub fn escape(value: &str) -> String {
             _ => out.push(ch),
         }
     }
-    out
 }
 pub fn serialize(tree: &Memory, key: impl Fn(NodeId) -> Option<u64>) -> Result<String, Error> {
     fn node(
@@ -50,7 +53,7 @@ pub fn serialize(tree: &Memory, key: impl Fn(NodeId) -> Option<u64>) -> Result<S
                         match item {
                             crate::display::Tree::Text(text) => {
                                 out.push_str("<!--gly:dt-->");
-                                out.push_str(&escape(text));
+                                escape_into(text, out);
                             }
                             crate::display::Tree::Element {
                                 tag,
@@ -63,7 +66,7 @@ pub fn serialize(tree: &Memory, key: impl Fn(NodeId) -> Option<u64>) -> Result<S
                                     out.push(' ');
                                     out.push_str(name);
                                     out.push_str("=\"");
-                                    out.push_str(&escape(value));
+                                    escape_into(value, out);
                                     out.push('"');
                                 }
                                 out.push('>');
@@ -128,7 +131,7 @@ pub fn serialize(tree: &Memory, key: impl Fn(NodeId) -> Option<u64>) -> Result<S
         match &item.kind {
             Kind::Text(value) => {
                 out.push_str(&format!("<!--gly:t:{key}-->"));
-                out.push_str(&escape(value));
+                escape_into(value, out);
             }
             Kind::Element {
                 tag,
@@ -145,7 +148,7 @@ pub fn serialize(tree: &Memory, key: impl Fn(NodeId) -> Option<u64>) -> Result<S
                     out.push(' ');
                     out.push_str(name);
                     out.push_str("=\"");
-                    out.push_str(&escape(value));
+                    escape_into(value, out);
                     out.push('"');
                 }
                 out.push('>');
@@ -171,7 +174,7 @@ pub fn serialize(tree: &Memory, key: impl Fn(NodeId) -> Option<u64>) -> Result<S
                     if value.starts_with('\n') {
                         out.push('\n');
                     }
-                    out.push_str(&escape(value));
+                    escape_into(value, out);
                 }
                 for child in shape
                     .pieces
@@ -219,7 +222,7 @@ pub fn rich_document(document: &glory_render::RichDocument) -> String {
         for run in &block.runs {
             if let Some(link) = &run.marks.link {
                 out.push_str("<a href=\"");
-                out.push_str(&escape(link));
+                escape_into(link, &mut out);
                 out.push_str("\">");
             }
             if run.marks.bold {
@@ -231,7 +234,7 @@ pub fn rich_document(document: &glory_render::RichDocument) -> String {
             if run.marks.code {
                 out.push_str("<code>");
             }
-            out.push_str(&escape(&run.text));
+            escape_into(&run.text, &mut out);
             if run.marks.code {
                 out.push_str("</code>");
             }
@@ -259,9 +262,9 @@ pub fn rich_document(document: &glory_render::RichDocument) -> String {
 pub fn select_options(config: &crate::SelectOptions, keys: &[String]) -> String {
     fn option(value: &glory_render::SelectOption, keys: &[String], out: &mut String) {
         out.push_str("<option data-gly-option=\"");
-        out.push_str(&escape(value.key.as_str()));
+        escape_into(value.key.as_str(), out);
         out.push_str("\" value=\"");
-        out.push_str(&escape(&value.value));
+        escape_into(&value.value, out);
         out.push('"');
         if value.disabled {
             out.push_str(" disabled");
@@ -270,7 +273,7 @@ pub fn select_options(config: &crate::SelectOptions, keys: &[String]) -> String 
             out.push_str(" selected");
         }
         out.push('>');
-        out.push_str(&escape(&value.label));
+        escape_into(&value.label, out);
         out.push_str("</option>");
     }
     let mut out = String::new();
@@ -280,7 +283,7 @@ pub fn select_options(config: &crate::SelectOptions, keys: &[String]) -> String 
             out.push_str(" selected");
         }
         out.push('>');
-        out.push_str(&escape(placeholder));
+        escape_into(placeholder, &mut out);
         out.push_str("</option>");
     }
     for entry in config.entries.iter() {
@@ -289,7 +292,7 @@ pub fn select_options(config: &crate::SelectOptions, keys: &[String]) -> String 
             glory_render::SelectEntry::Option(value) => option(value, keys, &mut out),
             glory_render::SelectEntry::Group(group) => {
                 out.push_str("<optgroup label=\"");
-                out.push_str(&escape(&group.label));
+                escape_into(&group.label, &mut out);
                 out.push('"');
                 if group.disabled {
                     out.push_str(" disabled");
