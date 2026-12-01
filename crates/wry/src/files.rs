@@ -242,6 +242,22 @@ pub(super) fn response(pending: Pending, value: Value, state: &State) -> Result<
 }
 
 fn bytes(value: Value, length: usize) -> Result<Vec<u8>, Error> {
+    // Version 2 also accepts the numeric array sent by existing hosts.
+    if let Some(encoded) = value.get("base64").and_then(Value::as_str) {
+        use base64::{Engine, engine::general_purpose::STANDARD};
+        if value.as_object().is_none_or(|object| object.len() != 1)
+            || Some(encoded.len()) != base64::encoded_len(length, true)
+        {
+            return Err(Error::InvalidResponse("Wry file response length"));
+        }
+        let decoded = STANDARD
+            .decode(encoded)
+            .map_err(|_| Error::InvalidResponse("invalid Wry file bytes"))?;
+        if decoded.len() != length {
+            return Err(Error::InvalidResponse("Wry file response length"));
+        }
+        return Ok(decoded);
+    }
     if value
         .get("bytes")
         .and_then(Value::as_array)
@@ -252,4 +268,22 @@ fn bytes(value: Value, length: usize) -> Result<Vec<u8>, Error> {
     serde_json::from_value::<Reply>(value)
         .map(|r| r.bytes)
         .map_err(|_| Error::InvalidResponse("invalid Wry file bytes"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn file_reply_checks_encoding_and_exact_length() {
+        assert_eq!(bytes(json!({"base64": "QUI="}), 2).unwrap(), b"AB");
+        assert_eq!(bytes(json!({"base64": ""}), 0).unwrap(), b"");
+        for value in [
+            json!({"base64": "QQ=="}),
+            json!({"base64": "QUJD"}),
+            json!({"base64": "!UI="}),
+            json!({"base64": "QUI=", "bytes": [65, 66]}),
+        ] {
+            assert!(bytes(value, 2).is_err());
+        }
+    }
 }

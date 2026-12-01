@@ -199,11 +199,15 @@ function createFiles({ post, main, origin, alive, enabled }) {
     }
     reads++;
     try {
-      const bytes = Array.from(
-        new Uint8Array(await item.file.slice(q.offset, q.offset + q.length).arrayBuffer()),
-      );
+      const slice = item.file.slice(q.offset, q.offset + q.length);
+      const base64 = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result.slice(reader.result.indexOf(",") + 1));
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(slice);
+      });
       if (selections.get(e)?.get(q.serial) !== item) throw Error("file reference retired");
-      return { bytes };
+      return { base64 };
     } finally {
       reads--;
     }

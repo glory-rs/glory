@@ -15,6 +15,7 @@ css = ["glory-html/css"]
 shell = ["dep:wry", "dep:tao", "dep:url"]
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+base64 = { workspace = true }
 glory-render = { workspace = true }
 glory-html = { workspace = true }
 glory-core = { workspace = true }
