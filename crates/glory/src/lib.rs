@@ -48,7 +48,7 @@ pub use glory_ui::{App, Scope, Widget};
 #[cfg(feature = "html")]
 pub mod display {
     #[cfg(feature = "dsl")]
-    pub use crate::{component, field, template, view};
+    pub use crate::{field, template, view, widget};
     pub use glory_core::{Bond, Cage, KeyedEntry, KeyedList, ListError, Runtime, Scope, Vary};
     pub use glory_html::view::*;
     pub use glory_ui::{Widget, defer, fragment};
@@ -65,7 +65,7 @@ pub mod display {
     /// The direct HTML display API, without the semantic Widget prelude.
     pub mod prelude {
         #[cfg(feature = "dsl")]
-        pub use crate::{component, field, template, view};
+        pub use crate::{field, template, view, widget};
         pub use glory_core::{Bond, Cage, KeyedEntry, KeyedList, ListError, Runtime, Scope, Vary};
         pub use glory_html::view::{
             Click, Field, Outlet, Template, attr, bind_attr, button, children, class, div, element,
@@ -82,22 +82,22 @@ pub mod display {
     }
 }
 #[cfg(feature = "dsl")]
+pub use glory_view_macros::expand_field as __field;
+#[cfg(feature = "dsl")]
 /// Generate a typed builder implementing the same Widget trait as handwritten controls.
 ///
 /// ```
-/// #[glory::component]
+/// #[glory::widget]
 /// fn Named(label: String) -> impl glory::Widget { glory::ui::button().label(label) }
 /// glory::App::memory().mount(glory::view! { <Named label={String::from("Save")}/> }).unwrap();
 /// ```
 /// Required properties must be supplied before the value implements Widget:
 /// ```compile_fail
-/// #[glory::component]
+/// #[glory::widget]
 /// fn Named(label: String) -> impl glory::Widget { glory::ui::button().label(label) }
 /// glory::App::memory().mount(glory::view! { <Named/> }).unwrap();
 /// ```
-pub use glory_view_macros::component;
-#[cfg(feature = "dsl")]
-pub use glory_view_macros::expand_field as __field;
+pub use glory_view_macros::widget;
 #[cfg(feature = "dsl")]
 #[doc(hidden)]
 pub use glory_view_macros::{expand_template as __template, expand_view as __view};

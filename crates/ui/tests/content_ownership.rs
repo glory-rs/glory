@@ -5,7 +5,7 @@ use glory_render::Props;
 use glory_ui::*;
 
 #[test]
-fn filled_content_keeps_component_owners_and_moves_only_the_container_root() {
+fn filled_content_keeps_widget_owners_and_moves_only_the_container_root() {
     let app = App::memory();
     let scopes = Rc::new(RefCell::new(Vec::new()));
     let cleaned = Rc::new(RefCell::new(Vec::new()));

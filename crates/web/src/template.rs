@@ -798,7 +798,7 @@ impl Instance {
             .get_mut(&self.id)
             .ok_or_else(|| error("dead template instance"))?;
         if scope.parent() != Some(record.owner) {
-            return Err(error("foreign component scope"));
+            return Err(error("foreign widget scope"));
         }
         record.children.push(scope);
         Ok(())

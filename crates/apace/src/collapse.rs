@@ -1,5 +1,5 @@
 //! Current native intrinsic-height presentation. Stylo interpolates bounded
-//! numeric constraints; the component still owns open state and body lifetime.
+//! numeric constraints; the widget still owns open state and body lifetime.
 use super::*;
 use glory_render::{CollapseConfig, MotionPreference};
 

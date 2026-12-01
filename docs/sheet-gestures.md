@@ -41,7 +41,7 @@ Evidence: render `tests/sheet.rs`; HTML's full-shape field differential oracle
 includes sheet config, equal-revision rejection and grip clear/reset; native
 `tests/sheet.rs` proves descriptor/direct rejection and prefix query continuity;
 SSR stream `bounded_sheet_config_and_revision_survive_stream_patch_and_end_without_input_driver`
-exports `GLORY_SHEET_STREAM_FIXTURE`. Sapid component/browser documentation is in
+exports `GLORY_SHEET_STREAM_FIXTURE`. Sapid widget/browser documentation is in
 its `docs/sheet.md`.
 
 Sapid's `D:/BuildCache/sapid/sheet-browser.json` records nine actual Chromium

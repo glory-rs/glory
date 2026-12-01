@@ -1,4 +1,4 @@
-//! Native connections for the shared choice protocol. Components own matching,
+//! Native connections for the shared choice protocol. Widgets own matching,
 //! active cursors and controlled selection; the host owns physical input/reveal.
 use super::*;
 

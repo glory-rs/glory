@@ -5,8 +5,8 @@ This example deliberately names the dependency `g` to verify macro hygiene.
 
 The default build uses `view!`; `--features hand` uses the equivalent static
 Template plus configuration chain. Both display a counter, a conditional read,
-one-time text, dynamic class, and an independently owned Counter component.
-The acceptance-only exports exercise temporary rows/components and cleanup.
+one-time text, dynamic class, and an independently owned Counter widget.
+The acceptance-only exports exercise temporary rows/widgets and cleanup.
 
 ```powershell
 ./scripts/build-display-web.ps1
@@ -24,8 +24,8 @@ in an Outlet and keep its Scope. Dropping that Scope retires it. Dropping only
 the Mounted handle does not dispose a live Scope.
 
 For a normal application without acceptance glue, use
-[src/bin/counter.rs](src/bin/counter.rs): `#[component]`, `App::launch`, `<Each>`,
-`<Show>`, component children, `field!` and typed class toggles.
+[src/bin/counter.rs](src/bin/counter.rs): `#[widget]`, `App::launch`, `<Each>`,
+`<Show>`, widget children, `field!` and typed class toggles.
 
 ```powershell
 ./scripts/build-display-web.ps1 -Bin counter
@@ -34,7 +34,7 @@ For a normal application without acceptance glue, use
 The profile supports div/span/button/a/h1/table/tbody/tr/td, text, finite static
 attributes, class/title/aria-label bindings, boolean class toggles and click.
 `<Content value={...}/>` accepts a view, optional view or sequence; fragments
-and component children retain real DOM ranges without a visible wrapper.
+and widget children retain real DOM ranges without a visible wrapper.
 `Show` retires its branch when hidden and creates fresh state on reentry.
 `Each` retains keyed row state across movement and same-key value replacement.
 See the [API guide](../../docs/v2-display-keyed-content-guide-2026-10-28.md)
@@ -46,7 +46,7 @@ Browser drivers accept `PLAYWRIGHT_MODULE` and `BROWSER_EXECUTABLE` overrides.
 Use `GLORY_WIDGET_SITE`, `GLORY_MIXED_SITE` or `GLORY_MIXED_STREAM_SITE` to select
 an explicitly built fixture directory; streaming also uses `GLORY_MIXED_STREAM_BIN`.
 
-The same `Widget` contract now backs XML component tags, semantic controls and function
+The same `Widget` contract now backs XML widget tags, semantic controls and function
 widgets; see the [unification guide](../../docs/v2-widget-dsl-unification-2026-10-29.md).
 `unified-acceptance.cjs` tests the mixed HTML/semantic-widget fixture, including keyed
 focus preservation, a self-dismissing branch and owned cleanup. Point
@@ -54,7 +54,7 @@ focus preservation, a self-dismissing branch and owned cleanup. Point
 build root.
 
 `src/mixed.rs` is shared by the actual SSR generator and browser CSR/adoption.
-All widgets in these fixtures are Glory-owned; downstream component compatibility
+All widgets in these fixtures are Glory-owned; downstream widget compatibility
 belongs in the consumer repository. Run
 `../../scripts/build-mixed-display.ps1 -Verify` from this directory to build and
 exercise it. Existing `fn button(...) -> impl Widget` factories use

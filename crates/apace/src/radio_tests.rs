@@ -274,7 +274,7 @@ fn intrinsic_radio_arrows_wrap_skip_disabled_and_readonly_members_and_tab_has_on
 }
 
 #[test]
-fn explicit_radio_navigation_stays_with_the_component_and_preserves_its_roving_tab_policy() {
+fn explicit_radio_navigation_stays_with_the_widget_and_preserves_its_roving_tab_policy() {
     use glory_render::{FocusMode, Navigation, Orientation, Role};
     let mut app = WindowApp::new();
     let seen = Rc::new(RefCell::new(Vec::new()));
@@ -329,7 +329,7 @@ fn explicit_radio_navigation_stays_with_the_component_and_preserves_its_roving_t
     );
     assert!(
         checked(&app, members[0]) && !checked(&app, members[1]),
-        "the component decides whether to accept navigation"
+        "the widget decides whether to accept navigation"
     );
     key(
         &mut app,

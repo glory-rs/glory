@@ -41,7 +41,7 @@ to 16 KiB and current canonical draft to 4096 bytes.
 
 Delimited/newline paste sends one `TagsCommand::Paste`, containing the current
 value, canonical pasted text and sorted UTF-16 selection. It leaves the editor
-untouched until the component accepts its whole proposal. Plain paste edits the
+untouched until the widget accepts its whole proposal. Plain paste edits the
 same editor, then emits the existing text event; no second clipboard read occurs.
 Oversized clipboard/current/result text produces a body-free rejection, retaining
 accepted text and selection. Provider read failure preserves the selection too.

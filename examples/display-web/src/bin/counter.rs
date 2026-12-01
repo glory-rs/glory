@@ -7,16 +7,16 @@ mod browser {
         id: usize,
         label: String,
     }
-    #[g::component(g)]
+    #[g::widget(g)]
     fn Counter(scope: &Scope, initial: usize) -> impl Widget {
         let count = scope.cage(initial);
         g::view! {<div class="counter"><span class="value">{count}</span><button class="increment" on:click={move||count.revise(|n|*n+=1)}>"+"</button></div>}
     }
-    #[g::component(g)]
+    #[g::widget(g)]
     fn Card(children: g::ui::Children) -> impl Widget {
         g::view! {<div class="card"><Content value={children}/></div>}
     }
-    #[g::component(g)]
+    #[g::widget(g)]
     fn Demo(scope: &Scope) -> impl Widget {
         let items = scope
             .keyed_list(Vec::<Item>::new(), |item| item.id)

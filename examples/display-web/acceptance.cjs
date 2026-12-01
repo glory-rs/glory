@@ -49,7 +49,7 @@ const evidence={runs:[]},save=()=>fs.writeFileSync(path.join(output,'evidence.js
    const retired=await state();assert.deepEqual(retired.stats,baseline.stats);
    await page.evaluate(()=>window.__stale.click());await settle();assert.equal((await state()).root,'102');await page.evaluate(()=>{window.__stale=null;});
    for(let i=0;i<5;i++){await page.evaluate(()=>{window.app.add_rows(80);window.app.clear_rows();});await settle();assert.deepEqual((await state()).stats,baseline.stats);}
-   for(let i=0;i<3;i++){await page.evaluate(()=>{window.app.add_components(10);});await settle();assert.equal((await state()).stats.instances,baseline.stats.instances+10);await page.evaluate(()=>window.app.clear_rows());await settle();assert.deepEqual((await state()).stats,baseline.stats,'component derived map escaped its scope');}
+   for(let i=0;i<3;i++){await page.evaluate(()=>{window.app.add_widgets(10);});await settle();assert.equal((await state()).stats.instances,baseline.stats.instances+10);await page.evaluate(()=>window.app.clear_rows());await settle();assert.deepEqual((await state()).stats,baseline.stats,'widget derived map escaped its scope');}
    const cdp=await context.newCDPSession(page);for(let i=0;i<4;i++)await cdp.send('HeapProfiler.collectGarbage');await cdp.detach();
    assert(await page.evaluate(()=>!window.__weak.deref()&&!window.__weakText.deref()),'retired rows retained');
    const structural=await require('./structural-acceptance.cjs')(page);
@@ -59,7 +59,7 @@ const evidence={runs:[]},save=()=>fs.writeFileSync(path.join(output,'evidence.js
    const png=await page.screenshot({path:path.join(output,variant+'.png')});const hash=crypto.createHash('sha256').update(png).digest('hex');if(pixels)assert.equal(hash,pixels);else pixels=hash;
    await page.evaluate(()=>window.app.close());assert.equal(await page.locator('#main>*').count(),0);assert.deepEqual(errors,[]);
    evidence.runs.push({variant,baseline,snapshots,html,screenshot_sha256:hash,errors,teardown:true,collected:true});save();await context.close();
-   console.log('Accepted '+variant+': shared DOM, conditional dependencies, component state, 600 rows, stale events, GC, teardown');
+   console.log('Accepted '+variant+': shared DOM, conditional dependencies, widget state, 600 rows, stale events, GC, teardown');
   }
   if(fs.existsSync(path.join(root,'counter/site'))){
    const context=await browser.newContext({viewport:{width:900,height:700}});const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
@@ -74,7 +74,7 @@ const evidence={runs:[]},save=()=>fs.writeFileSync(path.join(output,'evidence.js
    assert(await page.evaluate(()=>window.__firstItem===document.querySelector('.item')));
    await click('.toggle');assert.equal(await page.locator('.counter').count(),0);await click('.toggle');assert.equal(await page.locator('.counter>.value').textContent(),'0');
    await click('.clear');assert.equal(await page.locator('.total').textContent(),'0');assert.equal(await page.locator('.item').count(),0);assert.deepEqual(errors,[]);
-   await page.screenshot({path:path.join(output,'counter.png')});evidence.counter={passed:true,component:true,each:true,field_edit:true,class_flag:true,branch_reset:true,identity:true,errors};save();await context.close();
+   await page.screenshot({path:path.join(output,'counter.png')});evidence.counter={passed:true,widget:true,each:true,field_edit:true,class_flag:true,branch_reset:true,identity:true,errors};save();await context.close();
    console.log('Accepted ordinary counter/list example: Widget launch, typed setters, children, Each, field edits, class flags and branch reset');
   }
   const rowRoute=process.env.GLORY_ROWS_SITE||'compat-row/site/glory';

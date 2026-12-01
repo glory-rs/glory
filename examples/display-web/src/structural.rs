@@ -9,12 +9,12 @@ struct Row {
     id: usize,
     label: String,
 }
-#[g::component(g)]
+#[g::widget(g)]
 fn Child(scope: &Scope, initial: usize) -> impl Widget {
     let count = scope.cage(initial);
     g::view! {<button type="button" class="child-count" on:click={move||count.revise(|v|*v+=1)}>{count}</button>}
 }
-#[g::component(g)]
+#[g::widget(g)]
 fn Frame(children: g::ui::Children) -> impl Widget {
     g::view! {<div class="frame"><Content value={children}/></div>}
 }

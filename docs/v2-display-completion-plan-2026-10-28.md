@@ -221,7 +221,7 @@ XML 编译到 M2 的公共 API，而不是另做一套列表协调。提供 `<Ea
 
 ### M5：日常组件体验与交付
 
-在 Props/children/所有权合同稳定后，增加可选 `#[component]` 和简单 Props 生成，
+在 Props/children/所有权合同稳定后，增加可选 当时的函数组件属性宏（现为 `#[widget]`） 和简单 Props 生成，
 减少现有 struct + Props + impl 样板；普通 Rust 函数仍可返回视图，不要求所有组合都创建组件 Scope。
 提供简洁根挂载、统一 display prelude、计数器/条件/列表/嵌套组件示例和迁移说明。
 手写、XML、组件三种用法都说明值、Cage/Bond/Vary 与计算闭包的区别。

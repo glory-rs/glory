@@ -127,7 +127,7 @@ Show 离开分支时退休该分支，重新进入创建新状态；兄弟组件
 ## 组件与根挂载
 
 ```rust,ignore
-#[component]
+#[widget]
 fn Counter(scope: &Scope, initial: usize) -> impl Widget {
     let count = scope.cage(initial);
     view! {
@@ -137,7 +137,7 @@ fn Counter(scope: &Scope, initial: usize) -> impl Widget {
         </div>
     }
 }
-#[component]
+#[widget]
 fn Card(children: glory::ui::Children) -> impl Widget {
     view! { <div><Content value={children}/></div> }
 }
@@ -148,7 +148,7 @@ let app = App::launch("main", Counter::default().initial(0))?;
 
 宏生成带类型状态的 Widget builder；参数名、类型及必填参数仍由 Rust 检查。
 首个 `scope: &Scope` 是注入参数，不进入 builder；显式写错 Scope 类型会编译失败。
-Cargo 重命名后使用 `#[g::component(g)]`，函数式宏自动通过 `$crate` 支持重命名。
+Cargo 重命名后使用 `#[g::widget(g)]`，函数式宏自动通过 `$crate` 支持重命名。
 目前组件宏要求同步函数和具体属性类型；泛型/impl Trait 属性、默认参数等尚不支持。
 普通 Rust 函数仍可以直接返回 View，不需要全部注册为组件。
 

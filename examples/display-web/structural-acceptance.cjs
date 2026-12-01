@@ -41,7 +41,7 @@ module.exports=async function(page){
  assert.equal(await page.locator('.primary>.member').last().locator('.child-count').textContent(),'1');
  await page.evaluate(()=>{window.__removed=document.querySelector('.primary>.member');window.__retiredCount=window.__removed.querySelector('.child-count');window.__weakMember=new WeakRef(window.__members[2]);window.__members=null;window.__tails=null;});
  await act(4);await page.evaluate(()=>window.__retiredCount.click());await act(5);
- assert.equal(await page.locator('.primary>.member').last().locator('.child-count').textContent(),'0','reinsert reused retired component state');
+ assert.equal(await page.locator('.primary>.member').last().locator('.child-count').textContent(),'0','reinsert reused retired widget state');
  assert.equal((await stats()).factories,4);
  await page.locator('.stable .child-count').click();await act(7);
  assert.equal(await page.locator('.structure.enabled>.initial').count(),1,'class flags did not follow boolean Cage');
@@ -60,5 +60,5 @@ module.exports=async function(page){
  const cdp=await page.context().newCDPSession(page);for(let i=0;i<4;i++)await cdp.send('HeapProfiler.collectGarbage');await cdp.detach();
  assert(await page.evaluate(()=>!window.__weakMember.deref()),'retired structural range retained');
  await page.evaluate(()=>window.app.structural_close());assert.equal(await page.locator('#structural').innerHTML(),'');
- return {baseline,full,updated,selective_structure:true,multi_root_identity:true,component_state:true,children:true,empty_option:true,clear_cycles:8,collected:true,fault_cleanup:true,microtask:true};
+ return {baseline,full,updated,selective_structure:true,multi_root_identity:true,widget_state:true,children:true,empty_option:true,clear_cycles:8,collected:true,fault_cleanup:true,microtask:true};
 };

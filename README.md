@@ -99,7 +99,8 @@ fn greeting() -> impl glory::Widget {
 Raw HTML, typed widget tags and ordinary factories compose in one tree.
 `Each`, `Show` and `Content` handle keyed lists, conditional branches and child
 ranges. Both frontends use the same checked templates and ownership model;
-`#[glory::component]` generates a typed `Widget` builder. See the
+`#[glory::widget]` generates a typed `Widget` builder. When migrating from
+`#[glory::component]`, rename the attribute and its imports. See the
 [display guide](docs/v2-display-keyed-content-guide-2026-10-28.md) and
 [Widget DSL guide](docs/v2-widget-dsl-unification-2026-10-29.md).
 

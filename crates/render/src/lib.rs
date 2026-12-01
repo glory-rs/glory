@@ -204,7 +204,7 @@ pub struct Capabilities {
     pub input: bool,
     /// Emits a terminal observation for each finite collapse configuration.
     pub collapse_completion: bool,
-    /// Host supplies revisioned presence completion; static renderers settle in the component.
+    /// Host supplies revisioned presence completion; static renderers settle in the widget.
     pub presence_completion: bool,
     /// Transform presence effects in addition to fade/none.
     pub presence_transforms: bool,

@@ -24,7 +24,7 @@ revisions do not wrap, and equal revisions require equal configurations.
 The host owns the outer intrinsic block's clipping and temporary numeric
 min/max-height constraints. Stylo interpolates those constraints on the native
 document clock; Taffy lays out the real content, updates following siblings and
-clips the painted body. There is no per-frame Cage or second component state
+clips the painted body. There is no per-frame Cage or second widget state
 machine. Root sizing/padding/border/shadow restrictions remain the shared
 `CollapseConfig::validate_style` contract; put these on the content instead.
 
@@ -95,6 +95,6 @@ cargo test --locked --manifest-path ../sapid/examples/native/Cargo.toml --test c
 python3 scripts/check-engine-forks.py --test
 ```
 
-These are native engine/CPU/component and target-compilation checks. OS input,
+These are native engine/CPU/widget and target-compilation checks. OS input,
 screen-reader announcements, mobile device presentation, Sheet gestures, rich
 editing and the report's other platform/application gaps remain separate.

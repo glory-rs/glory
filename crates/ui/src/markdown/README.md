@@ -11,4 +11,4 @@ Physical edits arriving before the command's frame is presented are rebased at
 the captured selection so fast typing after Enter/formatting is retained.
 
 Do not move host objects, application upload/authentication policy or downstream
-component dependencies into these modules. See `docs/markdown-editing.md`.
+widget dependencies into these modules. See `docs/markdown-editing.md`.

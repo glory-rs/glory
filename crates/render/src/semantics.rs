@@ -303,7 +303,7 @@ pub struct Semantics {
     pub listbox_multiple: bool,
     pub menu_item: Option<MenuItemSemantics>,
     /// Single-line search editor controlling its nearest named Menu. Matching,
-    /// highlight and activation remain owned by the component.
+    /// highlight and activation remain owned by the widget.
     pub menu_search: Option<SemanticId>,
     /// An intrinsic action trigger belonging to a structural Menubar.
     pub menubar_item: bool,

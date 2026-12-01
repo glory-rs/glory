@@ -154,7 +154,7 @@ fn native_menu_search_keeps_real_editor_focus_for_commands_and_pointer_activatio
     assert_eq!(host.renderer.0.borrow().focused, Some(editor));
 }
 #[test]
-fn native_menu_trigger_submenu_rtl_typeahead_and_check_enter_use_live_component_protocols() {
+fn native_menu_trigger_submenu_rtl_typeahead_and_check_enter_use_live_widget_protocols() {
     let mut host = WindowApp::new();
     let scope = host.app.scope();
     let trigger = scope.cage(None);

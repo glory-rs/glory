@@ -5,7 +5,7 @@ The active API uses semantic builders from `glory::prelude`, an application
 builder API, context container and holder lifecycle have been removed.
 
 Start with the [cross-platform counter](../examples/counter/README.md) and its
-[shared component](../examples/counter/src/lib.rs). The same component mounts
+[shared widget](../examples/counter/src/lib.rs). The same widget mounts
 through Web or Apace; host-specific startup stays in the outer entry points.
 A small headless example is [semantic_counter.rs](../crates/glory/examples/semantic_counter.rs).
 
@@ -15,8 +15,8 @@ with code and ownership rules for state, lists, resources, hydration and streami
 ## State and ownership
 
 Construct state through a live Scope or Owner. Reads inside a Binding, Bond or
-Effect track that immediate consumer. A bare component-build read does not
-subscribe the component. Writes enqueue work; runtime flushes and host turns
+Effect track that immediate consumer. A bare widget-build read does not
+subscribe the widget. Writes enqueue work; runtime flushes and host turns
 apply it. Owner disposal releases observers, callbacks and tasks.
 
 Pass application context explicitly through widget fields or captures. A copied

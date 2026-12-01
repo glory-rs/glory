@@ -1,4 +1,4 @@
-//! Bounded host observations for the shared, component-owned free-tag policy.
+//! Bounded host observations for the shared, widget-owned free-tag policy.
 use super::*;
 use glory_render::{
     KeyboardInput, MAX_TAG_INPUT_BYTES, MAX_TAG_PASTE_BYTES, TagHostRejection, TagKey,
@@ -184,7 +184,7 @@ pub(super) fn key(
         || name == "Paste" && key.modifiers.is_empty()
         || name == "Insert" && key.modifiers == Modifiers::SHIFT;
     // The native action already ran. Its raw key remains consumed even if a
-    // component callback removed the tag policy before this key arrived.
+    // widget callback removed the tag policy before this key arrived.
     if paste_key && state.apple_input == Some((id, AppleInput::Paste)) {
         state.apple_input = None;
         return true;

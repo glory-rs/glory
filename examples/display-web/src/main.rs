@@ -43,10 +43,10 @@ mod browser {
             ),
         ],
     )]);
-    #[g::component(g)]
+    #[g::widget(g)]
     fn Counter(scope: &Scope, initial: i32, shared: Cage<i32>) -> impl Widget {
         let count = scope.cage(initial);
-        // This implicit map must belong to the component, not its source.
+        // This implicit map must belong to the widget, not its source.
         let shared = shared.map(|value| format!("shared {value}"));
         #[cfg(feature = "hand")]
         {
@@ -204,7 +204,7 @@ mod browser {
         });
     }
     #[wasm_bindgen]
-    pub fn add_components(count: usize) {
+    pub fn add_widgets(count: usize) {
         APP.with(|slot| {
             let mut slot = slot.borrow_mut();
             let demo = slot.as_mut().unwrap();

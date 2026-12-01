@@ -273,7 +273,7 @@ impl I18n {
     }
 
     /// Reads the language immediately. It tracks only when called inside an
-    /// existing Bond/Binding/Effect; a bare component-build read is not reactive.
+    /// existing Bond/Binding/Effect; a bare widget-build read is not reactive.
     /// The reactive value borrow ends before Fluent runs.
     pub fn format(&self, key: &str, args: Option<&Args<'_>>) -> Result<String, Error> {
         let locale = self.locale()?;

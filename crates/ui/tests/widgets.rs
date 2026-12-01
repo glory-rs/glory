@@ -313,7 +313,7 @@ fn bound_password_visibility_patches_purpose_without_replacing_the_input_or_valu
 }
 
 #[test]
-fn eight_components_and_configuration_validation_are_backend_independent() {
+fn eight_widgets_and_configuration_validation_are_backend_independent() {
     let app = App::memory();
     app.mount(
         view().fill((
@@ -568,7 +568,7 @@ fn app_drop_invalidates_external_scope_clones_and_drops_resources() {
 }
 
 #[test]
-fn keyed_empty_and_multi_root_components_keep_rendered_order() {
+fn keyed_empty_and_multi_root_widgets_keep_rendered_order() {
     let app = App::memory();
     let source = app.scope().cage(vec![1_i32, 0, 2]);
     app.mount(each(source).key(|value| *value).children(|entry| {
