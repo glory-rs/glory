@@ -1650,8 +1650,17 @@ fn make_bond<T: 'static>(
     mapper: impl Fn() -> T + 'static,
 ) -> Result<Bond<T>, AccessError> {
     allow_creation()?;
+    let key = register_bond(runtime, owner, Rc::new(move || Box::new(mapper())))?;
+    Ok(Bond {
+        handle: Handle::new(runtime, key),
+    })
+}
+
+// Share registration across mapper closure types, including under full LTO.
+#[inline(never)]
+fn register_bond(runtime: RuntimeId, owner: Key, mapper: Mapper) -> Result<Key, AccessError> {
     let compute = Compute::Derived {
-        mapper: Rc::new(move || Box::new(mapper())),
+        mapper,
         equal: None,
     };
     let node = Node {
@@ -1668,10 +1677,7 @@ fn make_bond<T: 'static>(
         dependencies: Dependencies::new(),
         subscribers: Subscribers::new(),
     };
-    let key = lookup(runtime)?.borrow_mut().insert_node(owner, node)?;
-    Ok(Bond {
-        handle: Handle::new(runtime, key),
-    })
+    lookup(runtime)?.borrow_mut().insert_node(owner, node)
 }
 impl<T> Bond<T> {
     pub fn with_eq(self, equal: impl Fn(&T, &T) -> bool + 'static) -> Self {
