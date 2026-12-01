@@ -178,7 +178,6 @@ struct Renderer {
     mapper: Rc<RefCell<Mapper>>,
     edits: Rc<RefCell<edits::Edits>>,
     inputs: Vec<Input>,
-    receipt: Receipt,
 }
 impl Render for Renderer {
     fn preflight(
@@ -211,33 +210,19 @@ impl Render for Renderer {
         kind: glory_render::EventKind,
         enabled: bool,
     ) -> Result<(), glory_render::Error> {
-        let mapper = self.mapper.borrow();
-        let descriptor = mapper.tree().node(node)?.descriptor.view();
-        if enabled {
-            kind.validate_target(descriptor)?;
-        }
-        Ok(())
+        super::validate_listener(&self.mapper.borrow(), node, kind, enabled)
     }
     fn action(&mut self, action: glory_render::Action) -> Result<(), glory_render::Error> {
         super::physical_action(&self.mapper.borrow(), action)
     }
     fn apply(&mut self, mutations: &[Mutation]) -> Result<Receipt, glory_render::Error> {
-        let mut mapper = self.mapper.borrow_mut();
-        let result = mapper.apply(mutations, &mut *self.edits.borrow_mut());
-        self.receipt = mapper.receipt();
-        result
+        self.mapper
+            .borrow_mut()
+            .apply(mutations, &mut *self.edits.borrow_mut())
     }
     fn request(&mut self, query: Query, token: QueryToken) -> Result<(), glory_render::Error> {
-        let result = query
-            .validate_target(&self.mapper.borrow().tree().node(query.node())?.descriptor)
-            .and(Err(glory_render::Error::Unsupported(
-                "SSR has no physical geometry, selection or focus",
-            )));
-        self.inputs.push(Input::Response {
-            token,
-            applied: self.receipt.applied,
-            result,
-        });
+        self.inputs
+            .push(super::query_response(&self.mapper.borrow(), query, token)?);
         Ok(())
     }
     fn drain(&mut self, inputs: &mut Vec<Input>) {
@@ -282,7 +267,6 @@ pub fn stream_with<W: Widget>(
         Renderer {
             mapper: model,
             edits: edits.clone(),
-            receipt: Receipt::default(),
             inputs: Vec::new(),
         }
     });

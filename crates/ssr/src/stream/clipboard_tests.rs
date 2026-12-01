@@ -10,7 +10,6 @@ fn stream_private_renderer_refuses_clipboard_actions_and_nonphysical_source_patc
         mapper: Rc::new(RefCell::new(Mapper::new(runtime))),
         edits: Rc::new(RefCell::new(edits::Edits::new(4096))),
         inputs: Vec::new(),
-        receipt: Receipt::default(),
     };
     let mut node = Descriptor::new(Props::Button(ButtonProps {
         label: "Copy".into(),
@@ -83,5 +82,5 @@ fn stream_private_renderer_refuses_clipboard_actions_and_nonphysical_source_patc
         .unwrap();
     assert_eq!(renderer.mapper.borrow().html().unwrap(), before);
     assert!(!before.contains("private") && !before.contains("clipboard"));
-    assert_eq!(renderer.receipt.applied, 3);
+    assert_eq!(renderer.mapper.borrow().receipt().applied, 3);
 }

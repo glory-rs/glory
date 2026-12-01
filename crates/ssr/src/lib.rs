@@ -29,6 +29,33 @@ fn physical_action(mapper: &Mapper, action: Action) -> Result<(), Error> {
     Err(Error::Unsupported("SSR has no physical actions"))
 }
 
+fn validate_listener(
+    mapper: &Mapper,
+    node: glory_render::NodeId,
+    kind: EventKind,
+    enabled: bool,
+) -> Result<(), Error> {
+    let descriptor = mapper.tree().node(node)?.descriptor.view();
+    if enabled {
+        kind.validate_target(descriptor)?;
+    }
+    Ok(())
+}
+
+fn query_response(mapper: &Mapper, query: Query, token: QueryToken) -> Result<Input, Error> {
+    let node = mapper.tree().node(query.node())?;
+    let result = query
+        .validate_target(&node.descriptor)
+        .and(Err(Error::Unsupported(
+            "SSR has no physical geometry, selection or focus",
+        )));
+    Ok(Input::Response {
+        token,
+        applied: mapper.receipt().applied,
+        result,
+    })
+}
+
 struct Discard;
 impl Sink for Discard {
     fn apply(&mut self, _op: Op) -> Result<(), Error> {
@@ -37,7 +64,6 @@ impl Sink for Discard {
 }
 struct State {
     mapper: Mapper,
-    receipt: Receipt,
     inputs: Vec<Input>,
 }
 #[derive(Clone)]
@@ -46,7 +72,6 @@ impl Renderer {
     pub fn new(runtime: RuntimeId) -> Self {
         Self(Rc::new(RefCell::new(State {
             mapper: Mapper::new(runtime),
-            receipt: Receipt::default(),
             inputs: Vec::new(),
         })))
     }
@@ -81,12 +106,7 @@ impl Render for Renderer {
         kind: EventKind,
         enabled: bool,
     ) -> Result<(), Error> {
-        let state = self.0.borrow();
-        let descriptor = state.mapper.tree().node(node)?.descriptor.view();
-        if enabled {
-            kind.validate_target(descriptor)?;
-        }
-        Ok(())
+        validate_listener(&self.0.borrow().mapper, node, kind, enabled)
     }
     fn action(&mut self, action: Action) -> Result<(), Error> {
         physical_action(&self.0.borrow().mapper, action)
@@ -98,24 +118,12 @@ impl Render for Renderer {
         Capabilities::default()
     }
     fn apply(&mut self, mutations: &[Mutation]) -> Result<Receipt, Error> {
-        let mut state = self.0.borrow_mut();
-        let result = state.mapper.apply(mutations, &mut Discard);
-        state.receipt = state.mapper.receipt();
-        result
+        self.0.borrow_mut().mapper.apply(mutations, &mut Discard)
     }
     fn request(&mut self, query: Query, token: QueryToken) -> Result<(), Error> {
         let mut state = self.0.borrow_mut();
-        let result = query
-            .validate_target(&state.mapper.tree().node(query.node())?.descriptor)
-            .and(Err(Error::Unsupported(
-                "SSR has no physical geometry, selection or focus",
-            )));
-        let applied = state.receipt.applied;
-        state.inputs.push(Input::Response {
-            token,
-            applied,
-            result,
-        });
+        let response = query_response(&state.mapper, query, token)?;
+        state.inputs.push(response);
         Ok(())
     }
     fn drain(&mut self, inputs: &mut Vec<Input>) {
