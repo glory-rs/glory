@@ -31,12 +31,22 @@ const server = http.createServer((req, res) => {
             page.on('console', message => { if (message.type() === 'error') evidence.errors.push(message.text()); });
             const settle = () => page.evaluate(async () => { await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame); });
             const stats = () => page.evaluate(() => JSON.parse(app.island_stats()));
+            const inspector = await page.context().newCDPSession(page);
+            const windowListeners = async () => {
+                const { result } = await inspector.send('Runtime.evaluate', {
+                    expression: '["blur", "resize"].map(name => (getEventListeners(window)[name] || []).filter(l => l.useCapture).length)',
+                    includeCommandLineAPI: true,
+                    returnByValue: true,
+                });
+                return result.value;
+            };
             await page.goto(`http://127.0.0.1:${server.address().port}/?count=${count}`);
             await page.waitForFunction(() => window.__READY__ || window.__FAILURE__);
             const admissionFailure = await page.evaluate(() => window.__FAILURE__);
             if (admissionFailure !== undefined) evidence.admissionFailure = { count, error: admissionFailure };
             assert.equal(admissionFailure, undefined, `mount ${count}`);
             await settle();
+            assert.deepEqual(await windowListeners(), [1, 1]);
             const initial = await stats();
             assert.equal(initial.islands, count); assert.equal(initial.handles, count);
             assert.equal(await page.locator('.editor').count(), count);
@@ -110,10 +120,12 @@ const server = http.createServer((req, res) => {
             assert.equal(await page.locator(`.editor-${index}`).inputValue(), 'query barrier');
             for (let round = 0; round < 2; round++) {
                 await page.evaluate(() => { window.retiredEditor = document.querySelector('.editor'); app.island_toggle(); }); await settle();
+                assert.deepEqual(await windowListeners(), [0, 0]);
                 const hidden = await stats(); assert.equal(hidden.islands, 0); assert.equal(hidden.handles, 0);
                 await page.evaluate(() => { retiredEditor.value = 'retired event'; retiredEditor.dispatchEvent(new Event('input', { bubbles: true })); app.island_raw_updates(1); }); await settle();
                 assert.equal((await stats()).islands, 0);
                 await page.evaluate(() => app.island_toggle()); await settle();
+                assert.deepEqual(await windowListeners(), [1, 1]);
                 const restored = await stats();
                 assert.equal(restored.islands, count); assert.equal(restored.handles, count);
                 assert.equal(restored.nodes, initial.nodes); assert.equal(restored.owners, initial.owners);
@@ -133,6 +145,7 @@ const server = http.createServer((req, res) => {
             const closed = await page.evaluate(() => JSON.parse(app.island_close())); await settle();
             assert.deepEqual(closed, { islands: 0, handles: 0, nodes: 0, owners: 1 });
             assert.equal(await page.locator('#islands > *').count(), 0);
+            assert.deepEqual(await windowListeners(), [0, 0]);
             const sorted = measurements.samples.slice().sort((a, b) => a - b);
             evidence.cases.push({ count, rawIslandPumps: 0, sharedIslandPumps: count, localIslandPumps: 1, synchronousHostInputIslandPumps: 1, settledHostInputIslandPumps: hostInputPumps, samplesMs: measurements.samples, medianMsPer200Updates: sorted[3], medianUsPerUpdate: sorted[3] * 5, initial, closed, budgetRejection });
             await page.close();

@@ -105,13 +105,7 @@ impl DocumentLayers {
 
     pub(super) fn sync_scopes(&self) -> Result<(), Error> {
         let owned_inert = self.state.borrow().inert.clone();
-        let apps = self
-            .state
-            .borrow()
-            .apps
-            .iter()
-            .filter_map(Weak::upgrade)
-            .collect::<Vec<_>>();
+        let apps = self.apps();
         let current = apps
             .iter()
             .filter(|dom| dom.live.get())
