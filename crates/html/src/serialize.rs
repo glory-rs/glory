@@ -1,6 +1,7 @@
 use crate::{Kind, Part, Property, Shape};
 use glory_render::memory::Memory;
 use glory_render::{Error, NodeId};
+use std::fmt::Write;
 
 pub fn escape(value: &str) -> String {
     let mut out = String::with_capacity(value.len());
@@ -34,7 +35,7 @@ pub fn serialize(tree: &Memory, key: impl Fn(NodeId) -> Option<u64>) -> Result<S
         let key_value = key(id).ok_or(Error::NodeGone(id))?;
         let shape = crate::shape_in(tree, id)?;
         if shape.pieces.is_empty() {
-            out.push_str(&format!("<!--gly:s:{key_value}-->"));
+            write!(out, "<!--gly:s:{key_value}-->").expect("writing to a String");
             if let Some(crate::display::Placement::Root(frame)) = &shape.display {
                 for child in &model.children {
                     if !matches!(tree.node(*child)?.descriptor.view().options.get::<crate::display::Placement>(),Some(crate::display::Placement::Outlet{frame:other,..}) if std::rc::Rc::ptr_eq(frame,other))
@@ -76,15 +77,18 @@ pub fn serialize(tree: &Memory, key: impl Fn(NodeId) -> Option<u64>) -> Result<S
                                 out.push('>');
                             }
                             crate::display::Tree::Outlet(slot) => {
-                                let marker = format!("<!--gly:slot:{parent}:{slot}-->");
+                                let marker = |out: &mut String| {
+                                    write!(out, "<!--gly:slot:{parent}:{slot}-->")
+                                        .expect("writing to a String");
+                                };
                                 if frame.compiled().slots[*slot as usize].kind
                                     == crate::template::Kind::Children
                                 {
-                                    out.push_str(&marker);
+                                    marker(out);
                                     outlet(*slot, out)?;
                                 } else {
                                     outlet(*slot, out)?;
-                                    out.push_str(&marker);
+                                    marker(out);
                                 }
                             }
                         }
@@ -105,7 +109,7 @@ pub fn serialize(tree: &Memory, key: impl Fn(NodeId) -> Option<u64>) -> Result<S
                     node(tree, *child, key, out)?;
                 }
             }
-            out.push_str(&format!("<!--gly:e:{key_value}-->"));
+            write!(out, "<!--gly:e:{key_value}-->").expect("writing to a String");
         } else {
             piece(&shape, shape.root_part()?, key_value, out, &mut |out| {
                 for child in &model.children {
@@ -130,7 +134,7 @@ pub fn serialize(tree: &Memory, key: impl Fn(NodeId) -> Option<u64>) -> Result<S
             .expect("HTML part");
         match &item.kind {
             Kind::Text(value) => {
-                out.push_str(&format!("<!--gly:t:{key}-->"));
+                write!(out, "<!--gly:t:{key}-->").expect("writing to a String");
                 escape_into(value, out);
             }
             Kind::Element {
@@ -140,10 +144,12 @@ pub fn serialize(tree: &Memory, key: impl Fn(NodeId) -> Option<u64>) -> Result<S
             } => {
                 out.push('<');
                 out.push_str(tag);
-                out.push_str(&format!(
+                write!(
+                    out,
                     " data-gly-key=\"{key}\" data-gly-part=\"{}\"",
                     part.name()
-                ));
+                )
+                .expect("writing to a String");
                 for (name, value) in attributes {
                     out.push(' ');
                     out.push_str(name);
@@ -153,7 +159,7 @@ pub fn serialize(tree: &Memory, key: impl Fn(NodeId) -> Option<u64>) -> Result<S
                 }
                 out.push('>');
                 if let Some(Property::RichDocument(document)) = properties.get("richDocument") {
-                    out.push_str(&rich_document(document));
+                    rich_document_into(document, out);
                 }
                 if *tag == "select"
                     && let Some(options) = &shape.select_options
@@ -162,7 +168,7 @@ pub fn serialize(tree: &Memory, key: impl Fn(NodeId) -> Option<u64>) -> Result<S
                         Some(Property::SelectedKeys(keys)) => keys.as_slice(),
                         _ => &[],
                     };
-                    out.push_str(&select_options(options, keys));
+                    select_options_into(options, keys, out);
                 }
                 if matches!(*tag, "input" | "img") {
                     return Ok(());
@@ -202,8 +208,13 @@ pub fn serialize(tree: &Memory, key: impl Fn(NodeId) -> Option<u64>) -> Result<S
 
 /// Serialize the finite intrinsic editor document; never accepts raw markup.
 pub fn rich_document(document: &glory_render::RichDocument) -> String {
-    use glory_render::RichBlockKind;
     let mut out = String::new();
+    rich_document_into(document, &mut out);
+    out
+}
+
+fn rich_document_into(document: &glory_render::RichDocument, out: &mut String) {
+    use glory_render::RichBlockKind;
     for block in &document.blocks {
         let tag = match block.kind {
             RichBlockKind::Paragraph => "p",
@@ -222,7 +233,7 @@ pub fn rich_document(document: &glory_render::RichDocument) -> String {
         for run in &block.runs {
             if let Some(link) = &run.marks.link {
                 out.push_str("<a href=\"");
-                escape_into(link, &mut out);
+                escape_into(link, out);
                 out.push_str("\">");
             }
             if run.marks.bold {
@@ -234,7 +245,7 @@ pub fn rich_document(document: &glory_render::RichDocument) -> String {
             if run.marks.code {
                 out.push_str("<code>");
             }
-            escape_into(&run.text, &mut out);
+            escape_into(&run.text, out);
             if run.marks.code {
                 out.push_str("</code>");
             }
@@ -255,11 +266,16 @@ pub fn rich_document(document: &glory_render::RichDocument) -> String {
         out.push_str(tag);
         out.push('>');
     }
-    out
 }
 
 /// Serialize only the finite intrinsic children of a native select.
 pub fn select_options(config: &crate::SelectOptions, keys: &[String]) -> String {
+    let mut out = String::new();
+    select_options_into(config, keys, &mut out);
+    out
+}
+
+fn select_options_into(config: &crate::SelectOptions, keys: &[String], out: &mut String) {
     fn option(value: &glory_render::SelectOption, keys: &[String], out: &mut String) {
         out.push_str("<option data-gly-option=\"");
         escape_into(value.key.as_str(), out);
@@ -276,34 +292,32 @@ pub fn select_options(config: &crate::SelectOptions, keys: &[String]) -> String 
         escape_into(&value.label, out);
         out.push_str("</option>");
     }
-    let mut out = String::new();
     if let Some(placeholder) = &config.placeholder {
         out.push_str("<option data-gly-placeholder=\"\" value=\"\" disabled hidden");
         if keys.is_empty() {
             out.push_str(" selected");
         }
         out.push('>');
-        escape_into(placeholder, &mut out);
+        escape_into(placeholder, out);
         out.push_str("</option>");
     }
     for entry in config.entries.iter() {
         match entry {
             glory_render::SelectEntry::Divider => out.push_str("<hr>"),
-            glory_render::SelectEntry::Option(value) => option(value, keys, &mut out),
+            glory_render::SelectEntry::Option(value) => option(value, keys, out),
             glory_render::SelectEntry::Group(group) => {
                 out.push_str("<optgroup label=\"");
-                escape_into(&group.label, &mut out);
+                escape_into(&group.label, out);
                 out.push('"');
                 if group.disabled {
                     out.push_str(" disabled");
                 }
                 out.push('>');
                 for value in &group.options {
-                    option(value, keys, &mut out);
+                    option(value, keys, out);
                 }
                 out.push_str("</optgroup>");
             }
         }
     }
-    out
 }
