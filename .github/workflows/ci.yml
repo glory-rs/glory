@@ -114,6 +114,11 @@ jobs:
           finally {
             Stop-Process -Id $web.Id,$stream.Id -ErrorAction SilentlyContinue
           }
+      - name: Mixed display island admission boundary
+        env:
+          GLORY_ISLAND_COUNTS: '64'
+          GLORY_PLAYWRIGHT: ${{ github.workspace }}/target/verification/glory-semantic-ui/browser/node_modules/playwright
+        run: ./scripts/build-island-readiness.ps1 -Verify -BuildRoot "${{ github.workspace }}/target/verification/glory-semantic-ui"
       - name: Portable routing browser acceptance
         run: |
           $env:GLORY_PLAYWRIGHT = '${{ github.workspace }}/target/verification/glory-semantic-ui/browser/node_modules/playwright'
@@ -132,3 +137,8 @@ jobs:
         with:
           name: semantic-ui-browser-evidence
           path: ${{ github.workspace }}/target/verification/glory-semantic-ui/browser-validation
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: mixed-island-admission-evidence
+          path: ${{ github.workspace }}/target/verification/glory-semantic-ui/island-readiness-site/island-readiness-evidence.json
