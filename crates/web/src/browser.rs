@@ -11,6 +11,7 @@ mod hydrate;
 mod images;
 mod input_edit;
 mod layers;
+mod motion;
 mod plot_pointer;
 mod presence;
 mod rich;
