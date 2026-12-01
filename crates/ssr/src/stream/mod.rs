@@ -219,14 +219,7 @@ impl Render for Renderer {
         Ok(())
     }
     fn action(&mut self, action: glory_render::Action) -> Result<(), glory_render::Error> {
-        action.validate_target(&self.mapper.borrow().tree().node(action.node())?.descriptor)?;
-        self.mapper
-            .borrow()
-            .tree()
-            .validate_clipboard_action(action)?;
-        Err(glory_render::Error::Unsupported(
-            "SSR has no physical actions",
-        ))
+        super::physical_action(&self.mapper.borrow(), action)
     }
     fn apply(&mut self, mutations: &[Mutation]) -> Result<Receipt, glory_render::Error> {
         let mut mapper = self.mapper.borrow_mut();

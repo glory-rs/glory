@@ -19,6 +19,16 @@ pub mod stream;
 #[cfg(all(feature = "stream", not(target_arch = "wasm32")))]
 pub use stream::stream_with;
 
+fn physical_action(mapper: &Mapper, action: Action) -> Result<(), Error> {
+    let tree = mapper.tree();
+    if matches!(action, Action::CopyText { .. }) {
+        tree.validate_clipboard_action(action)?;
+    } else {
+        action.validate_target(&tree.node(action.node())?.descriptor)?;
+    }
+    Err(Error::Unsupported("SSR has no physical actions"))
+}
+
 struct Discard;
 impl Sink for Discard {
     fn apply(&mut self, _op: Op) -> Result<(), Error> {
@@ -79,21 +89,7 @@ impl Render for Renderer {
         Ok(())
     }
     fn action(&mut self, action: Action) -> Result<(), Error> {
-        self.0
-            .borrow()
-            .mapper
-            .tree()
-            .validate_clipboard_action(action)?;
-        action.validate_target(
-            &self
-                .0
-                .borrow()
-                .mapper
-                .tree()
-                .node(action.node())?
-                .descriptor,
-        )?;
-        Err(Error::Unsupported("SSR has no physical actions"))
+        physical_action(&self.0.borrow().mapper, action)
     }
     fn style_profile(&self) -> glory_render::style::Profile {
         glory_render::style::Profile::HTML
