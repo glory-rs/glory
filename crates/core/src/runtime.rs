@@ -30,7 +30,7 @@ type Cancel = Box<dyn FnOnce()>;
 type Value = Rc<RefCell<Box<dyn Any>>>;
 type Mapper = Rc<dyn Fn() -> Box<dyn Any>>;
 type Equal = Rc<dyn Fn(&dyn Any, &dyn Any) -> bool>;
-type Callback = Rc<RefCell<Box<dyn FnMut()>>>;
+type Callback = Rc<RefCell<dyn FnMut()>>;
 type Shared = Rc<RefCell<State>>;
 const QUEUE_SLACK: usize = 64;
 
@@ -1115,7 +1115,7 @@ impl Owner {
     }
     fn observer(&self, callback: impl FnMut() + 'static, phase: u8) -> BindingId {
         allow_creation().expect("observer creation is not allowed in a pure computation");
-        let callback = Rc::new(RefCell::new(Box::new(callback) as Box<dyn FnMut()>));
+        let callback: Callback = Rc::new(RefCell::new(callback));
         let compute = match phase {
             0 => Compute::Structure(callback),
             1 => Compute::Binding(callback),
