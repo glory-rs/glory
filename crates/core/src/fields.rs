@@ -361,8 +361,9 @@ impl State {
             return;
         }
         node.propagated = true;
-        let subscribers: Vec<_> = node.subscribers.iter().copied().collect();
-        self.invalidate(subscribers);
+        self.pending_invalidations
+            .extend(node.subscribers.iter().copied());
+        self.invalidate();
     }
     fn write_target(&mut self, root: Key, at: Target) -> Result<WriteTarget, AccessError> {
         debug_assert!(!matches!(at, Target::Collection));

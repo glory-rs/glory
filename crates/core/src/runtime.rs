@@ -187,6 +187,7 @@ struct TaskState {
 }
 
 struct State {
+    pending_invalidations: Vec<Key>,
     root: Key,
     nodes: Arena<Node>,
     owners: Arena<OwnerData>,
@@ -300,6 +301,7 @@ impl State {
         let mut owners = Arena::default();
         let root = owners.insert(OwnerData::default());
         Self {
+            pending_invalidations: Vec::new(),
             root,
             owners,
             nodes: Arena::default(),
@@ -391,9 +393,9 @@ impl State {
         }
     }
 
-    fn invalidate(&mut self, first: impl IntoIterator<Item = Key>) {
-        let mut pending: Vec<_> = first.into_iter().collect();
-        while let Some(key) = pending.pop() {
+    // Drain before returning to user callbacks, including callbacks that publish again.
+    fn invalidate(&mut self) {
+        while let Some(key) = self.pending_invalidations.pop() {
             let Some(node) = self.nodes.get_mut(key) else {
                 continue;
             };
@@ -407,7 +409,8 @@ impl State {
                 Status::Computing => node.rerun = true,
                 _ => {}
             }
-            pending.extend(node.subscribers.iter().copied());
+            self.pending_invalidations
+                .extend(node.subscribers.iter().copied());
             self.enqueue(key);
         }
     }
@@ -425,8 +428,9 @@ impl State {
             return;
         }
         node.propagated = true;
-        let subscribers: Vec<_> = node.subscribers.iter().copied().collect();
-        self.invalidate(subscribers);
+        self.pending_invalidations
+            .extend(node.subscribers.iter().copied());
+        self.invalidate();
     }
 
     fn insert_node(&mut self, owner: Key, node: Node) -> Result<Key, AccessError> {
@@ -456,7 +460,13 @@ impl State {
             self.queue_retired += 1;
             self.compact_queues();
         }
-        self.invalidate(node.subscribers.iter().copied());
+        self.pending_invalidations
+            .extend(node.subscribers.iter().copied());
+        self.invalidate();
+        // A retired high-fan-out graph should not pin its peak traversal buffer.
+        if self.pending_invalidations.capacity() / 2 > self.nodes.len() {
+            self.pending_invalidations = Vec::new();
+        }
         let removal = self.fields.detach(key, node.owner);
         cleanup.fields.extend(removal.fields);
         cleanup.nodes.push(node);
@@ -1839,5 +1849,31 @@ fn finish_task(token: TaskToken, cancel: bool) {
         {
             untracked(|| enter_owner(token.runtime, task.owner, cancel));
         }
+    }
+}
+
+#[cfg(test)]
+mod invalidation_tests {
+    use super::Runtime;
+
+    #[test]
+    fn retiring_a_wide_graph_releases_its_traversal_buffer() {
+        let runtime = Runtime::new();
+        let parent = runtime.owner();
+        let source = parent.cage(0);
+        let children = parent.child();
+        for _ in 0..1024 {
+            children.binding(move || {
+                source.get();
+            });
+        }
+        runtime.flush().unwrap();
+        source.revise(|value| *value += 1);
+        runtime.flush().unwrap();
+        assert!(runtime.state.borrow().pending_invalidations.capacity() >= 1024);
+
+        children.dispose();
+        assert_eq!(runtime.state.borrow().pending_invalidations.capacity(), 0);
+        assert_eq!(source.get(), 1);
     }
 }
