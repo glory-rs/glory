@@ -145,6 +145,9 @@ impl Listeners {
             let weak = Rc::downgrade(&dom);
             let callback = Closure::new(move |event: web_sys::Event| {
                 let Some(dom) = weak.upgrade() else { return };
+                if dom.frame.is_stopped() {
+                    return;
+                }
                 if let Err(error) = super::plot_pointer::receive(&dom, name, &event) {
                     dom.error.borrow_mut().get_or_insert(error);
                     dom.frame.input();
