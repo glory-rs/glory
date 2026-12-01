@@ -192,17 +192,19 @@ impl<Key: Clone + Eq + Hash, Row> Cache<Key, Row> {
                 stats.created += 1;
             }
         }
-        let mut before = None;
-        for i in (0..next.len()).rev() {
-            if next[i].old.is_none() || stable.as_ref().is_some_and(|stable| !stable[i]) {
-                let anchor = before.map(|index: usize| &self.rows[&next[index].key].row);
-                host.place(&self.rows[&next[i].key].row, anchor);
-                if next[i].old.is_some() {
-                    stats.moved += 1;
+        if stats.created != 0 || reordered {
+            let mut before = None;
+            for i in (0..next.len()).rev() {
+                if next[i].old.is_none() || stable.as_ref().is_some_and(|stable| !stable[i]) {
+                    let anchor = before.map(|index: usize| &self.rows[&next[index].key].row);
+                    host.place(&self.rows[&next[i].key].row, anchor);
+                    if next[i].old.is_some() {
+                        stats.moved += 1;
+                    }
                 }
-            }
-            if host.has_content(&self.rows[&next[i].key].row) {
-                before = Some(i);
+                if host.has_content(&self.rows[&next[i].key].row) {
+                    before = Some(i);
+                }
             }
         }
         self.order = next.into_iter().map(|next| next.key).collect();
