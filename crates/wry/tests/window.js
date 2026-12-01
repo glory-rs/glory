@@ -84,6 +84,18 @@ document.addEventListener("DOMContentLoaded",()=>{
     if(document.activeElement!==scopeFirst)throw Error("Active focus scope leaked focus");
     scopeLast.click();
     await wait(()=>document.activeElement===scopeTrigger);
+    const nestedClose=document.querySelector(".nested-close");
+    for (const [opener, expected] of [[scopeFirst, scopeTrigger], [document.querySelector(".scope-named"), trigger]]) {
+      scopeTrigger.focus();scopeTrigger.click();
+      await wait(()=>document.activeElement===scopeFirst);
+      opener.focus();opener.click();
+      await wait(()=>document.activeElement===nestedClose);
+      scopeLast.click();
+      await wait(()=>document.querySelector(".focus-scope").dataset.glyFocusScope!=="true");
+      if(document.activeElement!==nestedClose)throw Error("Retiring outer scope stole nested focus");
+      nestedClose.click();
+      await wait(()=>document.activeElement===expected);
+    }
     const stream=document.querySelector(".looping");
     if(!matchMedia("(prefers-reduced-motion: reduce)").matches) {
       await wait(()=>stream.getAnimations().some(animation=>animation.playState==="running" && animation.currentTime>0));

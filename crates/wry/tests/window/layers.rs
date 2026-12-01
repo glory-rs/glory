@@ -145,6 +145,7 @@ pub(super) fn mount(app: &WindowApp) -> glory_ui::Result {
     mount_windows(app)?;
     let presence = scope.cage(String::new());
     let trapped = scope.cage(false);
+    let nested = scope.cage(None::<bool>);
     app.mount(
         group().fill((
             button()
@@ -262,7 +263,42 @@ pub(super) fn mount(app: &WindowApp) -> glory_ui::Result {
                     }))
                 }))
                 .fill((
-                    button().class("scope-first").label("First"),
+                    button()
+                        .class("scope-first")
+                        .label("First")
+                        .on(EventKind::Activate, move |_| {
+                            nested.revise(|v| *v = Some(false))
+                        }),
+                    button()
+                        .class("scope-named")
+                        .label("Open with return target")
+                        .on(EventKind::Activate, move |_| {
+                            nested.revise(|v| *v = Some(true))
+                        }),
+                    view()
+                        .class("nested-scope")
+                        .focus(FocusMode::Programmatic)
+                        .semantics(nested.map(|mode| {
+                            Some(Box::new(Semantics {
+                                hidden: mode.is_none(),
+                                focus_scope: Some(glory_render::FocusScopeConfig {
+                                    active: mode.is_some(),
+                                    return_focus: if *mode == Some(true) {
+                                        id("wry-trigger")
+                                    } else {
+                                        None
+                                    },
+                                    ..Default::default()
+                                }),
+                                ..Default::default()
+                            }))
+                        }))
+                        .fill(
+                            button()
+                                .class("nested-close")
+                                .label("Close nested scope")
+                                .on(EventKind::Activate, move |_| nested.revise(|v| *v = None)),
+                        ),
                     button()
                         .class("scope-last")
                         .label("Done")

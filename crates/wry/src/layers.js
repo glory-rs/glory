@@ -337,10 +337,22 @@ function createLayers({ origin, event, post, createMotion }) {
     return chosen;
   }
   function syncScopes(active) {
-    for (const [panel, record] of [...scopes].reverse()) {
+    const retired = [];
+    for (const [panel, record] of scopes) {
       if (active.has(panel)) continue;
+      // A nested scope may outlive the scope that held its return target.
+      for (const other of scopes.values()) {
+        if (panel.contains(other.previous)) other.previous = record.previous;
+      }
+      retired.push([panel, record]);
+    }
+    for (const [panel, record] of retired.reverse()) {
       scopes.delete(panel);
-      if (record.restore)
+      if (!record.restore) continue;
+      const keptFocus = [...active].some(
+        (inner) => panel.contains(inner) && scopeOwns(inner, document.activeElement),
+      );
+      if (!keptFocus)
         restore(panel, namedControl(record.returnName) || record.previous, "glyFocusReturn");
     }
     let autofocus;
