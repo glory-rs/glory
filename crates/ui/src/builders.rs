@@ -113,25 +113,7 @@ impl Element {
                                     return;
                                 }
                                 let update = patch(value.clone());
-                                let result = match update {
-                                    Patch::RichDocument {
-                                        document: Change::Set(value),
-                                        ..
-                                    } => session.rich_document(node, value),
-                                    Patch::Value {
-                                        value: Change::Set(value),
-                                        ..
-                                    } => session.input_value(node, value),
-                                    Patch::SelectSelection {
-                                        keys: Change::Set(keys),
-                                        ..
-                                    } => session.select_selection(node, keys),
-                                    Patch::Source {
-                                        source: Change::Set(value),
-                                        ..
-                                    } => session.image_source(node, value),
-                                    update => session.patch(node, update),
-                                };
+                                let result = session.bound_patch(node, update);
                                 match result {
                                     Ok(()) => previous = Some(value),
                                     Err(error) => session.report(error),

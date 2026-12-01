@@ -323,6 +323,28 @@ impl Session {
                 .into()
             })
     }
+    pub(crate) fn bound_patch(&self, node: NodeId, update: Patch) -> Result {
+        use glory_render::Change;
+        match update {
+            Patch::RichDocument {
+                document: Change::Set(value),
+                ..
+            } => self.rich_document(node, value),
+            Patch::Value {
+                value: Change::Set(value),
+                ..
+            } => self.input_value(node, value),
+            Patch::SelectSelection {
+                keys: Change::Set(keys),
+                ..
+            } => self.select_selection(node, keys),
+            Patch::Source {
+                source: Change::Set(value),
+                ..
+            } => self.image_source(node, value),
+            update => self.patch(node, update),
+        }
+    }
     pub fn patch(&self, id: NodeId, patch: Patch) -> Result {
         if self.faulted.get() {
             return Err(Error::Faulted);
