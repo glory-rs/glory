@@ -98,6 +98,15 @@ fn live_xml_uses_the_same_declaration_and_does_not_run_computations_during_const
     );
 }
 #[test]
+fn handwritten_bindings_can_skip_slots_and_bind_in_reverse_order() {
+    let runtime = glory::Runtime::new();
+    view(&HAND)
+        .on_click(CLICK, || {})
+        .bind(LABEL, "second binding")
+        .validate(&runtime.scope())
+        .unwrap();
+}
+#[test]
 fn configuration_rejects_wrong_kind_duplicates_foreign_and_disposed_inputs() {
     let runtime = glory::Runtime::new();
     let scope = runtime.scope();

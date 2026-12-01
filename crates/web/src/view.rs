@@ -228,8 +228,15 @@ fn resolve(
     expected: fn(Kind) -> bool,
     seen: &mut Vec<u16>,
 ) -> Result<u16> {
+    // Try declaration order first. Actions may omit slots or bind them in
+    // another order, so only accept the hint when the name matches.
+    let next = seen.len();
     let (slot, kind) = definition
-        .slot(name)
+        .slots
+        .get(next)
+        .filter(|slot| slot.name == Some(name))
+        .map(|slot| (next as u16, slot.kind))
+        .or_else(|| definition.slot(name))
         .ok_or_else(|| error(format!("unknown slot: {name}")))?;
     if !expected(kind) {
         return Err(error(format!("wrong kind for slot: {name}")));
