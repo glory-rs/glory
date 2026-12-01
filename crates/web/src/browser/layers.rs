@@ -12,7 +12,7 @@ use super::{
 };
 #[path = "layer_document.rs"]
 mod document;
-pub(super) use document::DocumentLayers;
+pub(super) use document::{DocumentLayers, StandaloneSlot};
 
 #[derive(Default)]
 pub(super) struct Layers {

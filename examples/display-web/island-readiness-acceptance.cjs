@@ -3,14 +3,14 @@ const { localBuildPath } = require("../../scripts/local-build-paths.cjs");
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), assert = require('node:assert/strict');
 const { chromium } = require(process.env.GLORY_PLAYWRIGHT || path.resolve(__dirname, '../../tests/playwright/node_modules/playwright'));
 const site = path.resolve(process.env.GLORY_ISLAND_SITE || localBuildPath('glory-semantic-ui/island-readiness-site'));
-const counts = (process.env.GLORY_ISLAND_COUNTS || '1,32,64').split(',').map(Number);
+const counts = (process.env.GLORY_ISLAND_COUNTS || '1,32,64,65,128,256').split(',').map(Number);
 const evidence = { build: 'debug wasm32-unknown-unknown', cases: [], checks: [], errors: [] };
 const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://localhost');
     if (url.pathname === '/favicon.ico') { res.writeHead(204); res.end(); return; }
     if (url.pathname === '/') {
         res.setHeader('Content-Type', 'text/html');
-        res.end('<!doctype html><html><head><meta charset="utf-8"><style>.editor{display:block}</style></head><body><div id="islands"></div><script type="module">try{const app=await import("/app.js");await app.default();window.app=app;app.island_mount(Number(new URL(location.href).searchParams.get("count")));window.__READY__=true;}catch(error){window.__FAILURE__=String(error);throw error;}</script></body></html>');
+        res.end('<!doctype html><html><head><meta charset="utf-8"><style>.editor{display:block}</style></head><body><div id="islands"></div><div id="peer"></div><script type="module">try{const app=await import("/app.js");await app.default();window.app=app;app.island_mount(Number(new URL(location.href).searchParams.get("count")));window.__READY__=true;}catch(error){window.__FAILURE__=String(error);throw error;}</script></body></html>');
         return;
     }
     try {
@@ -132,27 +132,46 @@ const server = http.createServer((req, res) => {
                 assert.deepEqual(await page.locator('.shared').allTextContents(), Array(count).fill('2'));
                 assert.equal(await page.locator(`.editor-${index}`).inputValue(), 'initial');
             }
-            let budgetRejection;
             if (count === 64) {
-                budgetRejection = await page.evaluate(() => JSON.parse(app.island_reject_extra()));
-                assert.equal(budgetRejection.typedHostRejection, true);
-                assert.equal(budgetRejection.actualIslandRejection, true);
+                await page.evaluate(() => app.check_standalone_budget());
+                assert.equal((await stats()).islands, 65);
+                for (const index of [0, 64]) {
+                    const shared = (await stats()).shared;
+                    await page.locator(`.global-button-${index}`).click();
+                    await page.waitForFunction(expected => JSON.parse(app.island_stats()).shared === expected, shared + 1);
+                }
+            }
+            if (count >= 64) {
+                const editor = page.locator('.editor-0');
+                await editor.focus();
+                await page.evaluate(() => app.peer_modal(true));
+                await page.locator('.peer-close').focus();
+                await editor.evaluate(node => node.focus());
+                assert.equal(await page.locator('.peer-close').evaluate(node => document.activeElement === node), true);
+                await page.evaluate(() => app.peer_modal(false));
+                await editor.fill('after modal close');
+                await settle();
+                assert.equal(await page.evaluate(() => app.island_value(0)), 'after modal close');
+            }
+            if (count === 64) {
+                // A genuine widget failure must still stop input to the faulted display app.
+                await assert.rejects(page.evaluate(() => app.island_append(0xffffffff)), /fixture widget failed/);
                 const shared = (await stats()).shared;
                 await page.locator('.global-button-0').click();
                 await settle();
-                assert.equal((await stats()).shared, shared, 'faulted islands must stop processing input');
+                assert.equal((await stats()).shared, shared);
             }
             const closed = await page.evaluate(() => JSON.parse(app.island_close())); await settle();
             assert.deepEqual(closed, { islands: 0, handles: 0, nodes: 0, owners: 1 });
             assert.equal(await page.locator('#islands > *').count(), 0);
             assert.deepEqual(await windowListeners(), [0, 0]);
             const sorted = measurements.samples.slice().sort((a, b) => a - b);
-            evidence.cases.push({ count, rawIslandPumps: 0, sharedIslandPumps: count, localIslandPumps: 1, synchronousHostInputIslandPumps: 1, settledHostInputIslandPumps: hostInputPumps, samplesMs: measurements.samples, medianMsPer200Updates: sorted[3], medianUsPerUpdate: sorted[3] * 5, initial, closed, budgetRejection });
+            evidence.cases.push({ count, rawIslandPumps: 0, sharedIslandPumps: count, localIslandPumps: 1, synchronousHostInputIslandPumps: 1, settledHostInputIslandPumps: hostInputPumps, samplesMs: measurements.samples, medianMsPer200Updates: sorted[3], medianUsPerUpdate: sorted[3] * 5, initial, closed });
             await page.close();
         }
         assert.deepEqual(evidence.errors, []);
         evidence.checks.push(`${counts.join('/')} live islands: raw field updates pump zero idle islands; shared and single-island presentations commit synchronously`, 'pending host input, real Chrome editing, dirty Bounds query barriers, two disposal/restoration cycles and final owner/DOM release pass');
-        evidence.boundaries = 'The existing DocumentLayers budget permits 64 live WebApps per Document, including Widget islands and other WebApps; a 65th island is rejected. 100/1000 islands in one Document are unsupported (the attempted 100-island failure is retained separately). Readiness still scans O(live islands); island_flushes counts actual explicit display-host pumps, not independent RAF callbacks. Debug elapsed times are local observations, not release throughput or a before/after speedup.';
+        evidence.boundaries = 'The document budget covers standalone WebApps. Embedded islands share their display runtime and still participate individually in event and layer coordination. Readiness still scans O(live islands); island_flushes counts actual explicit display-host pumps, not independent RAF callbacks. Debug elapsed times are local observations, not release throughput or a before/after speedup.';
         evidence.passed = true;
         console.log(JSON.stringify(evidence));
     } finally {

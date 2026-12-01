@@ -11,7 +11,7 @@ use web_sys::{Document, HtmlElement};
 mod focus_scope;
 
 thread_local! { static DOCUMENTS: RefCell<Vec<Weak<DocumentLayers>>> = const { RefCell::new(Vec::new()) }; }
-const MAX_APPS: usize = 64;
+const MAX_STANDALONE_APPS: usize = 64;
 
 #[derive(Clone)]
 struct Global {
@@ -29,12 +29,23 @@ struct State {
 pub(in crate::browser) struct DocumentLayers {
     document: Document,
     apps: RefCell<Vec<Weak<Dom>>>,
+    standalone_count: Cell<usize>,
     window_listeners: RefCell<Option<[super::super::events::Listener; 2]>>,
     state: RefCell<State>,
     busy: Cell<bool>,
     event_tag: js_sys::Object,
     scopes: RefCell<Vec<focus_scope::Scope>>,
 }
+pub(in crate::browser) struct StandaloneSlot(Rc<DocumentLayers>);
+
+impl Drop for StandaloneSlot {
+    fn drop(&mut self) {
+        self.0
+            .standalone_count
+            .set(self.0.standalone_count.get() - 1);
+    }
+}
+
 struct Busy<'a>(&'a Cell<bool>);
 impl Drop for Busy<'_> {
     fn drop(&mut self) {
@@ -176,7 +187,7 @@ impl ScrollLock {
     }
 }
 impl DocumentLayers {
-    pub(in crate::browser) fn acquire(document: &Document) -> Result<Rc<Self>, Error> {
+    pub(in crate::browser) fn acquire(document: &Document) -> Rc<Self> {
         let found = DOCUMENTS.with(|documents| {
             let mut documents = documents.borrow_mut();
             documents.retain(|entry| entry.strong_count() > 0);
@@ -185,12 +196,13 @@ impl DocumentLayers {
                 .filter_map(Weak::upgrade)
                 .find(|entry| entry.document == *document)
         });
-        let result = if let Some(found) = found {
+        if let Some(found) = found {
             found
         } else {
             let created = Rc::new(Self {
                 document: document.clone(),
                 apps: RefCell::default(),
+                standalone_count: Cell::new(0),
                 window_listeners: RefCell::default(),
                 state: RefCell::new(State::default()),
                 busy: Cell::new(false),
@@ -199,14 +211,17 @@ impl DocumentLayers {
             });
             DOCUMENTS.with(|documents| documents.borrow_mut().push(Rc::downgrade(&created)));
             created
-        };
-        let mut apps = result.apps.borrow_mut();
-        apps.retain(|app| app.strong_count() > 0);
-        if apps.len() >= MAX_APPS {
+        }
+    }
+    // Reserve before claiming the element. Dropping a failed mount or its live
+    // host releases the slot, even if another mount occurs during a DOM call.
+    pub(in crate::browser) fn reserve_standalone(self: &Rc<Self>) -> Result<StandaloneSlot, Error> {
+        let count = self.standalone_count.get();
+        if count >= MAX_STANDALONE_APPS {
             return Err(Error::Unsupported("document live App layer budget"));
         }
-        drop(apps);
-        Ok(result)
+        self.standalone_count.set(count + 1);
+        Ok(StandaloneSlot(self.clone()))
     }
     pub(in crate::browser) fn register(self: &Rc<Self>, dom: &Rc<Dom>) {
         self.apps.borrow_mut().push(Rc::downgrade(dom));

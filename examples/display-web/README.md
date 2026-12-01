@@ -69,7 +69,7 @@ its HTTP server, Chrome process and server children; evidence goes to the D-driv
 `mixed-stream-site` directory.
 
 `../../scripts/build-island-readiness.ps1 -Verify` builds the dedicated Widget
-island fixture and runs real Chrome acceptance at 1/32/64 live islands.
+island fixture and runs real Chrome acceptance at 1/32/64/65/128/256 live islands.
 The driver checks raw updates, shared and local reactive updates, pending host
 input, real editing, dirty query barriers, teardown and recreation. It writes
 fixed pump counts and seven debug timing samples to
@@ -77,9 +77,8 @@ fixed pump counts and seven debug timing samples to
 `GLORY_ISLAND_COUNTS` may select a smaller comma-separated matrix. These local
 debug timings do not establish a release speedup; readiness still scans every
 live island, while `island_flushes` counts only actual display-host pump calls.
-The existing shared document coordinator admits at most 64 live WebApps,
-including Widget islands and other WebApps. The test checks typed rejection of
-an additional host, actual rejection of a 65th island, and complete cleanup after
-that failure. 100/1000 islands in one document remain unsupported; the attempted
-100-island failure is retained as `island-readiness-failed-100.json` beside the
-passing evidence.
+Each document admits up to 64 independently launched or hydrated semantic WebApps.
+Widget islands mounted inside a display App share its runtime and do not consume
+standalone slots. The fixture grows a live list from 64 to 65 islands while all
+standalone slots are occupied, checks rejection and reuse of standalone slots,
+and verifies modal isolation across display Apps and cleanup after a widget error.

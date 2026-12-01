@@ -642,7 +642,7 @@ pub fn hydrate_with<W: Widget>(root: Element, factory: impl FnOnce(&Scope) -> W)
         .active_element()
         .is_some_and(|active| root.contains(Some(active.as_ref())));
     let frame = Frame::new(window);
-    let dom = dom::Dom::new(document, root, frame.clone())?;
+    let dom = dom::Dom::new(document, root, frame.clone(), dom::RootKind::Standalone)?;
     dom.staging.set(true);
     dom.live.set(false);
     dom.owned.set(false);
