@@ -374,9 +374,10 @@ impl Stream {
             }
             let edits = self.edits.borrow_mut().take();
             if !edits.is_empty() {
-                let body = serde_json::to_string(
-                    &json!({"version":2,"kind":"patch","sequence":self.sequence,"ops":edits}),
-                )?;
+                let body = format!(
+                    r#"{{"kind":"patch","ops":[{edits}],"sequence":{},"version":2}}"#,
+                    self.sequence
+                );
                 return Poll::Ready(self.frame(FrameKind::Patch, body));
             }
             if app.runtime_stats().tasks == 0 && self.executor.is_empty() {
