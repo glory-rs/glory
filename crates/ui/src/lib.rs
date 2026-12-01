@@ -29,7 +29,22 @@ pub use glory_render::{
 };
 pub use list::{List, list};
 
+/// Adapter dispatch for sized widgets. A composing host enters its owner
+/// before evaluating the factory, then dispatches its concrete result.
+#[doc(hidden)]
+pub trait WidgetHost: Sized {
+    type Output;
+    fn mount<W: Widget>(self, widget: W) -> Self::Output;
+    fn compose<W: Widget>(
+        self,
+        factory: impl FnOnce(&glory_core::Scope) -> Result<Option<W>>,
+    ) -> Self::Output;
+}
+
 impl<W: Widget> Widget for Option<W> {
+    fn mount_with_host<H: WidgetHost>(self, host: H) -> H::Output {
+        host.compose(|_| Ok(self))
+    }
     fn is_empty(&self) -> bool {
         self.is_none()
     }
@@ -56,6 +71,9 @@ where
     F: FnOnce() -> W + 'static,
     W: Widget,
 {
+    fn mount_with_host<H: WidgetHost>(mut self, host: H) -> H::Output {
+        host.compose(|_| Ok(Some(self.0.take().ok_or(Error::Gone)?())))
+    }
     fn compose(&mut self, _: &glory_core::Scope) -> Result<Option<Box<dyn Widget>>> {
         let factory = self.0.take().ok_or(Error::Gone)?;
         Ok(Some(Box::new(factory())))
