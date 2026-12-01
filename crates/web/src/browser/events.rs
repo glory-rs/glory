@@ -374,6 +374,12 @@ fn receive(dom: &Rc<Dom>, name: &str, event: web_sys::Event) -> Result<(), glory
     {
         return Ok(());
     }
+    // Gesture, layer and plot handlers have already seen the native event.
+    if matches!(name, "pointermove" | "pointerover" | "pointerout")
+        && dom.pointer_interests.get() == 0
+    {
+        return Ok(());
+    }
     let Some(node) = event
         .target()
         .and_then(|target| target.dyn_into::<Node>().ok())
