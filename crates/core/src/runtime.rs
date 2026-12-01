@@ -1656,8 +1656,7 @@ fn make_bond<T: 'static>(
     })
 }
 
-// Share registration across mapper closure types, including under full LTO.
-#[inline(never)]
+// All bond mappers share the same node registration once their callback is erased.
 fn register_bond(runtime: RuntimeId, owner: Key, mapper: Mapper) -> Result<Key, AccessError> {
     let compute = Compute::Derived {
         mapper,
