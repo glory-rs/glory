@@ -66,12 +66,12 @@ apace_accesskit = "=0.2.3"
 arboard = { version = "=3.7.0", default-features = false }
 cap-fs-ext = "=3.4.6"
 cap-std = "=3.4.6"
-cssparser = "=0.38.0"
-fluent-bundle = "=0.16.0"
-fluent-syntax = "=0.12.0"
+cssparser = "0.38.0"
+fluent-bundle = "0.16.0"
+fluent-syntax = "0.12.0"
 fontique = { version = "=0.12.0", default-features = false }
 futures-core = "0.3.34"
-futures-timer = "=3.0.4"
+futures-timer = "3.0.4"
 futures-util = { version = "0.3.34", default-features = false }
 glory = { version = "0.9.1", path = "crates/glory" }
 glory-apace = { version = "0.9.1", path = "crates/apace" }
@@ -93,14 +93,14 @@ jni = { version = "=0.22.4", default-features = false }
 js-sys = "=0.3.107"
 keyboard-types = "0.8.3"
 kurbo = "=0.13.1"
-libc = "=0.2.191"
-mime_guess = "=2.0.5"
+libc = "0.2.191"
+mime_guess = "2.0.5"
 ndk = { version = "=0.9.0", default-features = false }
 peniko = "=0.6.1"
 percent-encoding = "2.3.2"
 png = "0.18.1"
 proc-macro2 = "1.0.107"
-pulldown-cmark = { version = "=0.13.6", default-features = false }
+pulldown-cmark = { version = "0.13.6", default-features = false }
 quote = "1.0.47"
 rcgen = { version = "0.14.10", default-features = false }
 reqwest = { version = "0.13.5", default-features = false }
@@ -115,7 +115,7 @@ style = { version = "=0.23.0", package = "stylo", default-features = false }
 syn = "3.0.9"
 tao = "=0.37.2"
 tokio = { version = "1.54.1", default-features = false }
-unic-langid = "=0.9.6"
+unic-langid = "0.9.6"
 url = "2.5.8"
 wasm-bindgen = "=0.2.130"
 wasm-bindgen-futures = "=0.4.80"
