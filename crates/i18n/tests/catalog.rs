@@ -256,3 +256,29 @@ fn invalid_owners_and_sources_fail_before_arguments_execute() {
         Err(Error::Access(AccessError::Disposed))
     ));
 }
+
+#[test]
+fn locale_enumeration_uses_canonical_tag_order() {
+    let catalog = Catalog::new(
+        "en",
+        [
+            ("en-US", "hello = US"),
+            ("en", "hello = Default"),
+            ("en-latn", "hello = Latin"),
+        ],
+    )
+    .unwrap();
+    assert_eq!(
+        catalog
+            .locales()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>(),
+        ["en", "en-Latn", "en-US"]
+    );
+    assert_eq!(
+        catalog
+            .format_exact(&locale("EN-latn"), "hello", None)
+            .unwrap(),
+        "Latin"
+    );
+}
