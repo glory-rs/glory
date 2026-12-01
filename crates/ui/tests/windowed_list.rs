@@ -9,6 +9,7 @@ struct Host {
     memory: Memory,
     root: NodeId,
     keys_read: usize,
+    anchor_checks: std::cell::Cell<usize>,
     // Only tests that reorder data need a backing vector. Large data is lazy.
     data: Option<Vec<u64>>,
 }
@@ -37,6 +38,7 @@ impl Host {
             memory,
             root,
             keys_read: 0,
+            anchor_checks: Default::default(),
             data: None,
         }
     }
@@ -96,10 +98,37 @@ impl RowHost for Host {
             }])
             .unwrap();
     }
+    fn has_content(&self, _: &NodeId) -> bool {
+        self.anchor_checks.set(self.anchor_checks.get() + 1);
+        true
+    }
     fn dispose(&mut self, row: NodeId) {
         self.memory.apply(&[Mutation::Dispose { id: row }]).unwrap();
         assert!(self.ids.release(row));
     }
+}
+
+#[test]
+fn retained_order_needs_no_anchor_checks() {
+    let mut host = Host::new();
+    let mut cache = Cache::default();
+    cache
+        .reconcile_pinned(1..4, 1, Some((0, 0)), &mut host)
+        .unwrap();
+    assert!(host.anchor_checks.replace(0) > 0);
+    let updated = cache
+        .reconcile_pinned(1..4, 2, Some((0, 0)), &mut host)
+        .unwrap();
+    assert_eq!(updated.updated, 4);
+    assert_eq!(host.anchor_checks.get(), 0);
+    let removed = cache.reconcile(1..4, 3, &mut host).unwrap();
+    assert_eq!(removed.disposed, 1);
+    assert_eq!(host.anchor_checks.get(), 0);
+    host.data = Some(vec![0, 3, 1, 2]);
+    let reordered = cache.reconcile(1..4, 4, &mut host).unwrap();
+    assert_eq!(reordered.moved, 1);
+    assert!(host.anchor_checks.get() > 0);
+    assert_eq!(host.rendered_keys(), [3, 1, 2]);
 }
 
 #[test]
