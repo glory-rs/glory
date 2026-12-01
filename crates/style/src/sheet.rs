@@ -137,7 +137,7 @@ impl Declaration {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Rule {
     selectors: Vec<Selector>,
-    declarations: Vec<Declaration>,
+    declarations: Box<[Declaration]>,
 }
 impl Rule {
     pub fn selectors(&self) -> &[Selector] {
@@ -291,7 +291,7 @@ impl<'i> QualifiedRuleParser<'i> for Reader {
         }
         Ok(Rule {
             selectors,
-            declarations,
+            declarations: declarations.into_boxed_slice(),
         })
     }
 }
