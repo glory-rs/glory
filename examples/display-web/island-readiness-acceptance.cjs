@@ -40,6 +40,15 @@ const server = http.createServer((req, res) => {
             const initial = await stats();
             assert.equal(initial.islands, count); assert.equal(initial.handles, count);
             assert.equal(await page.locator('.editor').count(), count);
+            const idlePointerPumps = await page.evaluate(() => {
+                const before = JSON.parse(app.island_stats()).island_flushes;
+                document.querySelector('.editor').dispatchEvent(new PointerEvent('pointermove', {
+                    bubbles: true, pointerType: 'mouse', isPrimary: true,
+                }));
+                app.island_flush();
+                return JSON.parse(app.island_stats()).island_flushes - before;
+            });
+            assert.equal(idlePointerPumps, 0, 'unobserved pointer motion must leave islands idle');
             await page.evaluate(() => app.island_raw_updates(20)); await settle();
             const measurements = await page.evaluate(() => {
                 const before = JSON.parse(app.island_stats()), samples = [];
