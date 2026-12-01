@@ -121,12 +121,16 @@ const server = http.createServer((req, res) => {
                 assert.equal(await page.locator(`.editor-${index}`).inputValue(), 'initial');
             }
             let budgetRejection;
-            const closed = await page.evaluate(count => JSON.parse(count === 64 ? app.island_reject_extra_and_close() : app.island_close()), count).then(result => {
-                if (count !== 64) return result;
-                budgetRejection = result;
-                assert.equal(result.typedHostRejection, true); assert.equal(result.actualIslandRejection, true);
-                return result.closed;
-            }); await settle();
+            if (count === 64) {
+                budgetRejection = await page.evaluate(() => JSON.parse(app.island_reject_extra()));
+                assert.equal(budgetRejection.typedHostRejection, true);
+                assert.equal(budgetRejection.actualIslandRejection, true);
+                const shared = (await stats()).shared;
+                await page.locator('.global-button-0').click();
+                await settle();
+                assert.equal((await stats()).shared, shared, 'faulted islands must stop processing input');
+            }
+            const closed = await page.evaluate(() => JSON.parse(app.island_close())); await settle();
             assert.deepEqual(closed, { islands: 0, handles: 0, nodes: 0, owners: 1 });
             assert.equal(await page.locator('#islands > *').count(), 0);
             const sorted = measurements.samples.slice().sort((a, b) => a - b);

@@ -221,23 +221,32 @@ mod browser {
         })
     }
     #[wasm_bindgen]
-    pub fn island_reject_extra_and_close() -> Result<String, JsValue> {
+    pub fn island_reject_extra() -> Result<String, JsValue> {
         DEMO.with(|slot| {
-            let demo = slot.borrow_mut().take().unwrap();
+            let borrow = slot.borrow();
+            let demo = borrow.as_ref().unwrap();
             assert_eq!(demo.app.stats().islands, 64);
-            let root = web_sys::window().unwrap().document().unwrap().create_element("div").unwrap();
+            let root = web_sys::window()
+                .unwrap()
+                .document()
+                .unwrap()
+                .create_element("div")
+                .unwrap();
             // Preserve the exact native error variant at the WebApp boundary.
-            let typed = matches!(g::web::launch(root.clone(), g::ui::input()),
-                Err(g::ui::Error::Render(g::render::Error::Unsupported("document live App layer budget"))));
+            let typed = matches!(
+                g::web::launch(root.clone(), g::ui::input()),
+                Err(g::ui::Error::Render(g::render::Error::Unsupported(
+                    "document live App layer budget"
+                )))
+            );
             assert!(!root.has_child_nodes() && !root.has_attribute("data-gly-app"));
             // The same admission rule must reject an actual 65th sparse island.
             demo.rows.extend(vec![64]).unwrap();
             let rejected = matches!(demo.app.flush().err(), Some(g::web::view::Error(message))
                 if message == "Render(Unsupported(\"document live App layer budget\"))");
-            demo.app.close().map_err(|error| JsValue::from_str(&format!("65th close: {error:?}")))?;
-            let stats = demo.app.stats(); let runtime = demo.app.runtime().stats();
-            Ok(format!("{{\"typedHostRejection\":{typed},\"actualIslandRejection\":{rejected},\"closed\":{{\"islands\":{},\"handles\":{},\"nodes\":{},\"owners\":{}}}}}",
-                stats.islands, demo.handles.borrow().len(), runtime.nodes, runtime.owners))
+            Ok(format!(
+                "{{\"typedHostRejection\":{typed},\"actualIslandRejection\":{rejected}}}"
+            ))
         })
     }
 }

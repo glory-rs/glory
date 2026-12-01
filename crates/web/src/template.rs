@@ -48,11 +48,15 @@ fn error(value: impl std::fmt::Display) -> Error {
 type Handler = Rc<RefCell<Box<dyn FnMut()>>>;
 // Sparse-only apps do not retain a semantic renderer's methods or drop graph.
 trait Island {
+    fn stop_input(&self);
     fn needs_flush(&self) -> bool;
     fn needs_presentation(&self) -> bool;
     fn flush(&self) -> Result<()>;
 }
 impl Island for crate::WebApp {
+    fn stop_input(&self) {
+        self.stop_host_input();
+    }
     fn needs_flush(&self) -> bool {
         self.app().scope().is_alive() && crate::WebApp::needs_flush(self)
     }
@@ -315,7 +319,16 @@ impl State {
         Ok(())
     }
     fn fail(&self, e: Error) {
-        self.fault.borrow_mut().get_or_insert(e);
+        if self.fault.borrow().is_some() {
+            return;
+        }
+        *self.fault.borrow_mut() = Some(e);
+        // Keep the committed DOM prefix until close, but revoke autonomous
+        // island input just as the template ingress is revoked on fault.
+        let islands: Vec<_> = self.widgets.borrow().values().cloned().collect();
+        for island in islands {
+            island.stop_input();
+        }
     }
     fn schedule(self: &Rc<Self>) {
         if self.closed.get() || self.fault.borrow().is_some() || self.pending.replace(true) {
@@ -533,6 +546,7 @@ impl State {
                 root.set_attribute("style", "display:contents")
                     .map_err(backend)?;
                 let guard = build(root, self.runtime.clone(), owner)?;
+                self.check()?;
                 if owner.is_alive() && self.records.borrow().contains_key(&id) {
                     self.widgets.borrow_mut().insert(id, guard);
                 }
@@ -560,6 +574,7 @@ impl State {
                 break;
             }
             for widget in widgets {
+                self.check()?;
                 self.island_flushes
                     .set(self.island_flushes.get().saturating_add(1));
                 widget.flush()?;

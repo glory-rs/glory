@@ -199,6 +199,9 @@ impl Frame {
     pub fn has_pending_turn(&self) -> bool {
         self.pending.get().is_some() || self.processing.get() || self.again.get()
     }
+    pub fn is_stopped(&self) -> bool {
+        self.stopped.get()
+    }
     pub fn stop(&self) {
         self.stopped.set(true);
         self.cancel_pointer_timer();

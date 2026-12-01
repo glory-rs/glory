@@ -597,6 +597,9 @@ impl Dom {
         Ok(())
     }
     pub fn queue(&self, id: NodeId, event: Event) {
+        if self.frame.is_stopped() {
+            return;
+        }
         let mut inputs = self.inputs.borrow_mut();
         // Coalesce continuous input only inside the current uninterrupted event
         // segment. Composition/commit/activation preserve their ordering.

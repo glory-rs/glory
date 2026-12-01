@@ -648,6 +648,9 @@ pub struct WebApp {
     frame: Rc<Frame>,
 }
 impl WebApp {
+    pub(crate) fn stop_host_input(&self) {
+        self.frame.stop();
+    }
     pub(crate) fn needs_flush(&self) -> bool {
         self.app.has_pending_presentation() || self.frame.has_pending_turn()
     }
