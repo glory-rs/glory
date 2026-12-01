@@ -325,7 +325,8 @@ impl State {
         *self.fault.borrow_mut() = Some(e);
         // Keep the committed DOM prefix until close, but revoke autonomous
         // island input just as the template ingress is revoked on fault.
-        for island in self.widgets.borrow().values() {
+        let islands: Vec<_> = self.widgets.borrow().values().cloned().collect();
+        for island in islands {
             island.stop_input();
         }
     }
