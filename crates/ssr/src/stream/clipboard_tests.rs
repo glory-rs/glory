@@ -23,30 +23,49 @@ fn stream_private_renderer_refuses_clipboard_actions_and_nonphysical_source_patc
         }),
         ..Default::default()
     }));
-    renderer
-        .apply(&[
-            Mutation::Create {
-                id,
-                node: Box::new(node),
-            },
-            Mutation::Place {
-                id,
-                parent: None,
-                before: None,
-            },
-        ])
-        .unwrap();
+    let nodes = [
+        Mutation::Create {
+            id,
+            node: Box::new(node),
+        },
+        Mutation::Place {
+            id,
+            parent: None,
+            before: None,
+        },
+    ];
+    let mut sync = crate::Renderer::new(runtime);
+    sync.apply(&nodes).unwrap();
+    renderer.apply(&nodes).unwrap();
     renderer.listen(id, EventKind::Clipboard, true).unwrap();
     assert!(!renderer.capabilities().clipboard_write);
-    assert!(
-        renderer
-            .action(Action::CopyText {
+    for (action, expected) in [
+        (
+            Action::CopyText {
                 node: id,
                 revision: 0,
-                request: 1
-            })
-            .is_err()
-    );
+                request: 1,
+            },
+            glory_render::Error::Unsupported("SSR has no physical actions"),
+        ),
+        (
+            Action::CopyText {
+                node: id,
+                revision: 1,
+                request: 0,
+            },
+            glory_render::Error::InvalidProps(
+                "clipboard request requires the exact source revision and a positive identity",
+            ),
+        ),
+        (
+            Action::Focus(id),
+            glory_render::Error::Unsupported("SSR has no physical actions"),
+        ),
+    ] {
+        assert_eq!(sync.action(action), Err(expected.clone()));
+        assert_eq!(renderer.action(action), Err(expected));
+    }
     let before = renderer.mapper.borrow().html().unwrap();
     renderer
         .apply(&[Mutation::Patch {
