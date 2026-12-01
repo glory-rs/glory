@@ -672,7 +672,12 @@ impl Memory {
                 }
             }
         }
-        if !matches!(patch, Patch::Text(_) | Patch::Label(_) | Patch::Classes(_)) {
+        // Updating a controlled input's value and revision leaves its placement
+        // constraints unchanged. patch_live has already checked the input write.
+        if !matches!(
+            patch,
+            Patch::Text(_) | Patch::Label(_) | Patch::Classes(_) | Patch::Value { .. }
+        ) {
             prepared.tree.validate_child_inner(
                 Subtree::Existing(id),
                 prepared.tree.nodes[&id].parent,

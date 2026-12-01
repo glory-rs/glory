@@ -103,16 +103,39 @@ fn revisions_are_monotonic_keep_is_inert_and_equal_revisions_require_canonical_e
 #[test]
 fn rejected_program_writes_preserve_the_reference_node_and_next_commit_can_progress() {
     let runtime = RuntimeId::new();
-    let id = NodeIds::new(runtime).allocate();
+    let mut ids = NodeIds::new(runtime);
+    let parent = ids.allocate();
+    let id = ids.allocate();
     let mut memory = Memory::new(runtime);
+    let mut form = Descriptor::new(Props::View);
+    form.semantics = Some(Box::new(Semantics {
+        field_part: Some(FieldPart::Form),
+        ..Default::default()
+    }));
     let first = memory
-        .apply(&[Mutation::Create {
-            id,
-            node: Box::new(Descriptor::new(Props::Input(InputProps {
-                value: "initial".into(),
-                ..Default::default()
-            }))),
-        }])
+        .apply(&[
+            Mutation::Create {
+                id: parent,
+                node: Box::new(form),
+            },
+            Mutation::Place {
+                id: parent,
+                parent: None,
+                before: None,
+            },
+            Mutation::Create {
+                id,
+                node: Box::new(Descriptor::new(Props::Input(InputProps {
+                    value: "initial".into(),
+                    ..Default::default()
+                }))),
+            },
+            Mutation::Place {
+                id,
+                parent: Some(parent),
+                before: None,
+            },
+        ])
         .unwrap();
     assert_eq!(
         memory.apply(&[Mutation::Patch {
