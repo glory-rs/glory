@@ -226,16 +226,27 @@ mod browser {
             let borrow = slot.borrow();
             let demo = borrow.as_ref().unwrap();
             assert_eq!(demo.app.stats().islands, 64);
-            let root = web_sys::window().unwrap().document().unwrap().create_element("div").unwrap();
+            let root = web_sys::window()
+                .unwrap()
+                .document()
+                .unwrap()
+                .create_element("div")
+                .unwrap();
             // Preserve the exact native error variant at the WebApp boundary.
-            let typed = matches!(g::web::launch(root.clone(), g::ui::input()),
-                Err(g::ui::Error::Render(g::render::Error::Unsupported("document live App layer budget"))));
+            let typed = matches!(
+                g::web::launch(root.clone(), g::ui::input()),
+                Err(g::ui::Error::Render(g::render::Error::Unsupported(
+                    "document live App layer budget"
+                )))
+            );
             assert!(!root.has_child_nodes() && !root.has_attribute("data-gly-app"));
             // The same admission rule must reject an actual 65th sparse island.
             demo.rows.extend(vec![64]).unwrap();
             let rejected = matches!(demo.app.flush().err(), Some(g::web::view::Error(message))
                 if message == "Render(Unsupported(\"document live App layer budget\"))");
-            Ok(format!("{{\"typedHostRejection\":{typed},\"actualIslandRejection\":{rejected}}}"))
+            Ok(format!(
+                "{{\"typedHostRejection\":{typed},\"actualIslandRejection\":{rejected}}}"
+            ))
         })
     }
 }
