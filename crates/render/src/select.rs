@@ -37,6 +37,22 @@ pub struct SelectSelection {
     pub revision: u64,
 }
 
+impl SelectSelection {
+    pub(crate) fn validate_revision(
+        &self,
+        previous: u64,
+        previous_keys: &[SemanticId],
+    ) -> Result<(), Error> {
+        if self.revision < previous || self.revision == previous && self.keys != previous_keys {
+            return Err(Error::SelectRevision {
+                current: previous,
+                incoming: self.revision,
+            });
+        }
+        Ok(())
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SelectProps {
     /// Immutable declaration shared by live instances. Selection patches never

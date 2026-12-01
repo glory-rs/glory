@@ -229,25 +229,6 @@ impl<'a> From<&'a LiveDescriptor> for DescriptorView<'a> {
         d.view()
     }
 }
-fn normalize_input(props: &mut Props) -> Result<(), Error> {
-    if let Props::Input(input) = props {
-        if !input.multiline && input.value.contains(['\r', '\n']) {
-            return Err(Error::InvalidProps(
-                "single-line input cannot contain line breaks",
-            ));
-        }
-        if let std::borrow::Cow::Owned(value) = normalize_text(&input.value, input.multiline) {
-            input.value = value;
-        }
-    }
-    if let Props::Image(image) = props
-        && let std::borrow::Cow::Owned(source) = normalize_text(&image.source, true)
-    {
-        image.source = source;
-    }
-    Ok(())
-}
-
 fn exchange<T>(change: &mut Change<T>, target: &mut T, default: T) {
     match change {
         Change::Keep => {}
@@ -463,14 +444,7 @@ impl Storage {
             ) = (self.view().props, &inverse)
             {
                 select.validate_selection(&select.selection.keys)?;
-                if select.selection.revision < *revision
-                    || select.selection.revision == *revision && select.selection.keys != *old
-                {
-                    return Err(Error::SelectRevision {
-                        current: *revision,
-                        incoming: select.selection.revision,
-                    });
-                }
+                select.selection.validate_revision(*revision, old)?;
             }
             if let (Props::Graphic(new), Patch::Graphic(Change::Set(old))) =
                 (self.view().props, &inverse)

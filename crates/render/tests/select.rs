@@ -134,6 +134,39 @@ fn selection_guard_rolls_back_and_keeps_immutable_declaration_shared() {
 }
 
 #[test]
+fn descriptor_and_live_selection_follow_the_same_revision_rules() {
+    let runtime = RuntimeId::new();
+    let id = NodeIds::new(runtime).allocate();
+    let mut descriptor = Descriptor::new(Props::Select(select()));
+    let mut memory = memory::Memory::new(runtime);
+    memory
+        .apply(&[Mutation::Create {
+            id,
+            node: Box::new(descriptor.clone()),
+        }])
+        .unwrap();
+
+    for (keys, revision, accepted) in [
+        (Change::Set(vec![key("a")]), 1, true),
+        (Change::Set(vec![key("a")]), 1, true),
+        (Change::Set(vec![key("b")]), 1, false),
+        (Change::Clear, 0, false),
+        (Change::Keep, 99, true),
+        (Change::Clear, 2, true),
+    ] {
+        let patch = Patch::SelectSelection { keys, revision };
+        let declared = descriptor.patch(patch.clone());
+        let live = memory.apply(&[Mutation::Patch { id, patch }]).map(|_| ());
+        assert_eq!(declared, live);
+        assert_eq!(declared.is_ok(), accepted);
+        assert_eq!(
+            &descriptor.props,
+            memory.node(id).unwrap().descriptor.view().props
+        );
+    }
+}
+
+#[test]
 fn select_events_and_field_metadata_have_finite_target_and_revision_rules() {
     let mut descriptor = Descriptor::new(Props::Select(select()));
     descriptor.semantics = Some(Box::new(Semantics {
