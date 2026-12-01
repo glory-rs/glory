@@ -70,17 +70,21 @@ pub fn optimize(project: &Project, tool: &Path, stage: &Path) -> Result<()> {
             .arg(&output);
         project.paths.apply(&mut command);
         project.status(&mut command)?;
-        let mut header = [0; 8];
-        fs::File::open(&output)
-            .and_then(|mut file| file.read_exact(&mut header))
-            .map_err(|e| format!("wasm-opt produced no complete module: {e}"))?;
-        if &header != b"\0asm\x01\0\0\0" {
-            return Err("wasm-opt produced an invalid WASM header".into());
-        }
-        // The outer build owns this staging directory. Failure never publishes it.
-        fs::copy(&output, &module).map_err(|e| e.to_string())?;
-        fs::remove_file(output).map_err(|e| e.to_string())?;
+        replace_optimized(&output, &module)?;
     }
+    Ok(())
+}
+
+fn replace_optimized(output: &Path, module: &Path) -> Result<()> {
+    let mut header = [0; 8];
+    fs::File::open(output)
+        .and_then(|mut file| file.read_exact(&mut header))
+        .map_err(|e| format!("wasm-opt produced no complete module: {e}"))?;
+    if &header != b"\0asm\x01\0\0\0" {
+        return Err("wasm-opt produced an invalid WASM header".into());
+    }
+    // The outer build owns this staging directory. Failure never publishes it.
+    fs::rename(output, module).map_err(|e| format!("replacing {}: {e}", module.display()))?;
     Ok(())
 }
 
@@ -100,6 +104,23 @@ mod tests {
         ] {
             assert!(!version_matches(output, "133"));
         }
+    }
+
+    #[test]
+    fn validated_output_replaces_the_existing_module() {
+        let scratch = crate::test_support::Scratch::new();
+        scratch.write("stage/app.wasm", "original");
+        let module = scratch.0.join("stage/app.wasm");
+        let output = module.with_extension("optimized");
+        fs::write(&output, b"invalid!").unwrap();
+        assert!(replace_optimized(&output, &module).is_err());
+        assert_eq!(fs::read(&module).unwrap(), b"original");
+
+        let empty_module = b"\0asm\x01\0\0\0";
+        fs::write(&output, empty_module).unwrap();
+        replace_optimized(&output, &module).unwrap();
+        assert_eq!(fs::read(module).unwrap(), empty_module);
+        assert!(!output.exists());
     }
 
     #[cfg(unix)]
