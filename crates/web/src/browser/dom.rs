@@ -309,6 +309,7 @@ pub(super) struct DragSession {
     pub(super) raw: Option<super::events::drag::RawMotion>,
 }
 pub(super) struct Dom {
+    pub(super) pointer_interests: Cell<usize>,
     pub(super) plot_pointer: RefCell<super::plot_pointer::Pointers>,
     pub(super) rich_pending: RefCell<Vec<NodeId>>,
     pub(super) rich_live: RefCell<BTreeSet<NodeId>>,
@@ -353,6 +354,7 @@ impl Dom {
         let error = root.set_attribute("data-gly-app", "").err().map(backend);
         let files = super::files::Files::new(&document)?;
         let dom = Rc::new(Self {
+            pointer_interests: Cell::new(0),
             plot_pointer: RefCell::default(),
             rich_pending: RefCell::new(Vec::new()),
             rich_live: RefCell::new(BTreeSet::new()),
@@ -507,10 +509,15 @@ impl Dom {
             return Ok(());
         }
         let entry = self.entry(id)?;
-        if enabled {
-            entry.interests.borrow_mut().insert(kind);
+        let changed = if enabled {
+            entry.interests.borrow_mut().insert(kind)
         } else {
-            entry.interests.borrow_mut().remove(&kind);
+            entry.interests.borrow_mut().remove(&kind)
+        };
+        if changed && matches!(kind, EventKind::Pointer | EventKind::PointerWithin) {
+            let count = self.pointer_interests.get();
+            self.pointer_interests
+                .set(if enabled { count + 1 } else { count - 1 });
         }
         if kind == EventKind::Swipe
             && !enabled
@@ -960,6 +967,18 @@ impl Dom {
             let mut entries = self.entries.borrow_mut();
             subtree.iter().filter_map(|id| entries.remove(id)).collect()
         };
+        if self.pointer_interests.get() != 0 {
+            let retired: usize = removed
+                .iter()
+                .map(|entry| {
+                    let interests = entry.interests.borrow();
+                    usize::from(interests.contains(&EventKind::Pointer))
+                        + usize::from(interests.contains(&EventKind::PointerWithin))
+                })
+                .sum();
+            self.pointer_interests
+                .set(self.pointer_interests.get() - retired);
+        }
         // Membership is already represented by the generation-checked live
         // table after removal; no per-disposal HashSet is necessary.
         let entries = self.entries.borrow();
@@ -1061,6 +1080,7 @@ impl Dom {
         }
         super::layers::clear(self);
         let entries = std::mem::take(&mut *self.entries.borrow_mut());
+        self.pointer_interests.set(0);
         self.templates.clear();
         self.plans.clear();
         self.drag.borrow_mut().take();
