@@ -14,6 +14,11 @@ resolver = "3"
 members = ["tools/glory"]
 default-members = ["."]
 
+[profile.release]
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+
 [lib]
 crate-type = ["cdylib", "rlib"]
 
