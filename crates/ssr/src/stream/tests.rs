@@ -154,7 +154,6 @@ fn stream_renderer_obeys_the_same_target_contract_as_synchronous_ssr() {
         mapper: Rc::new(RefCell::new(Mapper::new(runtime))),
         edits: Rc::new(RefCell::new(edits::Edits::new(128 * 1024))),
         inputs: Vec::new(),
-        receipt: Receipt::default(),
     };
     glory_render::conformance::verify(renderer, runtime, false);
 }
@@ -168,7 +167,6 @@ fn stream_renderer_rejected_direct_batch_keeps_successful_prefix_watermarks() {
         mapper: Rc::new(RefCell::new(Mapper::new(runtime))),
         edits: Rc::new(RefCell::new(edits::Edits::new(4096))),
         inputs: Vec::new(),
-        receipt: Receipt::default(),
     };
     assert!(
         renderer
