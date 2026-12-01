@@ -10,6 +10,25 @@ pub use live::LiveDescriptor;
 mod view;
 pub use view::DescriptorView;
 
+fn normalize_input(props: &mut Props) -> Result<(), Error> {
+    if let Props::Input(input) = props {
+        if !input.multiline && input.value.contains(['\r', '\n']) {
+            return Err(Error::InvalidProps(
+                "single-line input cannot contain line breaks",
+            ));
+        }
+        if let std::borrow::Cow::Owned(value) = normalize_text(&input.value, input.multiline) {
+            input.value = value;
+        }
+    }
+    if let Props::Image(image) = props
+        && let std::borrow::Cow::Owned(source) = normalize_text(&image.source, true)
+    {
+        image.source = source;
+    }
+    Ok(())
+}
+
 /// Process-local, typed mapping metadata. It is deliberately not a wire format.
 #[derive(Clone, Default)]
 pub struct Options(HashMap<TypeId, Rc<dyn Any>>);
@@ -472,22 +491,7 @@ impl Descriptor {
     /// Canonicalize stored editable text without changing a program's explicit
     /// revision. Single-line declarations retain their line-break diagnostic.
     pub fn normalize_input(&mut self) -> Result<(), Error> {
-        if let Props::Input(input) = &mut self.props {
-            if !input.multiline && input.value.contains(['\r', '\n']) {
-                return Err(Error::InvalidProps(
-                    "single-line input cannot contain line breaks",
-                ));
-            }
-            if let std::borrow::Cow::Owned(value) = normalize_text(&input.value, input.multiline) {
-                input.value = value;
-            }
-        }
-        if let Props::Image(image) = &mut self.props
-            && let std::borrow::Cow::Owned(source) = normalize_text(&image.source, true)
-        {
-            image.source = source;
-        }
-        Ok(())
+        normalize_input(&mut self.props)
     }
 
     fn validate_input_revision(&self, next: &Self) -> Result<(), Error> {
@@ -532,15 +536,9 @@ impl Descriptor {
                 incoming: next.revision,
             });
         }
-        if let (Props::Select(old), Props::Select(next)) = (&self.props, &next.props)
-            && (next.selection.revision < old.selection.revision
-                || next.selection.revision == old.selection.revision
-                    && next.selection.keys != old.selection.keys)
-        {
-            return Err(Error::SelectRevision {
-                current: old.selection.revision,
-                incoming: next.selection.revision,
-            });
+        if let (Props::Select(old), Props::Select(next)) = (&self.props, &next.props) {
+            next.selection
+                .validate_revision(old.selection.revision, &old.selection.keys)?;
         }
         if let (Props::Image(old), Props::Image(next)) = (&self.props, &next.props)
             && (next.revision < old.revision
