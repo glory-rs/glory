@@ -21,7 +21,7 @@ from package_registry import staged_registry
 class PackageRegistryTests(unittest.TestCase):
     def test_unpublished_dependencies_are_compiled_and_match_the_upload(self):
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory) / "product"
+            root = Path(directory).resolve() / "product"
             root.mkdir()
             dependencies = {
                 "demo-base": '[dev-dependencies]\ndemo-later={version="=1.0.0", path="../demo-later"}\n',
