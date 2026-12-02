@@ -34,7 +34,11 @@ for relative in sources:
     shutil.copyfile(source,destination)
     hashes[relative]=hashlib.sha256(source.read_bytes()).hexdigest()
 def cargo(*args,capture=False):
-    return subprocess.check_output(['cargo',*args],cwd=directory,text=True,encoding='utf-8') if capture else subprocess.run(['cargo',*args],cwd=directory,check=True)
+    # Cargo discovers .cargo/config.toml from its working directory. The
+    # product's target directory can be inside the patched development checkout.
+    command = ['cargo', *args, '--manifest-path', str(directory / 'Cargo.toml')]
+    return subprocess.run(command, cwd=root.parent, check=True, text=True,
+                          encoding='utf-8', stdout=subprocess.PIPE if capture else None).stdout
 metadata=json.loads(cargo('metadata','--no-deps','--format-version','1',capture=True))
 consumer_target=Path(metadata['target_directory']).resolve()
 cargo('test')
