@@ -25,8 +25,12 @@ existing registry archives must retain that same commit and checksum.
 Cargo resolves dev dependencies while packaging. Unpublished owned dev-only
 edges may use command-local Cargo patches to the same frozen source, without
 changing manifests, normal/build dependencies or consumer configuration. The
-publisher inspects each archive and uses `cargo publish --locked --no-verify`
-after the required checks pass. A registry-only consumer tests the published crates.
+package verification job compiles each unpublished archive in release order.
+Its temporary index serves already verified archives to later packages and
+forwards other requests to crates.io. The publisher restores the verified
+workspace locks, compares each upload candidate's SHA-256 with the verification
+job's artifact, then runs `cargo publish --locked --no-verify`. After upload it
+checks the registry archives and runs the registry-only consumer.
 The GitHub Release attaches only the generated `release.json`, which records
 each crate's name, version, SHA-256 checksum and source commit. The package
 archives are available from crates.io.

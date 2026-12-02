@@ -15,6 +15,7 @@ import tomllib
 import urllib.error
 import urllib.request
 from library_lockfiles import ensure_library_lockfiles
+from package_registry import staged_registry
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -120,8 +121,10 @@ def verify_validation_run(repository, tag, commit, run_id):
     required = {"checks / semantic-ui", "checks / quality / msrv",
                 "checks / quality / linux", "checks / quality / dependencies"}
     successful = {j["name"] for j in jobs if j.get("conclusion") == "success"}
+    # Recovery reruns package verification before it can upload anything.
+    repeated = {"Compile release packages", "publish"}
     if not required.issubset(successful) or any(
-            j.get("conclusion") not in ("success", "skipped") for j in jobs if j["name"] != "publish"):
+            j.get("conclusion") not in ("success", "skipped") for j in jobs if j["name"] not in repeated):
         raise SystemExit("Required frozen release checks have not all succeeded")
     return {"run_id": int(run_id), "attempt": record["run_attempt"], "commit": commit}
 
@@ -134,12 +137,43 @@ def verify_remote_tag(tag, commit):
         raise SystemExit("Remote release tag moved or disappeared")
 
 
+def registry_version(name, version, repository):
+    request = urllib.request.Request(f"https://crates.io/api/v1/crates/{name}/{version}",
+        headers={"User-Agent": f"glory-release/1.0 (https://github.com/{repository})"})
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            return json.load(response)["version"]
+    except urllib.error.HTTPError as error:
+        if error.code != 404:
+            raise
+        error.close()
+    return None
+
+
+def archive_digest(path):
+    with path.open("rb") as archive:
+        return hashlib.file_digest(archive, "sha256").hexdigest()
+
+
+def publish_verified(command, candidate, expected_checksum, tag, head):
+    def before_upload():
+        candidate.unlink(missing_ok=True)
+        run(*command, "--dry-run")
+        if archive_digest(candidate) != expected_checksum:
+            raise SystemExit(f"Upload candidate differs from verified package: {candidate.name}")
+        verify_remote_tag(tag, head)
+    publish(command, before_upload=before_upload)
+
+
 def main():
     global ROOT
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--publish", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--publish", action="store_true")
+    mode.add_argument("--verify-packages", action="store_true", help="compile release archives without uploading")
+    parser.add_argument("--verification-dir", type=Path, help="transfer verified checksums and workspace locks")
     parser.add_argument("--tag")
-    parser.add_argument("--check-package", help="package and inspect one owned crate without uploading")
+    mode.add_argument("--check-package", help="package and inspect one owned crate without uploading")
     parser.add_argument("--source-root", type=Path, help="frozen product checkout for workflow-versioned tooling")
     parser.add_argument("--validation-run", help="completed release run whose product checks all succeeded")
     options = parser.parse_args()
@@ -162,6 +196,7 @@ def main():
     pass  # Build paths follow the caller configuration.
     packages = {p["name"]: p for p in metadata["packages"]}
     package_targets = {name: target for name in packages}
+    build_dirs = dict.fromkeys(packages, Path(metadata.get("build_directory", target)))
     for relative in plan.get("extra_manifests", []):
         extra = json.loads(run("cargo", "metadata", "--manifest-path", str(ROOT / relative),
                                "--no-deps", "--format-version", "1", capture=True))
@@ -171,6 +206,7 @@ def main():
                 raise SystemExit(f"Duplicate package in extra workspace: {package['name']}")
             packages[package["name"]] = package
             package_targets[package["name"]] = extra_target
+            build_dirs[package["name"]] = Path(extra.get("build_directory", extra_target))
     selected = [packages[name] for name in plan["packages"]]
     owned = {p["name"]: p for p in selected}
     for name, commit in plan.get("reused_package_commits", {}).items():
@@ -210,8 +246,9 @@ def main():
         validate_archive(package_targets[package["name"]] / "package" / f"{package['name']}-{package['version']}.crate",
                          run("git", "rev-parse", "HEAD", capture=True))
         return
-    if not options.publish:
+    if not (options.publish or options.verify_packages):
         return
+    verification_dir = (options.verification_dir or target / "release" / tag / "verification").resolve()
     notes = ROOT / "releases" / (version + ".md")
     if not notes.is_file():
         raise SystemExit("A reviewed release-notes file is required")
@@ -220,10 +257,10 @@ def main():
     head = run("git", "rev-parse", "HEAD", capture=True)
     if run("git", "rev-parse", tag + "^{commit}", capture=True) != head:
         raise SystemExit("Publication must run at the exact release tag")
-    if not os.environ.get("CARGO_REGISTRY_TOKEN"):
+    if options.publish and not os.environ.get("CARGO_REGISTRY_TOKEN"):
         raise SystemExit("CARGO_REGISTRY_TOKEN is required")
     cross = set(plan.get("cross_target_packages", []))
-    if cross:
+    if cross and options.publish:
         # Cross-target packages cannot be verified by the publisher's native
         # linker. Require the successful validation jobs from this same run.
         if not os.environ.get("GITHUB_ACTIONS") or not os.environ.get("GITHUB_RUN_ID"):
@@ -234,7 +271,43 @@ def main():
             raise SystemExit("Required platform validation jobs have not all succeeded")
     validation = verify_validation_run(plan["repository"], tag, head, options.validation_run) if options.validation_run else None
     verify_remote_tag(tag, head)
-    ensure_library_lockfiles(ROOT)
+    manifests = ["Cargo.toml", *plan.get("extra_manifests", [])]
+    proof_path = verification_dir / "verified.json"
+    if options.verify_packages:
+        verification_dir.mkdir(parents=True, exist_ok=True)
+        proof_path.unlink(missing_ok=True)
+        ensure_library_lockfiles(ROOT, manifests)
+        checksums = {}
+        with staged_registry() as (registry_flags, stage):
+            for package in selected:
+                name, package_version = package["name"], package["version"]
+                existing = registry_version(name, package_version, plan["repository"])
+                if existing:
+                    # Already immutable. Never use this entry to authorize a new upload.
+                    checksums[name] = None
+                    continue
+                bootstrap = development_bootstrap(package, owned, checksums)
+                run("cargo", "package", "--locked", "--registry", "crates-io", *registry_flags,
+                    "--manifest-path", package["manifest_path"], "-p", name, *bootstrap)
+                archive = package_targets[name] / "package" / f"{name}-{package_version}.crate"
+                validate_archive(archive, head)
+                checksums[name] = archive_digest(archive)
+                stage(archive, build_dirs[name] / "package/tmp-registry/index", checksums[name])
+        for number, manifest_path in enumerate(manifests):
+            (verification_dir / f"workspace-{number}.lock").write_bytes(
+                (ROOT / manifest_path).with_name("Cargo.lock").read_bytes())
+        proof_path.write_text(json.dumps({"commit": head, "packages": checksums}), encoding="utf-8")
+        return
+    proof = json.loads(proof_path.read_bytes())
+    if proof["commit"] != head or set(proof["packages"]) != set(owned):
+        raise SystemExit("Package verification does not cover the frozen release")
+    for number, manifest_path in enumerate(manifests):
+        lock = (ROOT / manifest_path).with_name("Cargo.lock")
+        verified_lock = (verification_dir / f"workspace-{number}.lock").read_bytes()
+        if lock.exists() and lock.read_bytes() != verified_lock:
+            raise SystemExit(f"Workspace lock differs from package verification: {lock}")
+        if not lock.exists():
+            lock.write_bytes(verified_lock)
     release_packages = []
     output = target / "release" / tag
     output.mkdir(parents=True, exist_ok=True)
@@ -243,15 +316,7 @@ def main():
         bootstrap = development_bootstrap(package, owned, completed_publications)
         name, package_version = package["name"], package["version"]
         expected_commit = plan.get("reused_package_commits", {}).get(name, head)
-        request = urllib.request.Request(f"https://crates.io/api/v1/crates/{name}/{package_version}",
-                    headers={"User-Agent": "glory-release/1.0 (https://github.com/" + plan["repository"] + ")"})
-        existing = None
-        try:
-            with urllib.request.urlopen(request, timeout=30) as response:
-                existing = json.load(response)["version"]
-        except urllib.error.HTTPError as error:
-            if error.code != 404:
-                raise
+        existing = registry_version(name, package_version, plan["repository"])
         if existing:
             if existing.get("repository") != "https://github.com/" + plan["repository"]:
                 raise SystemExit(f"Existing {name} {package_version} belongs to another source")
@@ -259,25 +324,19 @@ def main():
         else:
             if expected_commit != head:
                 raise SystemExit(f"A reused package must already exist in the registry: {name}")
-            # Packaging is reversible. Inspect its exact contents before the
-            # immutable registry upload, including Windows Git symlink failures.
-            run("cargo", "package", "--locked", "--no-verify", "--manifest-path", package["manifest_path"], "-p", name, *bootstrap)
-            validate_archive(package_targets[name] / "package" / f"{name}-{package_version}.crate", head)
-            command = ["cargo", "publish", "--locked", "--no-verify", "--manifest-path", package["manifest_path"], "-p", name, *bootstrap]
-            publish(command, before_upload=lambda: verify_remote_tag(tag, head))
+            if not proof["packages"][name]:
+                raise SystemExit(f"No compiled release archive for {name}")
+            command = ["cargo", "publish", "--locked", "--no-verify", "--registry", "crates-io",
+                       "--manifest-path", package["manifest_path"], "-p", name, *bootstrap]
+            candidate = build_dirs[name] / "package/tmp-crate" / f"{name}-{package_version}.crate"
+            publish_verified(command, candidate, proof["packages"][name], tag, head)
         # Let sparse-index propagation finish before building dependent crates.
-        ready = False
         for attempt in range(30):
-            try:
-                with urllib.request.urlopen(request, timeout=30) as response:
-                    published = json.load(response)["version"]
-                ready = True
+            published = registry_version(name, package_version, plan["repository"])
+            if published:
                 break
-            except urllib.error.HTTPError as error:
-                if error.code != 404:
-                    raise
-                time.sleep(2)
-        if not ready:
+            time.sleep(2)
+        else:
             raise SystemExit(f"Published version did not become visible: {name} {package_version}")
         archive = output / f"{name}-{package_version}.crate"
         download = urllib.request.Request(f"https://static.crates.io/crates/{name}/{name}-{package_version}.crate",
@@ -285,7 +344,7 @@ def main():
         with urllib.request.urlopen(download, timeout=60) as response:
             archive.write_bytes(response.read())
         checksum = hashlib.sha256(archive.read_bytes()).hexdigest()
-        if checksum != published["checksum"]:
+        if checksum != published["checksum"] or proof["packages"][name] not in (None, checksum):
             raise SystemExit(f"Registry checksum differs from packaged artifact: {name}")
         validate_archive(archive, expected_commit)
         completed_publications.add(name)

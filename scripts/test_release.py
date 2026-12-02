@@ -138,6 +138,11 @@ class RecoveryTests(unittest.TestCase):
     def test_exact_successful_product_checks_can_resume_a_failed_publisher(self):
         self.assertEqual(self.validate()["commit"], "a" * 40)
 
+    def test_recovery_can_repeat_package_verification_after_product_checks_pass(self):
+        def failed_package_job(record, jobs):
+            jobs.append({"name": "Compile release packages", "conclusion": "failure"})
+        self.assertEqual(self.validate(failed_package_job)["commit"], "a" * 40)
+
     def test_changed_or_incomplete_validation_cannot_publish(self):
         mutations = [lambda r, j: r.update(head_sha="b" * 40), lambda r, j: r.update(head_branch="main"),
                      lambda r, j: r.update(path=".github/workflows/other.yml"), lambda r, j: r.update(status="in_progress"),

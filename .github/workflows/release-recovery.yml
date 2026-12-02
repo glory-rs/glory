@@ -72,9 +72,11 @@ jobs:
           rustup default 1.98.0
           python -m unittest discover -s release-tools/scripts -p test_release.py
           if ($LASTEXITCODE) { throw 'Publisher regression tests failed' }
+      - name: Compile outstanding release packages from the validated tag
+        run: python release-tools/scripts/release.py --source-root product --verify-packages --tag $env:RELEASE_TAG --validation-run $env:VALIDATION_RUN --verification-dir "$env:RUNNER_TEMP/verified-packages"
       - name: Resume only the validated frozen product
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
         run: |
-          python release-tools/scripts/release.py --source-root product --publish --tag $env:RELEASE_TAG --validation-run $env:VALIDATION_RUN
+          python release-tools/scripts/release.py --source-root product --publish --tag $env:RELEASE_TAG --validation-run $env:VALIDATION_RUN --verification-dir "$env:RUNNER_TEMP/verified-packages"
           if ($LASTEXITCODE) { throw 'Release recovery failed' }
