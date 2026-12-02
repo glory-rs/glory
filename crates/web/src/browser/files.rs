@@ -665,6 +665,9 @@ impl Dom {
         }
     }
     fn retired_file_reads(&self, retired: Vec<(ReadConsumer, Option<ReadCompletion>)>) {
+        if retired.is_empty() {
+            return;
+        }
         for (consumer, result) in retired {
             drop(result);
             self.inputs.borrow_mut().push(Input::Response {
@@ -673,6 +676,7 @@ impl Dom {
                 result: Err(Error::Unsupported("file read rights revoked")),
             });
         }
+        self.frame.input();
     }
     pub(super) fn close_files(&self) {
         let (selections, retired, document, shared) = {
