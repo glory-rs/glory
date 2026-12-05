@@ -375,30 +375,29 @@ impl State {
         let hit = cached.is_some_and(|target| target.at == at);
         // Precheck before taking/modifying a buffer. Exhausted versions cannot
         // leave a changed cache, run business code or publish a partial write.
-        let mut check = |key| {
+        let check = |key| {
             if let Some(node) = self.nodes.get(key) {
-                node.version
-                    .checked_add(1)
-                    .expect("source version exhausted");
+                node.version.checked_add(1).ok_or(AccessError::Capacity)?;
             }
+            Ok(())
         };
         if let Some(target) = cached.filter(|_| hit) {
             for key in &target.nodes {
-                check(*key);
+                check(*key)?;
             }
         } else {
-            check(root);
+            check(root)?;
             if let Target::Field(id) = at {
                 let field = self.fields.slots.get(id.0).ok_or(AccessError::Disposed)?;
                 let mut parent = field.parent;
                 while let Parent::Field(id) = parent {
                     let field = self.fields.slots.get(id.0).ok_or(AccessError::Disposed)?;
                     for key in field.aliases.values() {
-                        check(*key);
+                        check(*key)?;
                     }
                     parent = field.parent;
                 }
-                self.visit_target(id, &mut check)?;
+                self.visit_target(id, &check)?;
             } else {
                 let children = self
                     .fields
@@ -406,7 +405,7 @@ impl State {
                     .get(&root)
                     .ok_or(AccessError::InvalidField("source has no registered field"))?;
                 for id in children.values() {
-                    self.visit_target(*id, &mut check)?;
+                    self.visit_target(*id, &check)?;
                 }
             }
         }
@@ -446,24 +445,23 @@ impl State {
             && slot.and_then(|slot| slot.collection.as_deref()) == Some(&selector);
         // As with ordinary writes, validation cannot change cache/counters or
         // take the buffer until every affected version has been checked.
-        let mut check = |key| {
+        let check = |key| {
             if let Some(node) = self.nodes.get(key) {
-                node.version
-                    .checked_add(1)
-                    .expect("source version exhausted");
+                node.version.checked_add(1).ok_or(AccessError::Capacity)?;
             }
+            Ok(())
         };
         if let Some(target) = cached.filter(|_| hit) {
             for key in &target.nodes {
-                check(*key);
+                check(*key)?;
             }
         } else {
-            check(root);
+            check(root)?;
             let mut ancestor = parent;
             while let Parent::Field(id) = ancestor {
                 let field = self.fields.slots.get(id.0).ok_or(AccessError::Disposed)?;
                 for key in field.aliases.values() {
-                    check(*key);
+                    check(*key)?;
                 }
                 ancestor = field.parent;
             }
@@ -473,7 +471,7 @@ impl State {
                 .into_iter()
                 .flatten()
             {
-                self.visit_target(*id, &mut check)?;
+                self.visit_target(*id, &check)?;
             }
         }
         let mut target = self
@@ -527,10 +525,14 @@ impl State {
         }
         Ok(target)
     }
-    fn visit_target(&self, id: FieldId, visit: &mut impl FnMut(Key)) -> Result<(), AccessError> {
+    fn visit_target(
+        &self,
+        id: FieldId,
+        visit: &impl Fn(Key) -> Result<(), AccessError>,
+    ) -> Result<(), AccessError> {
         let field = self.fields.slots.get(id.0).ok_or(AccessError::Disposed)?;
         for key in field.aliases.values() {
-            visit(*key);
+            visit(*key)?;
         }
         // Path depth is capped at 128; validation needs no heap allocation.
         for child in field.children.values() {

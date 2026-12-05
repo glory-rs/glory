@@ -678,11 +678,12 @@ impl Memory {
             patch,
             Patch::Text(_) | Patch::Label(_) | Patch::Classes(_) | Patch::Value { .. }
         ) {
-            prepared.tree.validate_child_inner(
-                Subtree::Existing(id),
-                prepared.tree.nodes[&id].parent,
-                false,
-            )?;
+            let target = &prepared.tree.nodes[&id];
+            if target.placed || target.parent.is_some() {
+                prepared
+                    .tree
+                    .validate_child_inner(Subtree::Existing(id), target.parent, false)?;
+            }
         }
         Ok(prepared)
     }
@@ -1586,11 +1587,15 @@ impl Memory {
         child: Subtree<'_>,
         parent: Option<NodeId>,
     ) -> Result<(), Error> {
+        let mut detached_root = false;
         let mut boxed_parent = parent;
         while let Some(id) = boxed_parent {
             let node = self.node(id)?;
             if !matches!(node.descriptor.view().props, Props::Group) {
                 break;
+            }
+            if node.parent.is_none() && !node.placed {
+                detached_root = true;
             }
             boxed_parent = node.parent;
         }
@@ -1598,7 +1603,7 @@ impl Memory {
             .map(|id| self.node(id).map(|node| node.descriptor.view()))
             .transpose()?;
         let check = |descriptor: DescriptorView<'_>| {
-            crate::document::validate_child(descriptor, parent, false)
+            crate::document::validate_child(descriptor, parent, detached_root)
         };
         match child {
             Subtree::New(descriptor) => check(descriptor)?,
@@ -1948,5 +1953,99 @@ impl Render for Memory {
     fn drain(&mut self, inputs: &mut Vec<Input>) {
         self.prune_events();
         inputs.append(&mut self.inputs);
+    }
+}
+
+#[cfg(test)]
+mod detached_patch_tests {
+    use super::*;
+
+    #[test]
+    fn detached_document_and_legend_nodes_accept_patches_until_invalid_placement() {
+        let runtime = RuntimeId::new();
+        let mut ids = NodeIds::new(runtime);
+        let mut tree = Memory::new(runtime);
+
+        let row = ids.allocate();
+        let mut row_desc = Descriptor::new(Props::View);
+        row_desc.semantics = Some(Box::new(Semantics {
+            document_part: Some(DocumentPart::TableRow),
+            ..Default::default()
+        }));
+        let legend = ids.allocate();
+        let mut legend_desc = Descriptor::new(Props::View);
+        legend_desc.semantics = Some(Box::new(Semantics {
+            field_part: Some(FieldPart::Legend),
+            ..Default::default()
+        }));
+
+        tree.apply(&[
+            Mutation::Create {
+                id: row,
+                node: Box::new(row_desc.clone()),
+            },
+            Mutation::Patch {
+                id: row,
+                patch: Patch::Name(Change::Set(Some("Row".into()))),
+            },
+            Mutation::Create {
+                id: legend,
+                node: Box::new(legend_desc),
+            },
+            Mutation::Patch {
+                id: legend,
+                patch: Patch::Name(Change::Set(Some("Caption".into()))),
+            },
+        ])
+        .unwrap();
+
+        let plan = Plan::new(vec![
+            PlanNode {
+                parent: None,
+                descriptor: Descriptor::new(Props::Group),
+            },
+            PlanNode {
+                parent: Some(0),
+                descriptor: row_desc,
+            },
+        ])
+        .unwrap();
+        let plan_ids = vec![ids.allocate(), ids.allocate()];
+        tree.apply(&[
+            Mutation::CreatePlan {
+                plan,
+                ids: plan_ids.clone(),
+            },
+            Mutation::Patch {
+                id: plan_ids[1],
+                patch: Patch::Name(Change::Set(Some("Planned row".into()))),
+            },
+        ])
+        .unwrap();
+
+        assert!(
+            tree.apply(&[Mutation::Place {
+                id: row,
+                parent: None,
+                before: None,
+            }])
+            .is_err()
+        );
+        assert!(
+            tree.apply(&[Mutation::Place {
+                id: legend,
+                parent: None,
+                before: None,
+            }])
+            .is_err()
+        );
+        assert!(
+            tree.apply(&[Mutation::Place {
+                id: plan_ids[0],
+                parent: None,
+                before: None,
+            }])
+            .is_err()
+        );
     }
 }
