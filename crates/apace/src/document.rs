@@ -319,6 +319,7 @@ struct Dom {
     dirty: bool,
     time: f64,
     revision: u64,
+    ax_revision: u64,
     layouts: u64,
     property_writes: u64,
     resource_wake: Arc<resource_wake::ResourceWake>,
@@ -429,6 +430,7 @@ impl Dom {
             dirty: true,
             time: 0.0,
             revision: 1,
+            ax_revision: 1,
             layouts: 0,
             property_writes: 0,
             resource_wake,
@@ -835,7 +837,14 @@ impl Dom {
     }
     fn invalidate(&mut self) {
         self.dirty = true;
+        self.invalidate_geometry();
+    }
+    fn invalidate_geometry(&mut self) {
         self.invalidate_pixels();
+        self.ax_revision = self
+            .ax_revision
+            .checked_add(1)
+            .expect("Apace accessibility revision exhausted");
     }
     fn invalidate_pixels(&mut self) {
         self.revision = self
@@ -1494,8 +1503,13 @@ impl Renderer {
             let transition_finished = state.dom.motion.finish_transitions();
             #[cfg(not(feature = "paint"))]
             let transition_finished = false;
-            if was_animating || transition_finished || state.dom.doc.is_animating() {
+            if was_animating || state.dom.doc.is_animating() {
                 state.dom.invalidate();
+                let wake = state.dom.resource_wake.clone();
+                drop(state);
+                wake.wake();
+            } else if transition_finished {
+                state.dom.invalidate_pixels();
                 let wake = state.dom.resource_wake.clone();
                 drop(state);
                 wake.wake();
@@ -2006,7 +2020,7 @@ impl Render for Renderer {
                     if hovered {
                         state.dom.invalidate();
                     } else {
-                        state.dom.invalidate_pixels();
+                        state.dom.invalidate_geometry();
                     }
                 }
                 Ok(())

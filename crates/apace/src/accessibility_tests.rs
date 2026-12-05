@@ -1251,3 +1251,72 @@ fn forward_relations_and_incremental_diffs_prune_retired_keys_without_recycling_
         Some("Work domain only")
     );
 }
+
+#[test]
+fn pixel_only_selection_updates_preserve_ax_revision_while_scroll_geometry_invalidates_it() {
+    use glory_render::{Action, SelectionDirection, TextSelection};
+
+    let app = WindowApp::new();
+    let editor_ref = app.app.scope().cage(None);
+    let scroller_ref = app.app.scope().cage(None);
+    app.mount(
+        view().fill((
+            input().value("hello world").node_ref(editor_ref),
+            view()
+                .style(
+                    Style::new()
+                        .height(Length::Px(40.0))
+                        .overflow_y(glory_render::style::Overflow::Auto),
+                )
+                .node_ref(scroller_ref)
+                .fill(
+                    view()
+                        .style(Style::new().height(Length::Px(240.0)))
+                        .fill(text().content("Scrolled row")),
+                ),
+        )),
+    )
+    .unwrap();
+    app.renderer.set_viewport(320, 200, 1.0).unwrap();
+
+    let mut tree = Consumer::new(build(&app, true), true);
+    let editor = editor_ref.get().unwrap();
+    let scroller = scroller_ref.get().unwrap();
+    let visual_before = app.renderer.stats().visual_revision;
+    let ax_before = app.renderer.0.borrow().dom.ax_revision;
+
+    // Programmatic text selection bumps `visual_revision` for caret/highlight paint,
+    // while leaving `ax_revision` untouched so AccessKit skips full-tree rebuilds.
+    app.app
+        .scope()
+        .set_input_selection(
+            editor,
+            TextSelection {
+                start: 0,
+                end: 5,
+                direction: SelectionDirection::Forward,
+            },
+        )
+        .unwrap();
+    app.app.settle(16).unwrap();
+    assert!(app.renderer.stats().visual_revision > visual_before);
+    assert_eq!(app.renderer.0.borrow().dom.ax_revision, ax_before);
+    let selection_update = build(&app, false);
+    assert!(selection_update.nodes.is_empty());
+
+    // Scrolling updates descendant bounding boxes without dirtying layout, which MUST
+    // bump `ax_revision` and emit updated AccessKit bounds.
+    app.app
+        .scope()
+        .action(Action::ScrollTo {
+            node: scroller,
+            x: 0.0,
+            y: 60.0,
+        })
+        .unwrap();
+    app.app.settle(16).unwrap();
+    assert!(app.renderer.0.borrow().dom.ax_revision > ax_before);
+    let scroll_update = build(&app, false);
+    assert!(!scroll_update.nodes.is_empty());
+    tree.update_and_process_changes(scroll_update, &mut Changes);
+}

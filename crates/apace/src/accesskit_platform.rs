@@ -133,7 +133,7 @@ impl Platform {
         let title = self.window.title();
         let app = view.downcast_doc_mut::<WindowApp>();
         let mut state = app.renderer.0.borrow_mut();
-        if self.revision == Some(state.dom.revision) && self.title == title {
+        if self.revision == Some(state.dom.ax_revision) && self.title == title {
             return Ok(());
         }
         // A moved/resized window invalidates geometry, not the platform tree's
@@ -147,7 +147,7 @@ impl Platform {
         )?;
         self.title = title;
         self.full = false;
-        self.revision = Some(state.dom.revision);
+        self.revision = Some(state.dom.ax_revision);
         let needs_poll = !state.inputs.is_empty() || state.observation_pending;
         drop(state);
         self.adapter.update_if_active(|| update);
