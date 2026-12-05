@@ -16,6 +16,8 @@ dump.rdb
 .temp/
 .history/
 .claude/local/
+.octos-workspace.toml
+.playwright-mcp/
 examples/_*/
 
 # Library, example and benchmark resolutions are generated locally.

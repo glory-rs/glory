@@ -36,7 +36,7 @@ impl std::fmt::Display for Error {
     }
 }
 impl std::error::Error for Error {}
-pub type Result<T = ()> = std::result::Result<T, Error>;
+pub type Result<T = (), E = Error> = std::result::Result<T, E>;
 
 /// Result of a bounded local observation turn, not display completion or an
 /// assertion that asynchronous tasks/resources/animations have finished.

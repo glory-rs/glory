@@ -57,3 +57,19 @@ fn html_text_override_cannot_bypass_button_content_rules() {
     .unwrap();
     assert!(output.contains(">body</span>"));
 }
+
+#[test]
+fn prelude_result_supports_zero_one_and_two_type_parameters() {
+    fn zero_arg() -> Result {
+        Ok(())
+    }
+    fn one_arg() -> Result<usize> {
+        Ok(7)
+    }
+    fn two_arg() -> Result<&'static str, &'static str> {
+        Ok("standard")
+    }
+    zero_arg().unwrap();
+    assert_eq!(one_arg().unwrap(), 7);
+    assert_eq!(two_arg().unwrap(), "standard");
+}
