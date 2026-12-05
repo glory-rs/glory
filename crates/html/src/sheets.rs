@@ -51,7 +51,7 @@ pub fn sheet(sheet: &Sheet, profile: Profile) -> Result<String, Error> {
         }
         css.push('{');
         for declaration in rule.declarations() {
-            css.push_str(&crate::style(declaration.style()));
+            css.push_str(&crate::style(&declaration.to_style()));
         }
         css.push('}');
     }

@@ -233,127 +233,226 @@ fn families<'i>(input: &mut Parser<'i>) -> Result<Vec<Family>> {
         Ok(Family::Named(names.join(" ")))
     })
 }
-pub(super) fn parse<'i>(name: &str, input: &mut Parser<'i>) -> Result<Style> {
-    let mut style = Style::new();
-    match name {
-        "grid-template-columns" => style.grid_columns = Some(grid_tracks(input)?),
-        "grid-template-rows" => style.grid_rows = Some(grid_tracks(input)?),
-        "grid-column" => style.grid_column = Some(grid_placement(input)?),
-        "grid-row" => style.grid_row = Some(grid_placement(input)?),
-        "aspect-ratio" => style.aspect_ratio = Some(aspect_ratio(input)?),
-        "pointer-events" => {
-            style.pointer_events =
-                Some(keyword!(input,"auto"=>PointerEvents::Auto,"none"=>PointerEvents::None))
+#[derive(Clone, Debug, PartialEq)]
+pub(super) enum ParsedProperty {
+    Position(Position),
+    Top(Length),
+    Left(Length),
+    Right(Length),
+    Bottom(Length),
+    Display(Display),
+    GridColumns(Box<GridTracks>),
+    GridRows(Box<GridTracks>),
+    GridColumn(GridPlacement),
+    GridRow(GridPlacement),
+    AspectRatio(AspectRatio),
+    ObjectFit(ObjectFit),
+    PointerEvents(PointerEvents),
+    FlexDirection(FlexDirection),
+    FlexWrap(FlexWrap),
+    Width(Length),
+    Height(Length),
+    MinWidth(Length),
+    MinHeight(Length),
+    MaxWidth(Limit),
+    MaxHeight(Limit),
+    Gap(f64),
+    Padding(Edges),
+    Margin(Edges),
+    Grow(f64),
+    Shrink(f64),
+    Align(Align),
+    Justify(Justify),
+    OverflowX(Overflow),
+    OverflowY(Overflow),
+    Overflow(Overflow, Overflow),
+    ScrollAnchor(bool),
+    Color(Color),
+    Background(Color),
+    BackgroundImage(Box<LinearGradient>),
+    TextGradient(Box<LinearGradient>),
+    FontSize(f64),
+    LineHeight(f64),
+    LetterSpacing(f64),
+    FontFamily(Box<[Family]>),
+    FontWeight(f64),
+    WhiteSpace(WhiteSpace),
+    TextOverflow(TextOverflow),
+    LineClamp(u16),
+    FieldSizing(FieldSizing),
+    BorderWidth(Edges),
+    BorderColor(Color),
+    BorderStyle(BorderStyle),
+    Radius(f64),
+    Opacity(f64),
+    BoxShadow(Box<BoxShadow>),
+    CaptionSide(CaptionSide),
+}
+
+impl ParsedProperty {
+    pub(super) fn apply_to(&self, style: &mut Style) {
+        match self {
+            Self::Position(v) => style.position = Some(*v),
+            Self::Top(v) => style.top = Some(*v),
+            Self::Left(v) => style.left = Some(*v),
+            Self::Right(v) => style.right = Some(*v),
+            Self::Bottom(v) => style.bottom = Some(*v),
+            Self::Display(v) => style.display = Some(*v),
+            Self::GridColumns(v) => style.grid_columns = Some((**v).clone()),
+            Self::GridRows(v) => style.grid_rows = Some((**v).clone()),
+            Self::GridColumn(v) => style.grid_column = Some(*v),
+            Self::GridRow(v) => style.grid_row = Some(*v),
+            Self::AspectRatio(v) => style.aspect_ratio = Some(*v),
+            Self::ObjectFit(v) => style.object_fit = Some(*v),
+            Self::PointerEvents(v) => style.pointer_events = Some(*v),
+            Self::FlexDirection(v) => style.flex_direction = Some(*v),
+            Self::FlexWrap(v) => style.flex_wrap = Some(*v),
+            Self::Width(v) => style.width = Some(*v),
+            Self::Height(v) => style.height = Some(*v),
+            Self::MinWidth(v) => style.min_width = Some(*v),
+            Self::MinHeight(v) => style.min_height = Some(*v),
+            Self::MaxWidth(v) => style.max_width = Some(*v),
+            Self::MaxHeight(v) => style.max_height = Some(*v),
+            Self::Gap(v) => style.gap = Some(*v),
+            Self::Padding(v) => style.padding = Some(*v),
+            Self::Margin(v) => style.margin = Some(*v),
+            Self::Grow(v) => style.grow = Some(*v),
+            Self::Shrink(v) => style.shrink = Some(*v),
+            Self::Align(v) => style.align = Some(*v),
+            Self::Justify(v) => style.justify = Some(*v),
+            Self::OverflowX(v) => style.overflow_x = Some(*v),
+            Self::OverflowY(v) => style.overflow_y = Some(*v),
+            Self::Overflow(x, y) => {
+                style.overflow_x = Some(*x);
+                style.overflow_y = Some(*y);
+            }
+            Self::ScrollAnchor(v) => style.scroll_anchor = Some(*v),
+            Self::Color(v) => style.color = Some(*v),
+            Self::Background(v) => style.background = Some(*v),
+            Self::BackgroundImage(v) => style.background_image = Some((**v).clone()),
+            Self::TextGradient(v) => style.text_gradient = Some((**v).clone()),
+            Self::FontSize(v) => style.font_size = Some(*v),
+            Self::LineHeight(v) => style.line_height = Some(*v),
+            Self::LetterSpacing(v) => style.letter_spacing = Some(*v),
+            Self::FontFamily(v) => style.font_family = Some(v.to_vec()),
+            Self::FontWeight(v) => style.font_weight = Some(*v),
+            Self::WhiteSpace(v) => style.white_space = Some(*v),
+            Self::TextOverflow(v) => style.text_overflow = Some(*v),
+            Self::LineClamp(v) => style.line_clamp = Some(*v),
+            Self::FieldSizing(v) => style.field_sizing = Some(*v),
+            Self::BorderWidth(v) => style.border_width = Some(*v),
+            Self::BorderColor(v) => style.border_color = Some(*v),
+            Self::BorderStyle(v) => style.border_style = Some(*v),
+            Self::Radius(v) => style.radius = Some(*v),
+            Self::Opacity(v) => style.opacity = Some(*v),
+            Self::BoxShadow(v) => style.box_shadow = Some(**v),
+            Self::CaptionSide(v) => style.caption_side = Some(*v),
         }
-        "object-fit" => {
-            style.object_fit = Some(
-                keyword!(input,"fill"=>ObjectFit::Fill,"contain"=>ObjectFit::Contain,"cover"=>ObjectFit::Cover,"none"=>ObjectFit::None,"scale-down"=>ObjectFit::ScaleDown),
-            )
-        }
-        "width" => style.width = Some(length(input)?),
-        "height" => style.height = Some(length(input)?),
-        "min-width" => style.min_width = Some(length(input)?),
-        "min-height" => style.min_height = Some(length(input)?),
-        "max-width" => style.max_width = Some(limit(input)?),
-        "max-height" => style.max_height = Some(limit(input)?),
-        "top" => style.top = Some(length(input)?),
-        "left" => style.left = Some(length(input)?),
-        "right" => style.right = Some(length(input)?),
-        "bottom" => style.bottom = Some(length(input)?),
-        "gap" => style.gap = Some(px(input)?),
-        "padding" => style.padding = Some(edges(input)?),
-        "margin" => style.margin = Some(edges(input)?),
-        "font-size" => style.font_size = Some(px(input)?),
-        "line-height" => style.line_height = Some(px(input)?),
-        "flex-grow" => style.grow = Some(input.expect_number()?.into()),
-        "flex-shrink" => style.shrink = Some(input.expect_number()?.into()),
-        "color" => style.color = Some(color(input)?),
-        "background-color" => style.background = Some(color(input)?),
-        "background-image" => style.background_image = Some(linear_gradient(input)?),
-        "text-gradient" => style.text_gradient = Some(linear_gradient(input)?),
-        "font-family" => style.font_family = Some(families(input)?),
-        "letter-spacing" => {
-            style.letter_spacing = Some(
-                if input
-                    .try_parse(|p| p.expect_ident_matching("normal"))
-                    .is_ok()
-                {
-                    0.
-                } else {
-                    px(input)?
-                },
-            )
-        }
+    }
+
+    pub(super) fn to_style(&self) -> Style {
+        let mut style = Style::new();
+        self.apply_to(&mut style);
+        style
+    }
+}
+
+pub(super) fn parse<'i>(name: &str, input: &mut Parser<'i>) -> Result<ParsedProperty> {
+    let value = match name {
+        "grid-template-columns" => ParsedProperty::GridColumns(Box::new(grid_tracks(input)?)),
+        "grid-template-rows" => ParsedProperty::GridRows(Box::new(grid_tracks(input)?)),
+        "grid-column" => ParsedProperty::GridColumn(grid_placement(input)?),
+        "grid-row" => ParsedProperty::GridRow(grid_placement(input)?),
+        "aspect-ratio" => ParsedProperty::AspectRatio(aspect_ratio(input)?),
+        "pointer-events" => ParsedProperty::PointerEvents(
+            keyword!(input,"auto"=>PointerEvents::Auto,"none"=>PointerEvents::None),
+        ),
+        "object-fit" => ParsedProperty::ObjectFit(
+            keyword!(input,"fill"=>ObjectFit::Fill,"contain"=>ObjectFit::Contain,"cover"=>ObjectFit::Cover,"none"=>ObjectFit::None,"scale-down"=>ObjectFit::ScaleDown),
+        ),
+        "width" => ParsedProperty::Width(length(input)?),
+        "height" => ParsedProperty::Height(length(input)?),
+        "min-width" => ParsedProperty::MinWidth(length(input)?),
+        "min-height" => ParsedProperty::MinHeight(length(input)?),
+        "max-width" => ParsedProperty::MaxWidth(limit(input)?),
+        "max-height" => ParsedProperty::MaxHeight(limit(input)?),
+        "top" => ParsedProperty::Top(length(input)?),
+        "left" => ParsedProperty::Left(length(input)?),
+        "right" => ParsedProperty::Right(length(input)?),
+        "bottom" => ParsedProperty::Bottom(length(input)?),
+        "gap" => ParsedProperty::Gap(px(input)?),
+        "padding" => ParsedProperty::Padding(edges(input)?),
+        "margin" => ParsedProperty::Margin(edges(input)?),
+        "font-size" => ParsedProperty::FontSize(px(input)?),
+        "line-height" => ParsedProperty::LineHeight(px(input)?),
+        "flex-grow" => ParsedProperty::Grow(input.expect_number()?.into()),
+        "flex-shrink" => ParsedProperty::Shrink(input.expect_number()?.into()),
+        "color" => ParsedProperty::Color(color(input)?),
+        "background-color" => ParsedProperty::Background(color(input)?),
+        "background-image" => ParsedProperty::BackgroundImage(Box::new(linear_gradient(input)?)),
+        "text-gradient" => ParsedProperty::TextGradient(Box::new(linear_gradient(input)?)),
+        "font-family" => ParsedProperty::FontFamily(families(input)?.into_boxed_slice()),
+        "letter-spacing" => ParsedProperty::LetterSpacing(
+            if input
+                .try_parse(|p| p.expect_ident_matching("normal"))
+                .is_ok()
+            {
+                0.
+            } else {
+                px(input)?
+            },
+        ),
         "font-weight" => {
-            style.font_weight = Some(if let Ok(value) = input.try_parse(|p| p.expect_number()) {
+            ParsedProperty::FontWeight(if let Ok(value) = input.try_parse(|p| p.expect_number()) {
                 value.into()
             } else {
                 keyword!(input, "normal"=>400.0, "bold"=>700.0)
-            });
+            })
         }
-        "field-sizing" => {
-            style.field_sizing = Some(keyword!(input,
-                "fixed" => FieldSizing::Fixed, "content" => FieldSizing::Content));
-        }
-        "caption-side" => {
-            style.caption_side = Some(keyword!(input,
-            "top" => CaptionSide::Top, "bottom" => CaptionSide::Bottom))
-        }
-        "white-space" => {
-            style.white_space = Some(keyword!(input,
+        "field-sizing" => ParsedProperty::FieldSizing(keyword!(input,
+            "fixed" => FieldSizing::Fixed, "content" => FieldSizing::Content)),
+        "caption-side" => ParsedProperty::CaptionSide(keyword!(input,
+            "top" => CaptionSide::Top, "bottom" => CaptionSide::Bottom)),
+        "white-space" => ParsedProperty::WhiteSpace(keyword!(input,
             "normal"=>WhiteSpace::Normal, "nowrap"=>WhiteSpace::NoWrap,
-            "pre"=>WhiteSpace::Pre, "pre-wrap"=>WhiteSpace::PreWrap))
-        }
-        "border-width" => style.border_width = Some(edges(input)?),
-        "border-color" => style.border_color = Some(color(input)?),
-        "border-style" => {
-            style.border_style = Some(
-                keyword!(input,"none"=>BorderStyle::None,"solid"=>BorderStyle::Solid,"dashed"=>BorderStyle::Dashed,"dotted"=>BorderStyle::Dotted),
-            )
-        }
-        "border-radius" => style.radius = Some(px(input)?),
-        "opacity" => style.opacity = Some(input.expect_number()?.into()),
-        "box-shadow" => style.box_shadow = Some(box_shadow(input)?),
-        "text-overflow" => {
-            style.text_overflow =
-                Some(keyword!(input,"clip"=>TextOverflow::Clip,"ellipsis"=>TextOverflow::Ellipsis))
-        }
+            "pre"=>WhiteSpace::Pre, "pre-wrap"=>WhiteSpace::PreWrap)),
+        "border-width" => ParsedProperty::BorderWidth(edges(input)?),
+        "border-color" => ParsedProperty::BorderColor(color(input)?),
+        "border-style" => ParsedProperty::BorderStyle(
+            keyword!(input,"none"=>BorderStyle::None,"solid"=>BorderStyle::Solid,"dashed"=>BorderStyle::Dashed,"dotted"=>BorderStyle::Dotted),
+        ),
+        "border-radius" => ParsedProperty::Radius(px(input)?),
+        "opacity" => ParsedProperty::Opacity(input.expect_number()?.into()),
+        "box-shadow" => ParsedProperty::BoxShadow(Box::new(box_shadow(input)?)),
+        "text-overflow" => ParsedProperty::TextOverflow(
+            keyword!(input,"clip"=>TextOverflow::Clip,"ellipsis"=>TextOverflow::Ellipsis),
+        ),
         "line-clamp" => {
             let value = input.expect_integer()?;
-            style.line_clamp = Some(
+            ParsedProperty::LineClamp(
                 u16::try_from(value).map_err(|_| invalid(input, "line clamp within 1..=256"))?,
-            );
-        }
-        "position" => {
-            style.position = Some(
-                keyword!(input,"static"=>Position::Static,"relative"=>Position::Relative,"absolute"=>Position::Absolute,"sticky"=>Position::Sticky,"fixed"=>Position::Fixed),
             )
         }
-        "display" => {
-            style.display = Some(
-                keyword!(input,"block"=>Display::Block,"flex"=>Display::Flex,"inline-flex"=>Display::InlineFlex,"grid"=>Display::Grid,"none"=>Display::None),
-            )
-        }
-        "flex-direction" => {
-            style.flex_direction =
-                Some(keyword!(input,"row"=>FlexDirection::Row,"column"=>FlexDirection::Column))
-        }
-        "flex-wrap" => {
-            style.flex_wrap =
-                Some(keyword!(input,"nowrap"=>FlexWrap::NoWrap,"wrap"=>FlexWrap::Wrap))
-        }
-        "align-items" => {
-            style.align = Some(
-                keyword!(input,"flex-start"=>Align::Start,"start"=>Align::Start,"flex-end"=>Align::End,"end"=>Align::End,"center"=>Align::Center,"stretch"=>Align::Stretch),
-            )
-        }
-        "justify-content" => {
-            style.justify = Some(
-                keyword!(input,"flex-start"=>Justify::Start,"start"=>Justify::Start,"flex-end"=>Justify::End,"end"=>Justify::End,"center"=>Justify::Center,"space-between"=>Justify::Between,"space-around"=>Justify::Around,"space-evenly"=>Justify::Evenly),
-            )
-        }
-        "overflow-x" => style.overflow_x = Some(overflow(input)?),
-        "overflow-y" => style.overflow_y = Some(overflow(input)?),
+        "position" => ParsedProperty::Position(
+            keyword!(input,"static"=>Position::Static,"relative"=>Position::Relative,"absolute"=>Position::Absolute,"sticky"=>Position::Sticky,"fixed"=>Position::Fixed),
+        ),
+        "display" => ParsedProperty::Display(
+            keyword!(input,"block"=>Display::Block,"flex"=>Display::Flex,"inline-flex"=>Display::InlineFlex,"grid"=>Display::Grid,"none"=>Display::None),
+        ),
+        "flex-direction" => ParsedProperty::FlexDirection(
+            keyword!(input,"row"=>FlexDirection::Row,"column"=>FlexDirection::Column),
+        ),
+        "flex-wrap" => ParsedProperty::FlexWrap(
+            keyword!(input,"nowrap"=>FlexWrap::NoWrap,"wrap"=>FlexWrap::Wrap),
+        ),
+        "align-items" => ParsedProperty::Align(
+            keyword!(input,"flex-start"=>Align::Start,"start"=>Align::Start,"flex-end"=>Align::End,"end"=>Align::End,"center"=>Align::Center,"stretch"=>Align::Stretch),
+        ),
+        "justify-content" => ParsedProperty::Justify(
+            keyword!(input,"flex-start"=>Justify::Start,"start"=>Justify::Start,"flex-end"=>Justify::End,"end"=>Justify::End,"center"=>Justify::Center,"space-between"=>Justify::Between,"space-around"=>Justify::Around,"space-evenly"=>Justify::Evenly),
+        ),
+        "overflow-x" => ParsedProperty::OverflowX(overflow(input)?),
+        "overflow-y" => ParsedProperty::OverflowY(overflow(input)?),
         "overflow" => {
             let x = overflow(input)?;
             let y = if input.is_exhausted() {
@@ -361,14 +460,15 @@ pub(super) fn parse<'i>(name: &str, input: &mut Parser<'i>) -> Result<Style> {
             } else {
                 overflow(input)?
             };
-            style.overflow_x = Some(x);
-            style.overflow_y = Some(y);
+            ParsedProperty::Overflow(x, y)
         }
-        "overflow-anchor" => style.scroll_anchor = Some(keyword!(input,"auto"=>true,"none"=>false)),
+        "overflow-anchor" => {
+            ParsedProperty::ScrollAnchor(keyword!(input,"auto"=>true,"none"=>false))
+        }
         _ => return Err(custom(input, ErrorKind::Property(name.to_owned()))),
-    }
+    };
     input.expect_exhausted()?;
-    Ok(style)
+    Ok(value)
 }
 
 fn grid_tracks<'i>(input: &mut Parser<'i>) -> Result<GridTracks> {

@@ -316,3 +316,36 @@ fn a_single_selector_cannot_evade_matching_depth_budget_with_a_large_sheet_limit
         ErrorKind::Limit("selector terms")
     );
 }
+
+#[test]
+fn compact_declaration_storage_stays_bounded_and_send_sync() {
+    fn assert_send_sync<T: Send + Sync>() {}
+    assert_send_sync::<Sheet>();
+    assert_send_sync::<glory_style::sheet::Declaration>();
+
+    assert!(
+        std::mem::size_of::<glory_style::sheet::Declaration>() <= 96,
+        "Declaration grew to {} bytes (full Style is {} bytes)",
+        std::mem::size_of::<glory_style::sheet::Declaration>(),
+        std::mem::size_of::<glory_style::Style>(),
+    );
+    assert!(
+        std::mem::size_of::<glory_style::sheet::Declaration>() * 8
+            <= std::mem::size_of::<glory_style::Style>()
+    );
+
+    let sheet = Sheet::parse(".card { overflow: hidden auto; padding: 4px 8px }").unwrap();
+    let cloned = sheet.clone();
+    assert_eq!(sheet, cloned);
+    let declarations = cloned.rules()[0].declarations();
+    assert_eq!(declarations[0].to_style(), *declarations[0].style());
+    assert_eq!(
+        declarations[0].style().overflow_x,
+        Some(glory_style::Overflow::Hidden)
+    );
+    assert_eq!(
+        declarations[0].style().overflow_y,
+        Some(glory_style::Overflow::Auto)
+    );
+    assert_eq!(declarations[1].to_style(), *declarations[1].style());
+}

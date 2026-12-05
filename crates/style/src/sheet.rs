@@ -124,14 +124,41 @@ impl Selector {
         self.0.iter().map(|c| c.terms.len()).sum()
     }
 }
-#[derive(Clone, Debug, PartialEq)]
 pub struct Declaration {
-    style: Style,
+    value: values::ParsedProperty,
     location: SourceLocation,
+    cached: std::sync::OnceLock<Box<Style>>,
+}
+impl Clone for Declaration {
+    fn clone(&self) -> Self {
+        Self {
+            value: self.value.clone(),
+            location: self.location,
+            cached: std::sync::OnceLock::new(),
+        }
+    }
+}
+impl PartialEq for Declaration {
+    fn eq(&self, other: &Self) -> bool {
+        self.value == other.value && self.location == other.location
+    }
+}
+impl std::fmt::Debug for Declaration {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Declaration")
+            .field("style", &self.to_style())
+            .field("location", &self.location)
+            .finish()
+    }
 }
 impl Declaration {
     pub fn style(&self) -> &Style {
-        &self.style
+        self.cached.get_or_init(|| Box::new(self.value.to_style()))
+    }
+    /// Materialize this single declaration on the stack without initializing
+    /// the cached heap `Style` allocation.
+    pub fn to_style(&self) -> Style {
+        self.value.to_style()
     }
 }
 #[derive(Clone, Debug, PartialEq)]
@@ -213,14 +240,15 @@ impl Sheet {
         &self.rules
     }
     pub fn check(&self, profile: Profile) -> Result<(), Error> {
+        if profile.inline == crate::Support::ALL {
+            return Ok(());
+        }
         for rule in &self.rules {
             for declaration in &rule.declarations {
-                profile
-                    .inline
-                    .check(&declaration.style)
-                    .map_err(|unsupported| {
-                        error(declaration.location, ErrorKind::Unsupported(unsupported))
-                    })?;
+                let style = declaration.to_style();
+                profile.inline.check(&style).map_err(|unsupported| {
+                    error(declaration.location, ErrorKind::Unsupported(unsupported))
+                })?;
             }
         }
         Ok(())
@@ -396,11 +424,16 @@ impl<'i> DeclarationParser<'i> for Body<'_> {
             input,
         )?;
         let location = input.current_source_location();
-        let style = values::parse(&name.to_ascii_lowercase(), input)?;
-        style
+        let value = values::parse(&name.to_ascii_lowercase(), input)?;
+        value
+            .to_style()
             .validate()
             .map_err(|message| custom(input, ErrorKind::Value(message.into())))?;
-        Ok(Declaration { style, location })
+        Ok(Declaration {
+            value,
+            location,
+            cached: std::sync::OnceLock::new(),
+        })
     }
 }
 impl<'i> AtRuleParser<'i> for Body<'_> {
