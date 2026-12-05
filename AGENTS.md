@@ -132,7 +132,7 @@ retired feature aliases or count compilation as proof of platform acceptance.
   WhiteSpace controls collapsing/wrapping, not word breaking. Keep border width,
   style and color independent; radius is uniform px, opacity is group opacity.
   Never use a border/font shorthand that resets absent declarations. Support
-  masks are u64; every property/value needs independent rejection coverage.
+  masks use 64-bit word arrays ([u64; 2]); every property/value needs independent rejection coverage.
 - `glory-render`: finite semantic nodes, typed patches/events/queries, identity
   allocation and headless reference interpreter. No HTML or GPU types.
   Render::preflight checks descriptor-local adapter limits before UI model/queue

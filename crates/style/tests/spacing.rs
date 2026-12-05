@@ -1,8 +1,8 @@
 use glory_style::{Length, Profile, Property, Style, Support, Unsupported, Value};
 
 #[test]
-fn finite_spacing_preserves_the_u64_domain_and_rejects_both_arithmetic_units_independently() {
-    assert_eq!(Value::ALL.len(), 64);
+fn finite_spacing_preserves_word_mask_headroom_and_rejects_both_arithmetic_units_independently() {
+    assert!(Value::ALL.len() <= 128);
     for (property, style) in [
         (
             Property::Width,

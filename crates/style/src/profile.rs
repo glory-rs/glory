@@ -6,6 +6,42 @@ use crate::{
     PointerEvents, Position, Style, TextOverflow, WhiteSpace,
 };
 
+const PROPERTY_WORDS: usize = 2;
+const VALUE_WORDS: usize = 2;
+
+const fn mask_all<const N: usize>(count: usize) -> [u64; N] {
+    assert!(count <= N * 64);
+    let mut words = [0u64; N];
+    let mut i = 0;
+    while i < N {
+        let start = i * 64;
+        if count > start {
+            let rem = count - start;
+            words[i] = if rem >= 64 {
+                u64::MAX
+            } else {
+                (1u64 << rem) - 1
+            };
+        }
+        i += 1;
+    }
+    words
+}
+const fn has_bit<const N: usize>(words: [u64; N], bit: u8) -> bool {
+    let idx = (bit >> 6) as usize;
+    (words[idx] & (1u64 << (bit & 63))) != 0
+}
+const fn set_bit<const N: usize>(mut words: [u64; N], bit: u8) -> [u64; N] {
+    let idx = (bit >> 6) as usize;
+    words[idx] |= 1u64 << (bit & 63);
+    words
+}
+const fn clear_bit<const N: usize>(mut words: [u64; N], bit: u8) -> [u64; N] {
+    let idx = (bit >> 6) as usize;
+    words[idx] &= !(1u64 << (bit & 63));
+    words
+}
+
 macro_rules! properties {
     ($($variant:ident => $field:ident => $css:literal),+ $(,)?) => {
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -21,6 +57,15 @@ macro_rules! properties {
                 // Exhaustive: adding a Style field requires updating its profile.
                 let Style { $($field),+ } = self;
                 [$($field.as_ref().map(|_| Property::$variant)),+].into_iter().flatten()
+            }
+            fn property_mask(&self) -> [u64; PROPERTY_WORDS] {
+                let Style { $($field),+ } = self;
+                let mut words = [0u64; PROPERTY_WORDS];
+                $(
+                    words[(Property::$variant as usize) >> 6] |=
+                        u64::from($field.is_some()) << ((Property::$variant as u8) & 63);
+                )+
+                words
             }
         }
     };
@@ -175,51 +220,98 @@ pub struct Unsupported {
 /// valid numeric domain; finite enum/unit restrictions can be declared separately.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Support {
-    properties: u64,
-    values: u64,
+    properties: [u64; PROPERTY_WORDS],
+    values: [u64; VALUE_WORDS],
 }
 const _: () = {
-    assert!(Property::ALL.len() <= 64);
-    assert!(Value::ALL.len() <= 64);
+    assert!(Property::ALL.len() <= PROPERTY_WORDS * 64);
+    assert!(Value::ALL.len() <= VALUE_WORDS * 64);
 };
 impl Support {
     pub const NONE: Self = Self {
-        properties: 0,
-        values: 0,
+        properties: [0; PROPERTY_WORDS],
+        values: [0; VALUE_WORDS],
     };
     pub const ALL: Self = Self {
-        properties: u64::MAX >> (64 - Property::ALL.len()),
-        values: u64::MAX >> (64 - Value::ALL.len()),
+        properties: mask_all(Property::ALL.len()),
+        values: mask_all(Value::ALL.len()),
     };
     pub const fn supports_property(self, property: Property) -> bool {
-        self.properties & (1 << property as u8) != 0
+        has_bit(self.properties, property as u8)
     }
     pub const fn supports_value(self, value: Value) -> bool {
-        self.values & (1 << value as u8) != 0
+        has_bit(self.values, value as u8)
     }
     pub const fn with_property(self, property: Property) -> Self {
         Self {
-            properties: self.properties | (1 << property as u8),
+            properties: set_bit(self.properties, property as u8),
             ..self
         }
     }
     pub const fn without_property(self, property: Property) -> Self {
         Self {
-            properties: self.properties & !(1 << property as u8),
+            properties: clear_bit(self.properties, property as u8),
             ..self
         }
     }
     pub const fn with_value(self, value: Value) -> Self {
         Self {
-            values: self.values | (1 << value as u8),
+            values: set_bit(self.values, value as u8),
             ..self
         }
     }
     pub const fn without_value(self, value: Value) -> Self {
         Self {
-            values: self.values & !(1 << value as u8),
+            values: clear_bit(self.values, value as u8),
             ..self
         }
+    }
+    pub const fn union(self, other: Self) -> Self {
+        let mut properties = [0; PROPERTY_WORDS];
+        let mut i = 0;
+        while i < PROPERTY_WORDS {
+            properties[i] = self.properties[i] | other.properties[i];
+            i += 1;
+        }
+        let mut values = [0; VALUE_WORDS];
+        let mut j = 0;
+        while j < VALUE_WORDS {
+            values[j] = self.values[j] | other.values[j];
+            j += 1;
+        }
+        Self { properties, values }
+    }
+    pub const fn intersection(self, other: Self) -> Self {
+        let mut properties = [0; PROPERTY_WORDS];
+        let mut i = 0;
+        while i < PROPERTY_WORDS {
+            properties[i] = self.properties[i] & other.properties[i];
+            i += 1;
+        }
+        let mut values = [0; VALUE_WORDS];
+        let mut j = 0;
+        while j < VALUE_WORDS {
+            values[j] = self.values[j] & other.values[j];
+            j += 1;
+        }
+        Self { properties, values }
+    }
+    pub const fn contains(self, other: Self) -> bool {
+        let mut i = 0;
+        while i < PROPERTY_WORDS {
+            if (self.properties[i] & other.properties[i]) != other.properties[i] {
+                return false;
+            }
+            i += 1;
+        }
+        let mut j = 0;
+        while j < VALUE_WORDS {
+            if (self.values[j] & other.values[j]) != other.values[j] {
+                return false;
+            }
+            j += 1;
+        }
+        true
     }
 
     /// Check support, not numeric validity; call Style::validate for the latter.
@@ -227,111 +319,172 @@ impl Support {
         if self == Self::ALL {
             return Ok(());
         }
-        for property in style.properties() {
-            if !self.supports_property(property) {
-                return Err(Unsupported {
-                    property,
-                    value: None,
-                });
+        if self.properties != Self::ALL.properties {
+            let present = style.property_mask();
+            for (word_index, (&present_word, &allowed_word)) in
+                present.iter().zip(&self.properties).enumerate()
+            {
+                let disallowed = present_word & !allowed_word;
+                if disallowed != 0 {
+                    return Err(Unsupported {
+                        property: Property::ALL
+                            [word_index * 64 + disallowed.trailing_zeros() as usize],
+                        value: None,
+                    });
+                }
             }
         }
-        let values = [
-            style
-                .caption_side
-                .map(|v| (Property::CaptionSide, v.into())),
-            style.position.map(|v| (Property::Position, v.into())),
-            style.top.map(|v| (Property::Top, v.into())),
-            style.left.map(|v| (Property::Left, v.into())),
-            style.right.map(|v| (Property::Right, v.into())),
-            style.bottom.map(|v| (Property::Bottom, v.into())),
-            style.display.map(|v| (Property::Display, v.into())),
-            style
-                .grid_columns
-                .as_ref()
-                .map(|v| (Property::GridColumns, v.into())),
-            style
-                .grid_rows
-                .as_ref()
-                .map(|v| (Property::GridRows, v.into())),
-            style.object_fit.map(|v| (Property::ObjectFit, v.into())),
-            style
-                .pointer_events
-                .map(|v| (Property::PointerEvents, v.into())),
-            style.grid_column.map(|v| (Property::GridColumn, v.into())),
-            style.grid_row.map(|v| (Property::GridRow, v.into())),
-            style
-                .aspect_ratio
-                .map(|v| (Property::AspectRatio, v.into())),
-            style
-                .flex_direction
-                .map(|v| (Property::Direction, v.into())),
-            style.flex_wrap.map(|v| (Property::FlexWrap, v.into())),
-            style.width.map(|v| (Property::Width, v.into())),
-            style.height.map(|v| (Property::Height, v.into())),
-            style.min_width.map(|v| (Property::MinWidth, v.into())),
-            style.min_height.map(|v| (Property::MinHeight, v.into())),
-            style.max_width.map(|v| (Property::MaxWidth, v.into())),
-            style.max_height.map(|v| (Property::MaxHeight, v.into())),
-            style.align.map(|v| (Property::Align, v.into())),
-            style.justify.map(|v| (Property::Justify, v.into())),
-            style.overflow_x.map(|v| (Property::OverflowX, v.into())),
-            style.overflow_y.map(|v| (Property::OverflowY, v.into())),
-            style.scroll_anchor.map(|v| {
-                (
-                    Property::ScrollAnchor,
-                    if v {
-                        Value::AnchorAuto
-                    } else {
-                        Value::AnchorNone
-                    },
-                )
-            }),
-            style.gap.map(|_| (Property::Gap, Value::Px)),
-            style.padding.map(|_| (Property::Padding, Value::Px)),
-            style.margin.map(|_| (Property::Margin, Value::Px)),
-            style.font_size.map(|_| (Property::FontSize, Value::Px)),
-            style.line_height.map(|_| (Property::LineHeight, Value::Px)),
-            style
-                .letter_spacing
-                .map(|_| (Property::LetterSpacing, Value::Px)),
-            style.white_space.map(|v| (Property::WhiteSpace, v.into())),
-            style
-                .text_overflow
-                .map(|v| (Property::TextOverflow, v.into())),
-            style
-                .field_sizing
-                .map(|v| (Property::FieldSizing, v.into())),
-            style
-                .border_style
-                .map(|v| (Property::BorderStyle, v.into())),
-            style
-                .border_width
-                .map(|_| (Property::BorderWidth, Value::Px)),
-            style.radius.map(|_| (Property::Radius, Value::Px)),
-            style.box_shadow.map(|shadow| {
-                (
-                    Property::BoxShadow,
-                    match shadow {
-                        crate::BoxShadow::None => Value::ShadowNone,
-                        crate::BoxShadow::Outset(_) => Value::ShadowOutset,
-                    },
-                )
-            }),
-            style.box_shadow.and_then(|shadow| {
-                matches!(shadow, crate::BoxShadow::Outset(_))
-                    .then_some((Property::BoxShadow, Value::Px))
-            }),
-        ];
-        for (property, value) in values.into_iter().flatten() {
-            if !self.supports_value(value) {
-                return Err(Unsupported {
+        if self.values == Self::ALL.values {
+            return Ok(());
+        }
+        let require = |property: Property, value: Value| -> Result<(), Unsupported> {
+            if self.supports_value(value) {
+                Ok(())
+            } else {
+                Err(Unsupported {
                     property,
                     value: Some(value),
-                });
+                })
+            }
+        };
+        if let Some(v) = style.caption_side {
+            require(Property::CaptionSide, v.into())?;
+        }
+        if let Some(v) = style.position {
+            require(Property::Position, v.into())?;
+        }
+        if let Some(v) = style.top {
+            require(Property::Top, v.into())?;
+        }
+        if let Some(v) = style.left {
+            require(Property::Left, v.into())?;
+        }
+        if let Some(v) = style.right {
+            require(Property::Right, v.into())?;
+        }
+        if let Some(v) = style.bottom {
+            require(Property::Bottom, v.into())?;
+        }
+        if let Some(v) = style.display {
+            require(Property::Display, v.into())?;
+        }
+        if let Some(v) = style.grid_columns.as_ref() {
+            require(Property::GridColumns, v.into())?;
+        }
+        if let Some(v) = style.grid_rows.as_ref() {
+            require(Property::GridRows, v.into())?;
+        }
+        if let Some(v) = style.object_fit {
+            require(Property::ObjectFit, v.into())?;
+        }
+        if let Some(v) = style.pointer_events {
+            require(Property::PointerEvents, v.into())?;
+        }
+        if let Some(v) = style.grid_column {
+            require(Property::GridColumn, v.into())?;
+        }
+        if let Some(v) = style.grid_row {
+            require(Property::GridRow, v.into())?;
+        }
+        if let Some(v) = style.aspect_ratio {
+            require(Property::AspectRatio, v.into())?;
+        }
+        if let Some(v) = style.flex_direction {
+            require(Property::Direction, v.into())?;
+        }
+        if let Some(v) = style.flex_wrap {
+            require(Property::FlexWrap, v.into())?;
+        }
+        if let Some(v) = style.width {
+            require(Property::Width, v.into())?;
+        }
+        if let Some(v) = style.height {
+            require(Property::Height, v.into())?;
+        }
+        if let Some(v) = style.min_width {
+            require(Property::MinWidth, v.into())?;
+        }
+        if let Some(v) = style.min_height {
+            require(Property::MinHeight, v.into())?;
+        }
+        if let Some(v) = style.max_width {
+            require(Property::MaxWidth, v.into())?;
+        }
+        if let Some(v) = style.max_height {
+            require(Property::MaxHeight, v.into())?;
+        }
+        if let Some(v) = style.align {
+            require(Property::Align, v.into())?;
+        }
+        if let Some(v) = style.justify {
+            require(Property::Justify, v.into())?;
+        }
+        if let Some(v) = style.overflow_x {
+            require(Property::OverflowX, v.into())?;
+        }
+        if let Some(v) = style.overflow_y {
+            require(Property::OverflowY, v.into())?;
+        }
+        if let Some(v) = style.scroll_anchor {
+            require(
+                Property::ScrollAnchor,
+                if v {
+                    Value::AnchorAuto
+                } else {
+                    Value::AnchorNone
+                },
+            )?;
+        }
+        if style.gap.is_some() {
+            require(Property::Gap, Value::Px)?;
+        }
+        if style.padding.is_some() {
+            require(Property::Padding, Value::Px)?;
+        }
+        if style.margin.is_some() {
+            require(Property::Margin, Value::Px)?;
+        }
+        if style.font_size.is_some() {
+            require(Property::FontSize, Value::Px)?;
+        }
+        if style.line_height.is_some() {
+            require(Property::LineHeight, Value::Px)?;
+        }
+        if style.letter_spacing.is_some() {
+            require(Property::LetterSpacing, Value::Px)?;
+        }
+        if let Some(v) = style.white_space {
+            require(Property::WhiteSpace, v.into())?;
+        }
+        if let Some(v) = style.text_overflow {
+            require(Property::TextOverflow, v.into())?;
+        }
+        if let Some(v) = style.field_sizing {
+            require(Property::FieldSizing, v.into())?;
+        }
+        if let Some(v) = style.border_style {
+            require(Property::BorderStyle, v.into())?;
+        }
+        if style.border_width.is_some() {
+            require(Property::BorderWidth, Value::Px)?;
+        }
+        if style.radius.is_some() {
+            require(Property::Radius, Value::Px)?;
+        }
+        if let Some(shadow) = style.box_shadow {
+            require(
+                Property::BoxShadow,
+                match shadow {
+                    crate::BoxShadow::None => Value::ShadowNone,
+                    crate::BoxShadow::Outset(_) => Value::ShadowOutset,
+                },
+            )?;
+            if matches!(shadow, crate::BoxShadow::Outset(_)) {
+                require(Property::BoxShadow, Value::Px)?;
             }
         }
-        // ChPx needs both existing unit capabilities, without extending the
-        // finite u64 value domain or treating a partial unit profile as support.
+        // ChPx needs both existing unit capabilities, without treating a partial
+        // unit profile as support.
         for (property, value) in [
             (Property::Width, style.width),
             (Property::Height, style.height),
@@ -537,12 +690,32 @@ mod tests {
     }
 
     #[test]
-    fn canonical_css_keywords_keep_u64_masks_and_check_each_using_property() {
+    fn canonical_css_keywords_use_word_array_masks_with_headroom_and_set_algebra() {
         assert_eq!(
             std::mem::size_of::<Support>(),
-            2 * std::mem::size_of::<u64>()
+            (PROPERTY_WORDS + VALUE_WORDS) * std::mem::size_of::<u64>()
         );
-        assert_eq!(Value::ALL.len(), 64);
+        assert!(Property::ALL.len() <= PROPERTY_WORDS * 64);
+        assert!(Value::ALL.len() >= 64 && Value::ALL.len() <= VALUE_WORDS * 64);
+        // Verify cross-word indexing helper across both 64-bit words.
+        assert_eq!(mask_all::<2>(0), [0, 0]);
+        assert_eq!(mask_all::<2>(64), [u64::MAX, 0]);
+        assert_eq!(mask_all::<2>(65), [u64::MAX, 1]);
+        assert_eq!(mask_all::<2>(128), [u64::MAX, u64::MAX]);
+        assert!(has_bit(set_bit([0u64; 2], 64), 64));
+        assert!(!has_bit(clear_bit(set_bit([0u64; 2], 127), 127), 127));
+        let a = Support::NONE
+            .with_property(Property::Width)
+            .with_value(Value::Px);
+        let b = Support::NONE
+            .with_property(Property::Height)
+            .with_value(Value::Ch);
+        let combined = a.union(b);
+        assert!(combined.contains(a) && combined.contains(b));
+        assert!(!a.contains(combined));
+        assert_eq!(combined.intersection(a), a);
+        assert_eq!(a.intersection(b), Support::NONE);
+        assert!(Support::ALL.contains(combined));
         for (property, value, style) in [
             (
                 Property::Justify,
