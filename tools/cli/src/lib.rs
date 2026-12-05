@@ -50,7 +50,7 @@ fn execute(manifest: &Path, args: args::Args) -> Result<()> {
         return Ok(());
     }
     if args.command == args::Command::Init {
-        return scaffold::init(manifest, args.force, args.cli_path.as_deref());
+        return scaffold::init(manifest, args.force, args.cli_path.as_deref(), args.offline);
     }
     if args.command == args::Command::Completions {
         println!(

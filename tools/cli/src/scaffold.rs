@@ -5,10 +5,10 @@ use toml_edit::{Array, DocumentMut, Item, Table, value};
 
 use crate::Result;
 
-pub fn init(manifest: &Path, force: bool, cli_path: Option<&Path>) -> Result<()> {
+pub fn init(manifest: &Path, force: bool, cli_path: Option<&Path>, offline: bool) -> Result<()> {
     let manifest = manifest.canonicalize().map_err(|e| e.to_string())?;
     let application_root = manifest.parent().ok_or("manifest has no parent")?;
-    let paths = crate::project::Paths::new(&manifest, None)?;
+    let paths = crate::project::Paths::new(&manifest, None, offline)?;
     let mut metadata = std::process::Command::new("cargo");
     metadata
         .current_dir(application_root)
@@ -20,6 +20,9 @@ pub fn init(manifest: &Path, force: bool, cli_path: Option<&Path>) -> Result<()>
             "--manifest-path",
         ])
         .arg(&manifest);
+    if offline {
+        metadata.arg("--offline");
+    }
     paths.apply(&mut metadata);
     let metadata: serde_json::Value =
         serde_json::from_slice(&crate::project::capture(&mut metadata)?.stdout)
@@ -268,7 +271,10 @@ for argument in "$@"; do
     [ "$argument" != -- ] || break
     if [ "$argument" = --offline ]; then offline=--offline; fi
 done
-cargo metadata $offline --no-deps --format-version 1 --manifest-path tools/glory/Cargo.toml | python3 -c 'import json,sys; print("Cargo target:",json.load(sys.stdin)["target_directory"])'
+meta=$(cargo metadata $offline --no-deps --format-version 1 --manifest-path tools/glory/Cargo.toml)
+target_dir=$(printf '%s\n' "$meta" | sed -n 's/.*"target_directory":"\([^"]*\)".*/\1/p')
+[ -n "$target_dir" ] || { echo 'Project tool metadata failed' >&2; exit 1; }
+printf 'Cargo target: %s\n' "$target_dir"
 native=$(rustc -vV | sed -n 's/^host: //p')
 [ -n "$native" ] || { echo 'Cannot determine the Rust host' >&2; exit 1; }
 locked=--locked
@@ -297,6 +303,7 @@ mod tests {
             &manifest,
             false,
             Some(Path::new(env!("CARGO_MANIFEST_DIR"))),
+            false,
         )
         .unwrap();
         let original = fs::read_to_string(&manifest).unwrap();
@@ -317,7 +324,8 @@ mod tests {
                 .canonicalize()
                 .unwrap()
         );
-        init(&manifest, false, None).unwrap();
+        init(&manifest, false, None, false).unwrap();
+        assert!(!SHELL.contains("python"));
         assert_eq!(fs::read_to_string(&manifest).unwrap(), original);
         assert_eq!(
             fs::read_to_string(project.0.join("tools/glory/Cargo.toml")).unwrap(),
@@ -338,6 +346,7 @@ mod tests {
             &project.0.join("app/Cargo.toml"),
             false,
             Some(Path::new(env!("CARGO_MANIFEST_DIR"))),
+            false,
         )
         .unwrap();
         let root = fs::read_to_string(project.0.join("Cargo.toml"))
@@ -363,7 +372,7 @@ mod tests {
         project.write("Cargo.toml", original);
         project.write("src/main.rs", "fn main() {}\n");
         project.write("bin/glory", "user command\n");
-        assert!(init(&project.0.join("Cargo.toml"), false, None).is_err());
+        assert!(init(&project.0.join("Cargo.toml"), false, None, false).is_err());
         assert_eq!(
             fs::read_to_string(project.0.join("Cargo.toml")).unwrap(),
             original

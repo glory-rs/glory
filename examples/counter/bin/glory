@@ -7,7 +7,10 @@ for argument in "$@"; do
     [ "$argument" != -- ] || break
     if [ "$argument" = --offline ]; then offline=--offline; fi
 done
-cargo metadata $offline --no-deps --format-version 1 --manifest-path tools/glory/Cargo.toml | python3 -c 'import json,sys; print("Cargo target:",json.load(sys.stdin)["target_directory"])'
+meta=$(cargo metadata $offline --no-deps --format-version 1 --manifest-path tools/glory/Cargo.toml)
+target_dir=$(printf '%s\n' "$meta" | sed -n 's/.*"target_directory":"\([^"]*\)".*/\1/p')
+[ -n "$target_dir" ] || { echo 'Project tool metadata failed' >&2; exit 1; }
+printf 'Cargo target: %s\n' "$target_dir"
 native=$(rustc -vV | sed -n 's/^host: //p')
 [ -n "$native" ] || { echo 'Cannot determine the Rust host' >&2; exit 1; }
 locked=--locked

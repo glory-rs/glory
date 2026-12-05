@@ -48,24 +48,24 @@ pub struct Paths {
 }
 
 impl Paths {
-    pub fn new(manifest: &Path, requested: Option<&Path>) -> Result<Self> {
+    pub fn new(manifest: &Path, requested: Option<&Path>, offline: bool) -> Result<Self> {
         let application = manifest.parent().ok_or("manifest has no parent")?;
-        let metadata: Value = serde_json::from_slice(
-            &capture(
-                Command::new("cargo")
-                    .current_dir(application)
-                    .args([
-                        "metadata",
-                        "--no-deps",
-                        "--format-version",
-                        "1",
-                        "--manifest-path",
-                    ])
-                    .arg(manifest),
-            )?
-            .stdout,
-        )
-        .map_err(|e| e.to_string())?;
+        let mut command = Command::new("cargo");
+        command
+            .current_dir(application)
+            .args([
+                "metadata",
+                "--no-deps",
+                "--format-version",
+                "1",
+                "--manifest-path",
+            ])
+            .arg(manifest);
+        if offline {
+            command.arg("--offline");
+        }
+        let metadata: Value =
+            serde_json::from_slice(&capture(&mut command)?.stdout).map_err(|e| e.to_string())?;
         let target = compiler_path(PathBuf::from(
             metadata["target_directory"]
                 .as_str()
@@ -163,7 +163,7 @@ impl Project {
             .parent()
             .ok_or("manifest has no parent")?
             .to_path_buf();
-        let paths = Paths::new(&manifest, args.build_root.as_deref())?;
+        let paths = Paths::new(&manifest, args.build_root.as_deref(), args.offline)?;
         let mut command = cargo(&root, &paths);
         command
             .args([
@@ -641,7 +641,7 @@ fn verify_target(metadata: &Value, paths: &Paths) -> Result<()> {
     let actual = std::fs::canonicalize(actual).map_err(|e| e.to_string())?;
     if actual != paths.target.canonicalize().map_err(|e| e.to_string())? {
         return Err(format!(
-            "Cargo target directory differs from the selected D: build root: {actual:?}"
+            "Cargo target directory differs from the selected build root: {actual:?}"
         ));
     }
     Ok(())
@@ -855,7 +855,7 @@ fn main() {
             "$(literal); --offline".into(),
         ])
         .unwrap();
-        let paths = Paths::new(&manifest, args.build_root.as_deref()).unwrap();
+        let paths = Paths::new(&manifest, args.build_root.as_deref(), false).unwrap();
         let mut lock = cargo(&scratch.0, &paths);
         lock.args(["generate-lockfile", "--offline", "--manifest-path"])
             .arg(&manifest);
@@ -975,7 +975,7 @@ fn main() {
             "[package]\nname=\"path-fixture\"\nversion=\"0.0.0\"\n[workspace]\n",
         );
         scratch.write("src/lib.rs", "");
-        let paths = Paths::new(&scratch.0.join("Cargo.toml"), None).unwrap();
+        let paths = Paths::new(&scratch.0.join("Cargo.toml"), None, false).unwrap();
         let mut command = Command::new("cargo");
         paths.apply(&mut command);
         assert_eq!(command.get_envs().count(), 0);

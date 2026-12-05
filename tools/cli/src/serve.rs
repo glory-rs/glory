@@ -367,6 +367,12 @@ fn respond(
     let canonical_root = root.canonicalize().map_err(|e| e.to_string())?;
     let file = match root.join(&relative).canonicalize() {
         Ok(file) if file.starts_with(&canonical_root) && file.is_file() => file,
+        _ if accepts_spa_fallback(request, &relative) => {
+            match canonical_root.join("index.html").canonicalize() {
+                Ok(index) if index.starts_with(&canonical_root) && index.is_file() => index,
+                _ => return reply(stream, "404 Not Found", "text/plain", b"not found", head),
+            }
+        }
         _ => return reply(stream, "404 Not Found", "text/plain", b"not found", head),
     };
     let accept_encoding = request
@@ -546,6 +552,41 @@ fn reply_encoded(
         stream.write_all(body).map_err(|e| e.to_string())?;
     }
     Ok(())
+}
+
+fn accepts_spa_fallback(request: &str, relative: &Path) -> bool {
+    if relative.extension().is_some() {
+        return false;
+    }
+    let accepts = request
+        .lines()
+        .skip(1)
+        .take_while(|line| !line.is_empty())
+        .filter_map(|line| line.split_once(':'))
+        .filter(|(name, _)| name.eq_ignore_ascii_case("accept"))
+        .map(|(_, value)| value.trim())
+        .collect::<Vec<_>>();
+    if accepts.is_empty() {
+        return true;
+    }
+    accepts
+        .iter()
+        .flat_map(|header| header.split(','))
+        .any(|item| {
+            let mut parts = item.split(';').map(str::trim);
+            let mime = parts.next().unwrap_or_default();
+            let zero_weight = parts.any(|param| {
+                param
+                    .strip_prefix("q=")
+                    .or_else(|| param.strip_prefix("Q="))
+                    .and_then(|q| q.parse::<f32>().ok())
+                    == Some(0.0)
+            });
+            !zero_weight
+                && (mime.eq_ignore_ascii_case("text/html")
+                    || mime.eq_ignore_ascii_case("application/xhtml+xml")
+                    || mime == "*/*")
+        })
 }
 
 fn decode_path(path: &str) -> Result<PathBuf> {
@@ -957,5 +998,37 @@ mod tests {
                 .expect("response must expire")
                 .contains("HTTP phase deadline")
         );
+    }
+
+    #[test]
+    fn spa_routes_fall_back_to_index_html_while_missing_assets_and_api_accepts_stay_404() {
+        let root = crate::test_support::Scratch::new();
+        let html = "<html><body>spa-shell</body></html>";
+        root.write("index.html", html);
+        root.write("app.wasm", "wasm-bytes");
+
+        for headers in ["", "Accept: text/html,application/xhtml+xml,*/*;q=0.8\r\n"] {
+            let response = String::from_utf8(request(
+                &root.0,
+                format!(
+                    "GET /users/42/profile HTTP/1.1\r\nHost: localhost:{{port}}\r\n{headers}\r\n"
+                )
+                .as_bytes(),
+                true,
+            ))
+            .unwrap();
+            assert!(response.starts_with("HTTP/1.1 200 OK\r\n"));
+            assert!(response.contains("spa-shell"));
+            assert!(response.contains("/__glory_dev/reload.js"));
+        }
+
+        for req in [
+            "GET /missing.wasm HTTP/1.1\r\nHost: localhost:{port}\r\nAccept: */*\r\n\r\n",
+            "GET /missing.js HTTP/1.1\r\nHost: localhost:{port}\r\nAccept: text/html\r\n\r\n",
+            "GET /api/users HTTP/1.1\r\nHost: localhost:{port}\r\nAccept: application/json\r\n\r\n",
+        ] {
+            let response = request(&root.0, req.as_bytes(), true);
+            assert!(response.starts_with(b"HTTP/1.1 404 Not Found\r\n"), "{req}");
+        }
     }
 }
