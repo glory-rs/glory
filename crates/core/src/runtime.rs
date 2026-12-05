@@ -48,6 +48,9 @@ impl std::error::Error for HostError {}
 /// cancellation must stop/drop that future. No built-in block_on fallback.
 pub trait Host {
     fn spawn(&self, future: LocalFuture) -> Result<Cancel, HostError>;
+    fn spawn_background(&self, future: LocalFuture) -> Result<Cancel, HostError> {
+        self.spawn(future)
+    }
     fn wake(&self);
     fn now(&self) -> Duration;
 }
@@ -93,6 +96,7 @@ pub struct RuntimeStats {
     pub instances: usize,
     pub instance_slots: usize,
     pub tasks: usize,
+    pub background_tasks: usize,
     pub task_slots: usize,
     pub edges: usize,
     pub queued: usize,
@@ -167,6 +171,12 @@ struct Node {
     subscribers: Subscribers,
 }
 
+impl RuntimeStats {
+    pub fn blocking_tasks(&self) -> usize {
+        self.tasks.saturating_sub(self.background_tasks)
+    }
+}
+
 #[derive(Default)]
 struct OwnerData {
     parent: Option<Key>,
@@ -183,6 +193,7 @@ struct Instance {
 }
 struct TaskState {
     owner: Key,
+    background: bool,
     cancel: Option<Cancel>,
 }
 
@@ -193,6 +204,7 @@ struct State {
     owners: Arena<OwnerData>,
     instances: Arena<Instance>,
     tasks: Arena<TaskState>,
+    background_tasks: usize,
     bindings: VecDeque<Key>,
     structures: VecDeque<Key>,
     effects: VecDeque<Key>,
@@ -308,6 +320,7 @@ impl State {
             nodes: Arena::default(),
             instances: Arena::default(),
             tasks: Arena::default(),
+            background_tasks: 0,
             bindings: VecDeque::new(),
             structures: VecDeque::new(),
             effects: VecDeque::new(),
@@ -488,6 +501,9 @@ impl State {
 
     fn remove_task(&mut self, key: Key) -> Option<TaskState> {
         let task = self.tasks.remove(key)?;
+        if task.background {
+            self.background_tasks = self.background_tasks.saturating_sub(1);
+        }
         if let Some(owner) = self.owners.get_mut(task.owner) {
             owner.tasks.remove(&key);
         }
@@ -1049,6 +1065,7 @@ impl Runtime {
             instances: state.instances.len(),
             instance_slots: state.instances.capacity(),
             tasks: state.tasks.len(),
+            background_tasks: state.background_tasks,
             task_slots: state.tasks.capacity(),
             edges: state
                 .nodes
@@ -1229,14 +1246,31 @@ impl Owner {
     }
 
     pub fn task(&self) -> Task {
-        self.handle().task()
+        self.handle().task_with_kind(false)
+    }
+
+    /// Register an owned standing background task that is cancelled with this
+    /// owner, without blocking progressive SSR completion once foreground tasks
+    /// and ready local work settle.
+    pub fn background_task(&self) -> Task {
+        self.handle().task_with_kind(true)
     }
 
     pub fn spawn(
         &self,
         future: impl Future<Output = ()> + 'static,
     ) -> Result<TaskToken, AccessError> {
-        self.handle().spawn(future)
+        self.handle().spawn_with_kind(future, false)
+    }
+
+    /// Spawn an owned background future (such as a timer, heartbeat, or event
+    /// listener) that stays bound to this owner's lifetime without keeping a
+    /// progressive SSR response open after foreground tasks finish.
+    pub fn spawn_background(
+        &self,
+        future: impl Future<Output = ()> + 'static,
+    ) -> Result<TaskToken, AccessError> {
+        self.handle().spawn_with_kind(future, true)
     }
 }
 
@@ -1262,15 +1296,19 @@ fn make_cage<T: 'static>(runtime: RuntimeId, owner: Key, value: T) -> Result<Cag
     })
 }
 impl OwnerHandle {
-    fn task(self) -> Task {
+    fn task_with_kind(self, background: bool) -> Task {
         allow_creation().expect("task creation is not allowed in a pure computation");
         let state = lookup(self.runtime).expect("live runtime");
         let mut state = state.borrow_mut();
         assert!(state.owners.get(self.key).is_some(), "live owner");
         let key = state.tasks.insert(TaskState {
             owner: self.key,
+            background,
             cancel: None,
         });
+        if background {
+            state.background_tasks += 1;
+        }
         state
             .owners
             .get_mut(self.key)
@@ -1291,13 +1329,21 @@ impl OwnerHandle {
         self,
         future: impl Future<Output = ()> + 'static,
     ) -> Result<TaskToken, AccessError> {
+        self.spawn_with_kind(future, false)
+    }
+
+    pub(crate) fn spawn_with_kind(
+        self,
+        future: impl Future<Output = ()> + 'static,
+        background: bool,
+    ) -> Result<TaskToken, AccessError> {
         allow_creation()?;
         let state = lookup(self.runtime)?;
         if state.borrow().owners.get(self.key).is_none() {
             return Err(AccessError::Disposed);
         }
         let host = state.borrow().host.clone().ok_or(AccessError::NoHost)?;
-        let task = self.task();
+        let task = self.task_with_kind(background);
         let token = task.token();
         struct Completion(TaskToken);
         impl Drop for Completion {
@@ -1305,27 +1351,31 @@ impl OwnerHandle {
                 finish_task(self.0, false);
             }
         }
-        let cancel = host
-            .spawn(Box::pin(async move {
-                let _completion = Completion(token);
-                if token.is_current() {
-                    let mut future = Box::pin(future);
-                    std::future::poll_fn(move |context| {
-                        let Ok(state) = lookup(token.runtime) else {
-                            return std::task::Poll::Ready(());
-                        };
-                        let owner = state.borrow().tasks.get(token.key).map(|task| task.owner);
-                        let Some(owner) = owner else {
-                            return std::task::Poll::Ready(());
-                        };
-                        let profile = state.borrow().profile.clone();
-                        let _span = profile.map(|profile| profile.span(Phase::Task));
-                        enter_owner(token.runtime, owner, || future.as_mut().poll(context))
-                    })
-                    .await;
-                }
-            }))
-            .map_err(AccessError::Host)?;
+        let boxed: LocalFuture = Box::pin(async move {
+            let _completion = Completion(token);
+            if token.is_current() {
+                let mut future = Box::pin(future);
+                std::future::poll_fn(move |context| {
+                    let Ok(state) = lookup(token.runtime) else {
+                        return std::task::Poll::Ready(());
+                    };
+                    let owner = state.borrow().tasks.get(token.key).map(|task| task.owner);
+                    let Some(owner) = owner else {
+                        return std::task::Poll::Ready(());
+                    };
+                    let profile = state.borrow().profile.clone();
+                    let _span = profile.map(|profile| profile.span(Phase::Task));
+                    enter_owner(token.runtime, owner, || future.as_mut().poll(context))
+                })
+                .await;
+            }
+        });
+        let cancel = if background {
+            host.spawn_background(boxed)
+        } else {
+            host.spawn(boxed)
+        }
+        .map_err(AccessError::Host)?;
         let mut cancel = Some(cancel);
         if let Some(task) = state.borrow_mut().tasks.get_mut(token.key) {
             task.cancel = cancel.take();

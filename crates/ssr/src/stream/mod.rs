@@ -382,7 +382,10 @@ impl Stream {
                 );
                 return Poll::Ready(self.frame(FrameKind::Patch, body));
             }
-            if app.runtime_stats().tasks == 0 && self.executor.is_empty() {
+            if app.runtime_stats().blocking_tasks() == 0
+                && self.executor.blocking_len() == 0
+                && !self.executor.work()
+            {
                 let resources = self.resources.snapshot()?.to_json()?;
                 let pairs = self
                     .mapper
