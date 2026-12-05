@@ -11,12 +11,14 @@ readme = "README.md"
 
 [features]
 default = []
-routing = ["dep:glory-routing", "dep:glory-render"]
+routing = ["dep:glory-routing", "dep:glory-render", "dep:glory-html"]
 css = ["glory-ssr/css"]
-resources = ["glory-ssr/resources"]
+resources = ["glory-ssr/resources", "dep:glory-resource"]
 stream = ["resources", "glory-ssr/stream", "dep:futures-core", "dep:tokio"]
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+glory-html = { workspace = true, optional = true }
+glory-resource = { workspace = true, optional = true }
 glory-routing = { workspace = true, optional = true }
 glory-render = { workspace = true, optional = true }
 glory-ssr = { workspace = true }
