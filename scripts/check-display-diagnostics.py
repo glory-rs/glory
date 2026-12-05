@@ -66,6 +66,11 @@ cases = [
     ("widget_optional_omitted_and_vary_str", 'use g::display::*; #[g::widget(g)] fn Badge(label:Vary<String>,sub:Option<String>)->impl Widget {g::ui::button().label(label).name(sub.unwrap_or_default())} fn main(){let _:Box<dyn Widget>=Box::new(g::view!{<Badge label="ok"/>});}', None),
     ("semantic_widget_event", 'fn main(){let _:Box<dyn g::Widget>=Box::new(g::view!{<{g::ui::button()} label="ok" on:activate={|_|{}}/>});}', None),
     ("semantic_widget_event_flag", 'fn main(){let _=g::view!{<{g::ui::button()} label="ok" on:activate/>};}', "widget event requires {handler}"),
+    ("anchor_href_and_route", 'const H:g::display::Field=g::display::Field::new("h"); static T:g::display::Template=g::template!{<a field:href={H} data-glory-route>"ok"</a>}; fn main(){let _:Box<dyn g::Widget>=Box::new(g::view!{<div><a href="/docs" data-glory-route>"Docs"</a><a href={"https://example.test"}>"Ext"</a></div>});let _=&T;}', None),
+    ("anchor_href_unsafe_static", 'fn main(){let _=g::view!{<a href="javascript:alert(1)">"bad"</a>};}', "anchor href requires"),
+    ("div_href_rejected", 'fn main(){let _=g::view!{<div href="/docs"/>};}', "anchor href requires"),
+    ("div_dynamic_href_rejected", 'fn main(){let _=g::view!{<div href={"/docs"}/>};}', "dynamic attributes support"),
+    ("div_route_marker_rejected", 'fn main(){let _=g::view!{<div data-glory-route/>};}', "boolean attribute requires"),
 ]
 (project / "src/main.rs").write_text("fn main() {}\n", encoding="utf-8")
 metadata = subprocess.run(["cargo", "metadata", "--manifest-path", str(project / "Cargo.toml"),

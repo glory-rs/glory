@@ -302,3 +302,73 @@ fn widget_optional_and_vary_props_and_semantic_event_attributes_work_in_view() {
         glory::render::Props::Text(text) if text.content == "updated!"
     ));
 }
+
+#[test]
+fn anchor_href_and_route_marker_work_across_template_view_and_ssr_and_reject_unsafe_urls() {
+    const HREF: Field = Field::new("href");
+    static DECL: Template = renamed::template! {
+        <a field:href={HREF} data-glory-route><span>"Docs"</span></a>
+    };
+    let compiled = DECL.compile().unwrap();
+    assert_eq!(
+        compiled.slot("href"),
+        Some((0, glory::html::template::Kind::Attribute("href")))
+    );
+
+    let app = glory::App::memory();
+    let target = app.scope().cage("/initial".to_owned());
+    let dynamic = target.clone();
+    app.mount(renamed::view! {
+        <div>
+            <a href="/static" data-glory-route>"Static"</a>
+            <a href={dynamic} data-glory-route>"Dynamic"</a>
+        </div>
+    })
+    .unwrap();
+
+    #[cfg(all(feature = "ssr", not(target_arch = "wasm32")))]
+    {
+        let html = glory::ssr::render(renamed::view! {
+            <div>
+                <a href="/guide" data-glory-route>"Guide"</a>
+                <a href={"https://example.test/docs"}>"Docs"</a>
+            </div>
+        })
+        .unwrap();
+        assert!(html.contains("<a data-glory-route=\"\" href=\"/guide\">"));
+        assert!(html.contains("<a href=\"https://example.test/docs\">"));
+        let bad = String::from("javascript:alert(1)");
+        assert!(glory::ssr::render(renamed::view! { <a href={bad}>"Bad"</a> }).is_err());
+    }
+
+    target.revise(|url| *url = "/updated?tab=1#top".into());
+    app.flush().unwrap();
+
+    let root = app.tree().roots()[0];
+    let frame = app
+        .tree()
+        .node(root)
+        .unwrap()
+        .descriptor
+        .view()
+        .options
+        .get::<glory::html::display::Placement>()
+        .and_then(|placement| match placement {
+            glory::html::display::Placement::Root(frame) => Some(frame.clone()),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(
+        frame.value(0).unwrap(),
+        glory::html::display::Value::Text("/updated?tab=1#top".into())
+    );
+
+    target.revise(|url| *url = "javascript:alert(1)".into());
+    let err = app.flush().unwrap_err();
+    assert!(err.to_string().contains("link target requires"));
+    assert_eq!(
+        frame.value(0).unwrap(),
+        glory::html::display::Value::Text("/updated?tab=1#top".into()),
+        "rejected runtime href must preserve the last valid value"
+    );
+}

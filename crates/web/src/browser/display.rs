@@ -141,7 +141,7 @@ impl Instance {
         Ok(())
     }
 }
-pub(super) fn click(dom: &Dom, element: &Element) -> Result<bool, Error> {
+pub(super) fn click(dom: &Dom, element: &Element, event: &web_sys::Event) -> Result<bool, Error> {
     let Some(target) = element
         .closest("[data-gly-display-node]")
         .map_err(backend)?
@@ -174,6 +174,18 @@ pub(super) fn click(dom: &Dom, element: &Element) -> Result<bool, Error> {
         .is_some_and(|node| node == target.as_ref())
         && display.frame.compiled().slots[slot as usize].kind == Kind::Click
     {
+        if target.local_name() == "a" && target.has_attribute("href") {
+            if event.dyn_ref::<web_sys::MouseEvent>().is_some_and(|click| {
+                click.button() != 0
+                    || click.ctrl_key()
+                    || click.meta_key()
+                    || click.shift_key()
+                    || click.alt_key()
+            }) {
+                return Ok(true);
+            }
+            event.prevent_default();
+        }
         if !target.has_attribute("disabled")
             && entry.interests.borrow().contains(&EventKind::DisplayClick)
         {

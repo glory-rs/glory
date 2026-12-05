@@ -862,15 +862,20 @@ impl Instance {
     }
     fn set_text(&self, slot: u16, value: &str) -> Result<()> {
         let state = self.state()?;
-        let valid = state.records.borrow().get(&self.id).is_some_and(|r| {
-            r.owner.is_alive()
-                && r.template
-                    .slots
-                    .get(slot as usize)
-                    .is_some_and(|t| matches!(t.kind, Kind::Text | Kind::Attribute(_)))
-        });
-        if !valid {
+        let kind = state
+            .records
+            .borrow()
+            .get(&self.id)
+            .filter(|r| r.owner.is_alive())
+            .and_then(|r| r.template.slots.get(slot as usize))
+            .map(|t| t.kind);
+        let Some(kind @ (Kind::Text | Kind::Attribute(_))) = kind else {
             return Err(error("dead instance or non-writable template slot"));
+        };
+        if kind == Kind::Attribute("href") && !glory_html::template::valid_href(value) {
+            return Err(error(
+                "link target requires a relative or http/https/mailto/tel URL",
+            ));
         }
         state.queue_text(self.id, slot, value)
     }

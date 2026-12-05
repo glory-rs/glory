@@ -377,6 +377,13 @@
           if (['value', 'checked', 'indeterminate', 'selectedKeys','richDocument'].includes(name) && !same(get(element,name), expected)) note(element).dirty.add(name);
         }
       }
+      displayHref(target) {
+        if(typeof target!=='string'||/[\\\p{Cc}\p{White_Space}]/u.test(target))return false;
+        const prefix=target.split(/[/?#]/,1)[0],colon=prefix.indexOf(':');
+        if(colon<0)return true;
+        const scheme=prefix.slice(0,colon).toLowerCase(),rest=target.slice(colon+1);
+        return (scheme==='http'||scheme==='https')?(rest.startsWith('//')&&rest.length>2):(scheme==='mailto'||scheme==='tel')?rest.length>0:false;
+      }
       displayDefinition(wire) {
         if(typeof wire!=='string'||new TextEncoder().encode(wire).length>262144)fail('display declaration bytes');
         const source=JSON.parse(wire);if(!Array.isArray(source)||source.length!==2||!Array.isArray(source[0])||!source[0].length||!Array.isArray(source[1])||source[1].length>256)fail('display declaration');
@@ -391,8 +398,8 @@
           else if(raw[0]===2&&raw.length===1){if(parent&&!['div','tbody','td'].includes(parent))fail('display range context');}
           else if(raw[0]===1&&raw.length===4&&context(parent,raw[1])&&!(interactive&&['button','a'].includes(raw[1]))&&Array.isArray(raw[2])&&Array.isArray(raw[3])){
             node.tag=raw[1];node.attrs=Object.create(null);
-            for(const pair of raw[2]){if(!Array.isArray(pair)||pair.length!==2||typeof pair[0]!=='string'||!/^[a-z-]+$/.test(pair[0])||!(['id','class','role','title','disabled','type'].includes(pair[0])||pair[0].startsWith('aria-'))||Object.hasOwn(node.attrs,pair[0]))fail('display attribute');
-              const [name,value]=pair;if(name==='disabled'&&node.tag!=='button'||name==='type'&&(node.tag!=='button'||value!=='button'))fail('display button attribute');node.attrs[name]=text(value);bytes+=name.length;
+            for(const pair of raw[2]){if(!Array.isArray(pair)||pair.length!==2||typeof pair[0]!=='string'||!/^[a-z-]+$/.test(pair[0])||!(['id','class','role','title','disabled','type','href','data-glory-route'].includes(pair[0])||pair[0].startsWith('aria-'))||Object.hasOwn(node.attrs,pair[0]))fail('display attribute');
+              const [name,value]=pair;if(name==='disabled'&&node.tag!=='button'||name==='type'&&(node.tag!=='button'||value!=='button')||name==='href'&&(node.tag!=='a'||!this.displayHref(value))||name==='data-glory-route'&&(node.tag!=='a'||value!==''))fail('display button attribute');node.attrs[name]=text(value);bytes+=name.length;
             }
             node.children=raw[3].map((child,index)=>walk(child,[...path,index],node.tag,interactive||node.tag==='button'));
           }else fail('display node');
@@ -403,7 +410,7 @@
           if(!Array.isArray(raw)||raw.length!==3||!Array.isArray(raw[0])||!raw[0].length||raw[0].length>65||raw[0].some(value=>!Number.isInteger(value)||value<0||value>255)||!Number.isInteger(raw[1])||raw[1]<0||raw[1]>5)fail('display slot');
           const [path,kind,name]=raw,node=paths.get(path.join('/'));if(!node)fail('display target path');
           if(kind===0&&(node.kind!==0||node.text!==''||name!==null)||kind===4&&(node.kind!==2||name!==null)||[1,2,3,5].includes(kind)&&node.kind!==1)fail('display slot target');
-          if(kind===1&&(!['class','title','aria-label'].includes(name)||Object.hasOwn(node.attrs,name))||[2,3].includes(kind)&&name!==null)fail('display slot attribute');
+          if(kind===1&&(!(['class','title','aria-label'].includes(name)||name==='href'&&node.tag==='a')||Object.hasOwn(node.attrs,name))||[2,3].includes(kind)&&name!==null)fail('display slot attribute');
           if(kind===3&&!['div','tbody','td'].includes(node.tag)||kind===5&&(typeof name!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(name)))fail('display content/class slot');
           const signature=`${path.join('/')}/${kind}/${name}`;if(seen.has(signature))fail('duplicate display slot');seen.add(signature);
           if(kind===1&&name==='class'&&node.slots.some(slot=>slots[slot].kind===5)||kind===5&&node.slots.some(slot=>slots[slot].kind===1&&slots[slot].name==='class'))fail('ambiguous display class');
@@ -415,7 +422,7 @@
       }
       displayValue(slot,value) {
         if(!slot)fail('unknown display slot');
-        if([0,1].includes(slot.kind)){if(typeof value!=='string'||/[\0\r]/.test(value)||new TextEncoder().encode(value).length>65536)fail('display field value');}
+        if([0,1].includes(slot.kind)){if(typeof value!=='string'||/[\0\r]/.test(value)||new TextEncoder().encode(value).length>65536||slot.kind===1&&slot.name==='href'&&!this.displayHref(value))fail('display field value');}
         else if(slot.kind===5){if(typeof value!=='boolean')fail('display class value');}
         else if(value!==null)fail('display structural value');
       }
