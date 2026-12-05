@@ -8,6 +8,7 @@
   "packages": [
     "glory-style",
     "glory-render",
+    "glory-native-io",
     "glory-core",
     "glory-resource",
     "glory-i18n",

@@ -212,7 +212,7 @@ fn begin(renderer: &Renderer, id: DataTransferId, target: (NodeId, u64), api: &i
         return;
     }
     let config = state.files.config.as_ref().expect("drop config").clone();
-    let permit = match config.shared.drop_permit() {
+    let permit = match config.shared().drop_permit() {
         Ok(permit) => permit,
         Err(error) => {
             drop(state);
@@ -244,8 +244,8 @@ fn begin(renderer: &Renderer, id: DataTransferId, target: (NodeId, u64), api: &i
         configuration,
         live,
         stage: Stage::Waiting { id, serial: None },
-        deadline: Instant::now() + config.timeout,
-        timer: Some(Delay::new(config.timeout)),
+        deadline: Instant::now() + config.timeout(),
+        timer: Some(Delay::new(config.timeout())),
         reported: false,
         _permit: permit,
     });
@@ -388,8 +388,8 @@ fn received(
                 .config
                 .as_ref()
                 .expect("drop config")
-                .dropper
-                .clone()
+                .dropper()
+                .cloned()
                 .expect("drop driver");
             transfer.stage = Stage::Opening {
                 future: Box::pin(async move { driver.open(paths).await }),

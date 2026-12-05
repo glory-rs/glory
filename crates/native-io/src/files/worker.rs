@@ -3,9 +3,9 @@
 use super::*;
 use std::sync::atomic::{AtomicU64, Ordering};
 use tokio::sync::mpsc;
-pub(super) type Work = Pin<Box<dyn Future<Output = ()> + Send>>;
+pub type Work = Pin<Box<dyn Future<Output = ()> + Send>>;
 #[derive(Default)]
-pub(super) struct Failures {
+pub struct Failures {
     panicked: AtomicU64,
     cancelled: AtomicU64,
 }
@@ -43,7 +43,7 @@ impl Failures {
         }
     }
 }
-pub(super) struct Worker {
+pub struct Worker {
     sender: mpsc::Sender<Work>,
     failures: Arc<Failures>,
 }

@@ -38,14 +38,26 @@ pub trait FilePicker: Send + Sync + 'static {
 }
 #[derive(Clone)]
 pub struct Files {
-    pub(crate) driver: Arc<dyn FilePicker>,
-    pub(crate) dropper: Option<Arc<dyn FileDrop>>,
-    pub(crate) shared: Arc<Shared>,
-    pub(crate) timeout: Duration,
+    driver: Arc<dyn FilePicker>,
+    dropper: Option<Arc<dyn FileDrop>>,
+    shared: Arc<Shared>,
+    timeout: Duration,
     #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
     worker: Option<Arc<worker::Failures>>,
 }
 impl Files {
+    pub fn driver(&self) -> &Arc<dyn FilePicker> {
+        &self.driver
+    }
+    pub fn dropper(&self) -> Option<&Arc<dyn FileDrop>> {
+        self.dropper.as_ref()
+    }
+    pub fn shared(&self) -> &Arc<Shared> {
+        &self.shared
+    }
+    pub fn timeout(&self) -> Duration {
+        self.timeout
+    }
     pub fn new(driver: Arc<dyn FilePicker>) -> Self {
         Self {
             driver,
@@ -113,26 +125,26 @@ pub struct FileStats {
     pub preview_bytes: usize,
 }
 #[derive(Default)]
-pub(crate) struct Shared(Mutex<Budget>);
+pub struct Shared(Mutex<Budget>);
 #[derive(Default)]
 struct Budget {
     stats: FileStats,
 }
-pub(crate) struct Permit {
+pub struct Permit {
     shared: Arc<Shared>,
     kind: Operation,
 }
 enum Operation {
     Picker,
     Read,
-    #[cfg(all(
-        feature = "shell-base",
-        any(target_os = "windows", target_os = "linux", target_os = "macos")
-    ))]
+    #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
     Drop,
 }
 impl Shared {
-    pub(crate) fn preview(self: &Arc<Self>, bytes: usize) -> Result<PreviewCharge, FileRejection> {
+    pub fn stats(&self) -> FileStats {
+        self.0.lock().expect("file budget").stats
+    }
+    pub fn preview(self: &Arc<Self>, bytes: usize) -> Result<PreviewCharge, FileRejection> {
         let mut budget = self.0.lock().expect("file budget");
         if bytes > 32 * 1024 * 1024 - budget.stats.preview_bytes {
             return Err(FileRejection::Busy);
@@ -143,11 +155,8 @@ impl Shared {
             bytes,
         })
     }
-    #[cfg(all(
-        feature = "shell-base",
-        any(target_os = "windows", target_os = "linux", target_os = "macos")
-    ))]
-    pub(crate) fn drop_permit(self: &Arc<Self>) -> Result<Permit, FileRejection> {
+    #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
+    pub fn drop_permit(self: &Arc<Self>) -> Result<Permit, FileRejection> {
         let mut budget = self.0.lock().expect("file budget");
         if budget.stats.dropping {
             return Err(FileRejection::Busy);
@@ -158,7 +167,7 @@ impl Shared {
             kind: Operation::Drop,
         })
     }
-    pub(crate) fn permit(self: &Arc<Self>, picker: bool) -> Result<Permit, FileRejection> {
+    pub fn permit(self: &Arc<Self>, picker: bool) -> Result<Permit, FileRejection> {
         let mut budget = self.0.lock().expect("file budget");
         if picker {
             if budget.stats.picker {
@@ -180,16 +189,30 @@ impl Shared {
             },
         })
     }
-    pub(crate) fn select(
+    pub fn select(
         self: &Arc<Self>,
         previous: Option<&mut Lease>,
         cost: Cost,
     ) -> Result<Lease, FileRejection> {
+        if previous
+            .as_ref()
+            .is_some_and(|lease| !Arc::ptr_eq(self, &lease.shared))
+        {
+            return Err(FileRejection::Failed);
+        }
         let old = previous.as_ref().map_or(Cost::default(), |p| p.cost);
         let mut budget = self.0.lock().expect("file budget");
         let stats = &mut budget.stats;
-        let references = stats.references - old.references + cost.references;
-        let metadata = stats.metadata_bytes - old.metadata + cost.metadata;
+        let references = stats
+            .references
+            .checked_sub(old.references)
+            .and_then(|v| v.checked_add(cost.references))
+            .ok_or(FileRejection::Busy)?;
+        let metadata = stats
+            .metadata_bytes
+            .checked_sub(old.metadata)
+            .and_then(|v| v.checked_add(cost.metadata))
+            .ok_or(FileRejection::Busy)?;
         let bytes = stats
             .selected_bytes
             .checked_sub(old.bytes)
@@ -210,7 +233,7 @@ impl Shared {
         })
     }
 }
-pub(crate) struct PreviewCharge {
+pub struct PreviewCharge {
     shared: Arc<Shared>,
     bytes: usize,
 }
@@ -229,22 +252,19 @@ impl Drop for Permit {
         let mut budget = self.shared.0.lock().expect("file budget");
         match self.kind {
             Operation::Picker => budget.stats.picker = false,
-            #[cfg(all(
-                feature = "shell-base",
-                any(target_os = "windows", target_os = "linux", target_os = "macos")
-            ))]
+            #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
             Operation::Drop => budget.stats.dropping = false,
             Operation::Read => budget.stats.reads -= 1,
         }
     }
 }
 #[derive(Clone, Copy, Default)]
-pub(crate) struct Cost {
+pub struct Cost {
     pub references: usize,
     pub metadata: usize,
     pub bytes: u64,
 }
-pub(crate) struct Lease {
+pub struct Lease {
     shared: Arc<Shared>,
     cost: Cost,
 }
@@ -259,8 +279,7 @@ impl Drop for Lease {
 
 #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
 mod desktop;
-pub(crate) mod preview;
-mod worker;
+pub mod worker;
 
 #[cfg(test)]
 mod tests {
@@ -324,5 +343,102 @@ mod tests {
         assert!(shared.preview(1).is_err());
         drop((second, previews, last));
         assert_eq!(shared.0.lock().unwrap().stats, FileStats::default());
+    }
+
+    #[test]
+    fn foreign_replacement_lease_is_rejected_without_mutating_either_budget_and_cost_overflow_is_bounded()
+     {
+        let origin = Arc::new(Shared::default());
+        let other = Arc::new(Shared::default());
+        let mut foreign = origin
+            .select(
+                None,
+                Cost {
+                    references: 2,
+                    metadata: 64,
+                    bytes: 1024,
+                },
+            )
+            .unwrap();
+
+        // Empty destination rejects a foreign lease without underflow panic or poisoning.
+        assert_eq!(
+            other
+                .select(
+                    Some(&mut foreign),
+                    Cost {
+                        references: 1,
+                        metadata: 16,
+                        bytes: 512,
+                    },
+                )
+                .err(),
+            Some(FileRejection::Failed)
+        );
+        assert_eq!(other.stats(), FileStats::default());
+        assert_eq!(origin.stats().references, 2);
+        assert_eq!(origin.stats().metadata_bytes, 64);
+        assert_eq!(origin.stats().selected_bytes, 1024);
+
+        // Populated destination also rejects a foreign lease without disarming it or corrupting stats.
+        let other_lease = other
+            .select(
+                None,
+                Cost {
+                    references: 4,
+                    metadata: 128,
+                    bytes: 4096,
+                },
+            )
+            .unwrap();
+        let before_other = other.stats();
+        let before_origin = origin.stats();
+        assert_eq!(
+            other
+                .select(
+                    Some(&mut foreign),
+                    Cost {
+                        references: 1,
+                        metadata: 16,
+                        bytes: 512,
+                    },
+                )
+                .err(),
+            Some(FileRejection::Failed)
+        );
+        assert_eq!(other.stats(), before_other);
+        assert_eq!(origin.stats(), before_origin);
+
+        // Oversized Cost fields reject cleanly without usize addition overflow.
+        assert_eq!(
+            origin
+                .select(
+                    None,
+                    Cost {
+                        references: usize::MAX,
+                        metadata: 0,
+                        bytes: 0,
+                    },
+                )
+                .err(),
+            Some(FileRejection::Busy)
+        );
+        assert_eq!(
+            origin
+                .select(
+                    None,
+                    Cost {
+                        references: 0,
+                        metadata: usize::MAX,
+                        bytes: 0,
+                    },
+                )
+                .err(),
+            Some(FileRejection::Busy)
+        );
+
+        drop((foreign, other_lease));
+        assert_eq!(origin.stats(), FileStats::default());
+        assert_eq!(other.stats(), FileStats::default());
     }
 }

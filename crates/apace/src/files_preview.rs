@@ -369,14 +369,14 @@ mod tests {
             1,
             "fifth decoder is refused"
         );
-        assert_eq!(shared.0.lock().unwrap().stats.preview_bytes, 5);
+        assert_eq!(shared.stats().preview_bytes, 5);
         assert_eq!(
             provider.registry.retain(|_| false),
             vec![preview.source.clone()]
         );
         wait(|| observed.dropped.load(Ordering::Acquire) == 5);
         wait(|| provider.registry.state.lock().unwrap().active.is_empty());
-        wait(|| shared.0.lock().unwrap().stats.preview_bytes == 0);
+        wait(|| shared.stats().preview_bytes == 0);
         assert_eq!(
             observed.values.lock().unwrap().len(),
             1,
@@ -429,7 +429,7 @@ mod tests {
         );
         assert_eq!(fallback.0.load(Ordering::Acquire), 1);
         provider.close(2);
-        wait(|| shared.0.lock().unwrap().stats.preview_bytes == 0);
+        wait(|| shared.stats().preview_bytes == 0);
         assert!(provider.registry.get(preview.file).is_none());
     }
 }

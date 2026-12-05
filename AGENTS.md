@@ -213,6 +213,11 @@ retired feature aliases or count compilation as proof of platform acceptance.
   request one frame per body demand and cancel pending I/O on body drop. Never
   eagerly collect the stream or move UI state across threads. Serve the matching
   STREAM_SCRIPT under the app's CSP. Axum/Actix legacy adapters were removed.
+- `glory-native-io`: engine-free native OS capability drivers (`permissions`,
+  `clipboard`, `files` — facade `native-io`, `native-{permissions,clipboard,files}`)
+  with bounded worker pools, non-refunded native permits on receipt cancellation,
+  transactional file/preview budgets, and desktop/Android bridges shared across
+  native hosts (`glory-apace`, `glory-wry`, custom hosts). Zero `apace-*` engine deps.
 - `glory-apace`: native-only document interpreter over html's typed edits.
   Pinned dom/traits/paint beta.4; system fonts and real CSS/box/text layout.
   STYLE_PROFILE is native-specific (apace v4), not Profile::HTML: typed Sticky

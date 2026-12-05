@@ -178,9 +178,10 @@ pub(super) fn copy(
         .clone();
     state.clipboard.next += 1;
     let ticket = state.clipboard.next;
-    let future =
-        Box::pin(async move { config.driver.write(text).await.map(|()| Payload::Written) });
-    schedule(state, ticket, consumer, future, config.timeout);
+    let timeout = config.timeout();
+    let driver = config.driver().clone();
+    let future = Box::pin(async move { driver.write(text).await.map(|()| Payload::Written) });
+    schedule(state, ticket, consumer, future, timeout);
     Ok(())
 }
 fn schedule(

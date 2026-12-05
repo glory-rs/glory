@@ -1,0 +1,37 @@
+[package]
+repository.workspace = true
+name = "glory-native-io"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Shared bounded native OS clipboard, file, and permission drivers for Glory hosts"
+
+[features]
+default = []
+permissions = ["dep:futures-timer", "dep:jni"]
+clipboard = ["dep:glory-render", "dep:arboard", "dep:jni"]
+files = ["dep:glory-render", "dep:tokio", "dep:rfd", "dep:mime_guess", "dep:libc", "dep:jni"]
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+glory-render = { workspace = true, optional = true }
+futures-timer = { workspace = true, optional = true }
+tokio = { workspace = true, features = ["rt", "sync", "time", "macros"], optional = true }
+
+[target.'cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))'.dependencies]
+arboard = { workspace = true, features = ["wayland-data-control"], optional = true }
+rfd = { workspace = true, features = ["xdg-portal", "wayland"], optional = true }
+mime_guess = { workspace = true, optional = true }
+
+[target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
+libc = { workspace = true, optional = true }
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = { workspace = true, optional = true }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+glory-core = { workspace = true }
+
+[lints]
+workspace = true

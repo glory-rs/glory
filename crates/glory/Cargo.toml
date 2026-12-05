@@ -28,13 +28,17 @@ i18n = ["dep:glory-i18n"]
 routing = ["dep:glory-routing", "glory-routing/widgets", "glory-web?/routing", "glory-apace?/routing"]
 stream = ["ssr", "resources", "glory-ssr/stream", "glory-web?/stream"]
 wry = ["html", "dep:glory-wry", "glory-wry/shell"]
+native-io = ["dep:glory-native-io"]
+native-permissions = ["native-io", "glory-native-io/permissions"]
+native-clipboard = ["native-io", "glory-native-io/clipboard"]
+native-files = ["native-io", "glory-native-io/files"]
 apace = ["html", "dep:glory-apace"]
 apace-package = ["apace", "glory-apace/package"]
 apace-assets = ["apace", "glory-apace/assets"]
 apace-network = ["apace", "glory-apace/network"]
-apace-permissions = ["apace", "glory-apace/permissions"]
-apace-clipboard = ["apace", "glory-apace/clipboard"]
-apace-files = ["apace", "glory-apace/files"]
+apace-permissions = ["apace", "native-permissions", "glory-apace/permissions"]
+apace-clipboard = ["apace", "native-clipboard", "glory-apace/clipboard"]
+apace-files = ["apace", "native-files", "glory-apace/files"]
 apace-android-assets = ["apace", "glory-apace/android-assets"]
 apace-paint = ["apace", "glory-apace/paint"]
 apace-raster = ["apace-paint", "glory-apace/raster"]
@@ -62,6 +66,7 @@ glory-i18n = { workspace = true, optional = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 glory-apace = { workspace = true, optional = true }
+glory-native-io = { workspace = true, optional = true }
 glory-wry = { workspace = true, optional = true }
 
 [lints]
