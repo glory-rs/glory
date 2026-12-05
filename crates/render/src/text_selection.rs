@@ -63,4 +63,28 @@ impl TextSelection {
             Err(invalid())
         }
     }
+
+    /// Map a UTF-16 selection from raw single-line host text onto the canonical
+    /// string produced by `normalize_text(raw, false)` (which removes `\r` and
+    /// `\n` while preserving UTF-16 length for every other scalar).
+    pub fn remap_single_line(self, raw: &str) -> Result<Self, crate::Error> {
+        let range = self.byte_range(raw)?;
+        if !raw.contains(['\r', '\n']) {
+            return Ok(self);
+        }
+        let is_break = |byte: &&u8| matches!(**byte, b'\r' | b'\n');
+        let removed_before = raw.as_bytes()[..range.start]
+            .iter()
+            .filter(is_break)
+            .count();
+        let removed_within = raw.as_bytes()[range.start..range.end]
+            .iter()
+            .filter(is_break)
+            .count();
+        Ok(Self {
+            start: self.start - removed_before,
+            end: self.end - removed_before - removed_within,
+            direction: self.direction,
+        })
+    }
 }

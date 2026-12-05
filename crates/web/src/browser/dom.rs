@@ -649,6 +649,9 @@ impl Dom {
             } | Event::Drag {
                 phase: glory_render::DragPhase::Move,
                 ..
+            } | Event::Pointer {
+                phase: glory_render::PointerPhase::Move,
+                ..
             }
         ) && let Some(Input::Event {
             node,
@@ -663,6 +666,9 @@ impl Dom {
                     ..
                 } | Event::Drag {
                     phase: glory_render::DragPhase::Move,
+                    ..
+                } | Event::Pointer {
+                    phase: glory_render::PointerPhase::Move,
                     ..
                 }
             )

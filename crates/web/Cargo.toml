@@ -28,7 +28,7 @@ wasm-bindgen = { workspace = true }
 js-sys = { workspace = true }
 wasm-bindgen-futures = { workspace = true }
 futures-util = { workspace = true, features = ["std", "async-await"] }
-web-sys = { workspace = true, features = ["Window", "VisualViewport", "Document", "Node", "Element", "DomTokenList", "HtmlElement", "HtmlImageElement", "SvgElement", "HtmlInputElement", "File", "FileList", "Blob", "DragEvent", "DataTransfer", "Url", "HtmlTextAreaElement", "DocumentFragment", "Comment", "Text", "Event", "EventTarget", "AddEventListenerOptions", "SubmitEvent", "InputEvent", "KeyboardEvent", "MediaQueryList", "MediaQueryListEvent", "PointerEvent", "MouseEvent", "FocusEvent", "FocusOptions", "CompositionEvent", "ClipboardEvent", "Selection", "DomRect", "Range", "ResizeObserver", "ResizeObserverEntry", "ResizeObserverOptions", "ResizeObserverBoxOptions", "CssStyleDeclaration", "Performance", "console"] }
+web-sys = { workspace = true, features = ["Window", "VisualViewport", "Document", "Node", "Element", "DomTokenList", "HtmlElement", "HtmlImageElement", "SvgElement", "HtmlInputElement", "File", "FileList", "Blob", "DragEvent", "DataTransfer", "Url", "HtmlTextAreaElement", "DocumentFragment", "Comment", "Text", "Event", "EventTarget", "AddEventListenerOptions", "SubmitEvent", "InputEvent", "KeyboardEvent", "MediaQueryList", "MediaQueryListEvent", "PointerEvent", "MouseEvent", "FocusEvent", "FocusOptions", "CompositionEvent", "ClipboardEvent", "Selection", "DomRect", "Range", "ResizeObserver", "ResizeObserverEntry", "ResizeObserverOptions", "ResizeObserverBoxOptions", "ResizeObserverSize", "CssStyleDeclaration", "Performance", "console"] }
 
 [lints]
 workspace = true

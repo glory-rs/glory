@@ -130,8 +130,6 @@ impl Listeners {
             "focusin",
             "focusout",
             "scroll",
-            "wheel",
-            "touchmove",
             "pointerdown",
             "pointermove",
             "pointerup",
@@ -156,29 +154,16 @@ impl Listeners {
                     | "pointerup"
                     | "pointercancel"
                     | "scroll"
-                    | "wheel"
-                    | "touchmove"
             ) {
                 dom.document.clone().into()
             } else {
                 dom.root.clone().into()
             };
-            let registration = if matches!(name, "wheel" | "touchmove") {
-                let options = web_sys::AddEventListenerOptions::new();
-                options.set_capture(true);
-                options.set_passive(false);
-                target.add_event_listener_with_callback_and_add_event_listener_options(
-                    name,
-                    callback.as_ref().unchecked_ref(),
-                    &options,
-                )
-            } else {
-                target.add_event_listener_with_callback_and_bool(
-                    name,
-                    callback.as_ref().unchecked_ref(),
-                    true,
-                )
-            };
+            let registration = target.add_event_listener_with_callback_and_bool(
+                name,
+                callback.as_ref().unchecked_ref(),
+                true,
+            );
             if let Err(error) = registration {
                 dom.error.borrow_mut().get_or_insert(backend(error));
             }
@@ -265,18 +250,26 @@ fn border_size(dom: &Dom, entry: &web_sys::ResizeObserverEntry) -> Option<glory_
     // Observer dimensions are layout pixels, unaffected by CSS transforms.
     // Keep the last fractional border box, rather than forcing one rect query
     // per row in the next frame. Legacy observers fall back in the read phase.
-    let sizes = js_sys::Reflect::get(entry, &"borderBoxSize".into()).ok()?;
-    let size = if js_sys::Array::is_array(&sizes) {
+    let sizes: wasm_bindgen::JsValue = entry.border_box_size().into();
+    if sizes.is_undefined() || sizes.is_null() {
+        return None;
+    }
+    let first = if js_sys::Array::is_array(&sizes) {
         js_sys::Array::from(&sizes).get(0)
     } else {
         sizes
     };
-    let inline = js_sys::Reflect::get(&size, &"inlineSize".into())
-        .ok()?
-        .as_f64()?;
-    let block = js_sys::Reflect::get(&size, &"blockSize".into())
-        .ok()?
-        .as_f64()?;
+    let (inline, block) = match first.dyn_into::<web_sys::ResizeObserverSize>() {
+        Ok(size) => (size.inline_size(), size.block_size()),
+        Err(first) => (
+            js_sys::Reflect::get(&first, &"inlineSize".into())
+                .ok()?
+                .as_f64()?,
+            js_sys::Reflect::get(&first, &"blockSize".into())
+                .ok()?
+                .as_f64()?,
+        ),
+    };
     if !inline.is_finite() || !block.is_finite() {
         return None;
     }
@@ -335,6 +328,51 @@ pub(super) fn window_listeners(
         })
     };
     Ok([listen("blur")?, listen("resize")?])
+}
+
+pub(super) fn modal_scroll_listeners(
+    document: &web_sys::Document,
+    coordinator: &std::rc::Weak<super::layers::DocumentLayers>,
+) -> Result<[Listener; 2], glory_render::Error> {
+    let target: EventTarget = document.clone().into();
+    let listen = |name| {
+        let weak = coordinator.clone();
+        let callback = Closure::new(move |event: web_sys::Event| {
+            let Some(coordinator) = weak.upgrade() else {
+                return;
+            };
+            if event.default_prevented() || !coordinator.apps().iter().any(|dom| dom.live.get()) {
+                return;
+            }
+            if let Err(error) = coordinator.receive(name, &event)
+                && let Some(dom) = coordinator.apps().into_iter().find(|dom| dom.live.get())
+            {
+                dom.error.borrow_mut().get_or_insert(error);
+                dom.frame.input();
+            }
+        });
+        let options = web_sys::AddEventListenerOptions::new();
+        options.set_capture(true);
+        options.set_passive(false);
+        target
+            .add_event_listener_with_callback_and_add_event_listener_options(
+                name,
+                callback.as_ref().unchecked_ref(),
+                &options,
+            )
+            .map_err(backend)?;
+        Ok::<_, glory_render::Error>(Listener {
+            target: target.clone(),
+            name,
+            callback,
+        })
+    };
+    Ok([listen("wheel")?, listen("touchmove")?])
+}
+
+fn typeahead_millis(clock: f64) -> Option<u64> {
+    (clock.is_finite() && (0.0..=glory_render::MAX_TYPEAHEAD_MILLIS as f64).contains(&clock))
+        .then_some(clock as u64)
 }
 
 pub(super) fn target(dom: &Dom, element: &Element) -> Option<(NodeId, Element)> {
@@ -765,11 +803,8 @@ fn receive(dom: &Rc<Dom>, name: &str, event: web_sys::Event) -> Result<(), glory
                             Some("rtl") => Some(glory_render::Direction::Rtl),
                             _ => None,
                         };
-                        let clock = key.time_stamp();
                         if root.interests.borrow().contains(&EventKind::TreeNavigate)
-                            && clock.is_finite()
-                            && clock >= 0.0
-                            && clock <= glory_render::MAX_TYPEAHEAD_MILLIS as f64
+                            && let Some(at_millis) = typeahead_millis(key.time_stamp())
                             && let Some(command) = direction.and_then(|direction| {
                                 glory_render::TreeCommand::key(
                                     glory_render::TreeNavigation {
@@ -793,7 +828,7 @@ fn receive(dom: &Rc<Dom>, name: &str, event: web_sys::Event) -> Result<(), glory
                                         composing: false,
                                         editable,
                                     },
-                                    clock as u64,
+                                    at_millis,
                                 )
                             })
                         {
@@ -849,14 +884,10 @@ fn receive(dom: &Rc<Dom>, name: &str, event: web_sys::Event) -> Result<(), glory
                         return Ok(());
                     }
                     let text = key.key();
-                    let clock = key.time_stamp();
-                    let at_millis = clock as u64;
                     if kind == glory_render::ComboboxKind::Select
                         && element.has_attribute("data-gly-typeahead")
                         && entry.interests.borrow().contains(&EventKind::Typeahead)
-                        && clock.is_finite()
-                        && clock >= 0.0
-                        && clock <= glory_render::MAX_TYPEAHEAD_MILLIS as f64
+                        && let Some(at_millis) = typeahead_millis(key.time_stamp())
                         && input.typeahead(at_millis).is_some()
                     {
                         event.prevent_default();
@@ -1308,11 +1339,7 @@ fn receive(dom: &Rc<Dom>, name: &str, event: web_sys::Event) -> Result<(), glory
                     return Ok(());
                 }
                 let text = key.key();
-                let clock = key.time_stamp();
-                let at_millis = clock as u64;
-                if clock.is_finite()
-                    && clock >= 0.0
-                    && clock <= glory_render::MAX_TYPEAHEAD_MILLIS as f64
+                if let Some(at_millis) = typeahead_millis(key.time_stamp())
                     && root.has_attribute("data-gly-typeahead")
                     && dom
                         .entry(root_id)?
