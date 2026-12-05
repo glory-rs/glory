@@ -62,6 +62,42 @@ struct Relations {
     description_text: Option<String>,
     popup: Option<glory_render::PopupKind>,
 }
+impl Relations {
+    fn is_empty(&self) -> bool {
+        self.controls.is_none()
+            && self.active_descendant.is_none()
+            && self.label.is_none()
+            && self.description.is_none()
+            && self.error.is_none()
+            && self.label_text.is_none()
+            && self.description_text.is_none()
+            && self.popup.is_none()
+    }
+}
+
+fn needs_relation_pass(d: glory_render::DescriptorView<'_>, s: &glory_render::Semantics) -> bool {
+    s.controls.is_some()
+        || s.menu_search.is_some()
+        || (s.combobox.is_some() && s.expanded == Some(true))
+        || s.labelled_by.is_some()
+        || (d.name.is_none()
+            && (d.document_part() == Some(glory_render::DocumentPart::Table)
+                || matches!(
+                    d.role,
+                    Some(Role::Cell | Role::ColumnHeader | Role::GridCell)
+                )
+                || matches!(
+                    d.document_part(),
+                    Some(
+                        glory_render::DocumentPart::ColumnHeader
+                            | glory_render::DocumentPart::RowHeader
+                            | glory_render::DocumentPart::TableCell
+                    )
+                )))
+        || s.described_by.is_some()
+        || (s.invalid && s.error_message.is_some())
+        || s.popup.is_some()
+}
 
 #[derive(Default)]
 pub(super) struct Tree {
@@ -120,9 +156,10 @@ impl Tree {
             inset.1,
         ]));
         nodes.insert(ROOT, root);
-        let mut alive = HashSet::new();
+        let mut alive = HashSet::with_capacity(self.ids.len());
         let mut totals: HashMap<AxId, (Option<usize>, bool)> = HashMap::new();
         let mut tree_items = Vec::new();
+        let mut relation_owners = Vec::new();
         let mut pending: Vec<_> = state
             .mapper
             .tree()
@@ -334,6 +371,9 @@ impl Tree {
                 node.set_disabled();
             }
             if let Some(s) = &d.semantics {
+                if needs_relation_pass(d, s) {
+                    relation_owners.push((id, ax_id));
+                }
                 if s.layer.as_ref().is_some_and(|layer| layer.modal) {
                     node.set_modal();
                 }
@@ -888,19 +928,11 @@ impl Tree {
             }
         }
         // All accessible target IDs now exist. Resolve only live, exported
-        // nodes; forward references and hidden targets allocate no AX history.
-        let mut relations = Vec::new();
-        for (key, ax_id) in &self.ids {
-            let Key::Main(id) = key else { continue };
-            let Some(d) = state
-                .mapper
-                .tree()
-                .node(*id)
-                .ok()
-                .map(|n| n.descriptor.view())
-            else {
-                continue;
-            };
+        // nodes collected in deterministic preorder; forward references and
+        // hidden targets allocate no AX history.
+        let mut relations = Vec::with_capacity(relation_owners.len());
+        for (id, ax_id) in relation_owners {
+            let d = state.mapper.tree().node(id)?.descriptor.view();
             let Some(s) = &d.semantics else { continue };
             let resolve = |name: &glory_render::SemanticId| {
                 state
@@ -911,12 +943,17 @@ impl Tree {
                     .filter(|target| nodes.contains_key(target))
             };
             let controls = s.controls.as_ref().and_then(resolve);
-            let active_descendant = state
-                .mapper
-                .tree()
-                .resolve_active_descendant(*id)?
-                .and_then(|option| self.ids.get(&Key::Main(option)).copied())
-                .filter(|target| nodes.contains_key(target));
+            let active_descendant =
+                if s.menu_search.is_some() || (s.combobox.is_some() && s.expanded == Some(true)) {
+                    state
+                        .mapper
+                        .tree()
+                        .resolve_active_descendant(id)?
+                        .and_then(|option| self.ids.get(&Key::Main(option)).copied())
+                        .filter(|target| nodes.contains_key(target))
+                } else {
+                    None
+                };
             let label = s.labelled_by.as_ref().and_then(resolve).or_else(|| {
                 if d.name.is_some() || d.document_part() != Some(glory_render::DocumentPart::Table)
                 {
@@ -927,7 +964,7 @@ impl Tree {
                 let mut pending = state
                     .mapper
                     .tree()
-                    .node(*id)
+                    .node(id)
                     .ok()?
                     .children
                     .iter()
@@ -973,7 +1010,7 @@ impl Tree {
                                 | glory_render::DocumentPart::TableCell
                         )
                     ) {
-                        relation_text(&nodes, *ax_id)
+                        relation_text(&nodes, ax_id)
                     } else {
                         None
                     }
@@ -987,8 +1024,8 @@ impl Tree {
                     description_text = Some(error);
                 }
             }
-            relations.push(Relations {
-                owner: *ax_id,
+            let entry = Relations {
+                owner: ax_id,
                 controls,
                 active_descendant,
                 label,
@@ -997,10 +1034,13 @@ impl Tree {
                 label_text: label_text.filter(|_| d.name.is_none()),
                 description_text,
                 popup: s.popup,
-            });
+            };
+            if !entry.is_empty() {
+                relations.push(entry);
+            }
         }
         // Read text before installing any derived names, so relation cycles
-        // and HashMap iteration order cannot change the resulting names.
+        // cannot depend on application order.
         for relation in relations {
             if let Some(node) = nodes.get_mut(&relation.owner) {
                 if let Some(target) = relation.controls {
@@ -1035,8 +1075,16 @@ impl Tree {
                 }
             }
         }
-        self.ids.retain(|key, _| alive.contains(key));
-        self.reverse.retain(|_, key| alive.contains(key));
+        if alive.len() < self.ids.len() {
+            let reverse = &mut self.reverse;
+            self.ids.retain(|key, id| {
+                let keep = alive.contains(key);
+                if !keep {
+                    reverse.remove(id);
+                }
+                keep
+            });
+        }
         let focus = state
             .focused
             .and_then(|id| self.ids.get(&Key::Main(id)).copied())
@@ -1053,11 +1101,26 @@ impl Tree {
             })
             .unwrap_or(ROOT);
         let initial = full || self.previous.is_empty();
-        let changed = nodes
-            .iter()
-            .filter(|(id, node)| initial || self.previous.get(id) != Some(*node))
-            .map(|(id, node)| (*id, node.clone()))
-            .collect();
+        let changed = if initial {
+            nodes.iter().map(|(id, node)| (*id, node.clone())).collect()
+        } else {
+            let mut previous = self.previous.iter().peekable();
+            let mut changed = Vec::new();
+            for (id, node) in &nodes {
+                while previous.peek().is_some_and(|(prev_id, _)| *prev_id < id) {
+                    previous.next();
+                }
+                if previous
+                    .peek()
+                    .is_some_and(|(prev_id, prev_node)| *prev_id == id && *prev_node == node)
+                {
+                    previous.next();
+                } else {
+                    changed.push((*id, node.clone()));
+                }
+            }
+            changed
+        };
         self.previous = nodes;
         Ok(TreeUpdate {
             tree_id: TreeId::ROOT,

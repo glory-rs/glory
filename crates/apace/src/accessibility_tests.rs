@@ -1137,3 +1137,117 @@ fn toggle_button_state_updates_accesskit_without_replacing_native_button() {
     assert_eq!(node.toggled(), Some(Toggled::True));
     assert!(node.data().supports_action(AxAction::Click));
 }
+
+#[test]
+fn forward_relations_and_incremental_diffs_prune_retired_keys_without_recycling_ids() {
+    use glory_render::style::Display;
+    use glory_render::{Change, Patch, SemanticId, Semantics};
+
+    let app = WindowApp::new();
+    let field_ref = app.app.scope().cage(None);
+    let label_ref = app.app.scope().cage(None);
+    let hint_ref = app.app.scope().cage(None);
+    let label_id = SemanticId::new("field-label").unwrap();
+    let hint_id = SemanticId::new("field-hint").unwrap();
+    app.mount(
+        view().fill((
+            input()
+                .semantics(Some(Box::new(Semantics {
+                    labelled_by: Some(label_id.clone()),
+                    described_by: Some(hint_id.clone()),
+                    ..Default::default()
+                })))
+                .node_ref(field_ref),
+            text()
+                .content("Email address")
+                .semantics(Some(Box::new(Semantics {
+                    id: Some(label_id),
+                    ..Default::default()
+                })))
+                .node_ref(label_ref),
+            text()
+                .content("Work domain only")
+                .semantics(Some(Box::new(Semantics {
+                    id: Some(hint_id),
+                    ..Default::default()
+                })))
+                .node_ref(hint_ref),
+        )),
+    )
+    .unwrap();
+
+    let mut tree = Consumer::new(build(&app, true), true);
+    let hint = hint_ref.get().unwrap();
+    let hint_ax = id(&app, hint);
+    let field_full = nodes(&tree)
+        .into_iter()
+        .find(|node| node.role() == AxRole::TextInput)
+        .unwrap()
+        .id();
+    assert_eq!(
+        app.accessibility.borrow().ids.len(),
+        app.accessibility.borrow().reverse.len()
+    );
+    let field_node = tree.state().node_by_id(field_full).unwrap();
+    assert_eq!(field_node.label().as_deref(), Some("Email address"));
+    assert_eq!(
+        field_node.description().as_deref(),
+        Some("Work domain only")
+    );
+
+    // Steady-state no-op incremental build emits zero changed nodes and retains bijection.
+    let steady = build(&app, false);
+    assert!(steady.nodes.is_empty());
+    assert_eq!(
+        app.accessibility.borrow().ids.len(),
+        app.accessibility.borrow().reverse.len()
+    );
+
+    // Hiding the description target retires its Main + Label AX mappings cleanly,
+    // drops the stale relation from the input, and never recycles its AxId on restore.
+    app.app
+        .scope()
+        .patch(
+            hint,
+            Patch::Style(Change::Set(Box::new(Style::new().display(Display::None)))),
+        )
+        .unwrap();
+    let hidden = build(&app, false);
+    assert!(
+        !app.accessibility
+            .borrow()
+            .ids
+            .contains_key(&Key::Main(hint))
+    );
+    assert!(!app.accessibility.borrow().reverse.contains_key(&hint_ax));
+    assert_eq!(
+        app.accessibility.borrow().ids.len(),
+        app.accessibility.borrow().reverse.len()
+    );
+    tree.update_and_process_changes(hidden, &mut Changes);
+    assert_eq!(
+        tree.state()
+            .node_by_id(field_full)
+            .unwrap()
+            .description()
+            .as_deref(),
+        None
+    );
+
+    app.app
+        .scope()
+        .patch(hint, Patch::Style(Change::Set(Box::new(Style::new()))))
+        .unwrap();
+    let restored = build(&app, false);
+    let next_hint_ax = id(&app, hint);
+    assert_ne!(next_hint_ax, hint_ax);
+    tree.update_and_process_changes(restored, &mut Changes);
+    assert_eq!(
+        tree.state()
+            .node_by_id(field_full)
+            .unwrap()
+            .description()
+            .as_deref(),
+        Some("Work domain only")
+    );
+}
