@@ -194,11 +194,25 @@ impl Shared {
         previous: Option<&mut Lease>,
         cost: Cost,
     ) -> Result<Lease, FileRejection> {
+        if previous
+            .as_ref()
+            .is_some_and(|lease| !Arc::ptr_eq(self, &lease.shared))
+        {
+            return Err(FileRejection::Failed);
+        }
         let old = previous.as_ref().map_or(Cost::default(), |p| p.cost);
         let mut budget = self.0.lock().expect("file budget");
         let stats = &mut budget.stats;
-        let references = stats.references - old.references + cost.references;
-        let metadata = stats.metadata_bytes - old.metadata + cost.metadata;
+        let references = stats
+            .references
+            .checked_sub(old.references)
+            .and_then(|v| v.checked_add(cost.references))
+            .ok_or(FileRejection::Busy)?;
+        let metadata = stats
+            .metadata_bytes
+            .checked_sub(old.metadata)
+            .and_then(|v| v.checked_add(cost.metadata))
+            .ok_or(FileRejection::Busy)?;
         let bytes = stats
             .selected_bytes
             .checked_sub(old.bytes)
@@ -329,5 +343,102 @@ mod tests {
         assert!(shared.preview(1).is_err());
         drop((second, previews, last));
         assert_eq!(shared.0.lock().unwrap().stats, FileStats::default());
+    }
+
+    #[test]
+    fn foreign_replacement_lease_is_rejected_without_mutating_either_budget_and_cost_overflow_is_bounded()
+     {
+        let origin = Arc::new(Shared::default());
+        let other = Arc::new(Shared::default());
+        let mut foreign = origin
+            .select(
+                None,
+                Cost {
+                    references: 2,
+                    metadata: 64,
+                    bytes: 1024,
+                },
+            )
+            .unwrap();
+
+        // Empty destination rejects a foreign lease without underflow panic or poisoning.
+        assert_eq!(
+            other
+                .select(
+                    Some(&mut foreign),
+                    Cost {
+                        references: 1,
+                        metadata: 16,
+                        bytes: 512,
+                    },
+                )
+                .err(),
+            Some(FileRejection::Failed)
+        );
+        assert_eq!(other.stats(), FileStats::default());
+        assert_eq!(origin.stats().references, 2);
+        assert_eq!(origin.stats().metadata_bytes, 64);
+        assert_eq!(origin.stats().selected_bytes, 1024);
+
+        // Populated destination also rejects a foreign lease without disarming it or corrupting stats.
+        let other_lease = other
+            .select(
+                None,
+                Cost {
+                    references: 4,
+                    metadata: 128,
+                    bytes: 4096,
+                },
+            )
+            .unwrap();
+        let before_other = other.stats();
+        let before_origin = origin.stats();
+        assert_eq!(
+            other
+                .select(
+                    Some(&mut foreign),
+                    Cost {
+                        references: 1,
+                        metadata: 16,
+                        bytes: 512,
+                    },
+                )
+                .err(),
+            Some(FileRejection::Failed)
+        );
+        assert_eq!(other.stats(), before_other);
+        assert_eq!(origin.stats(), before_origin);
+
+        // Oversized Cost fields reject cleanly without usize addition overflow.
+        assert_eq!(
+            origin
+                .select(
+                    None,
+                    Cost {
+                        references: usize::MAX,
+                        metadata: 0,
+                        bytes: 0,
+                    },
+                )
+                .err(),
+            Some(FileRejection::Busy)
+        );
+        assert_eq!(
+            origin
+                .select(
+                    None,
+                    Cost {
+                        references: 0,
+                        metadata: usize::MAX,
+                        bytes: 0,
+                    },
+                )
+                .err(),
+            Some(FileRejection::Busy)
+        );
+
+        drop((foreign, other_lease));
+        assert_eq!(origin.stats(), FileStats::default());
+        assert_eq!(other.stats(), FileStats::default());
     }
 }
