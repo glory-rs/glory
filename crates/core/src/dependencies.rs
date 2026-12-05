@@ -1,14 +1,17 @@
-//! Empty/single dependencies need no tree allocation. Multi-source consumers
-//! retain the original Key-sorted BTreeMap and its version semantics.
+//! Empty/small dependencies need no tree allocation. Multi-source consumers
+//! share a copy-on-write Key-sorted BTreeMap so Status::Check validation does
+//! not clone the map on every pass.
 use super::Key;
 use std::collections::{BTreeMap, btree_map};
+use std::rc::Rc;
 
 #[derive(Clone, Default)]
 pub(super) enum Dependencies {
     #[default]
     Empty,
     One(Key, u64),
-    Many(BTreeMap<Key, u64>),
+    Two([(Key, u64); 2]),
+    Many(Rc<BTreeMap<Key, u64>>),
 }
 impl Dependencies {
     pub(super) fn new() -> Self {
@@ -18,6 +21,7 @@ impl Dependencies {
         match self {
             Self::Empty => 0,
             Self::One(..) => 1,
+            Self::Two(..) => 2,
             Self::Many(map) => map.len(),
         }
     }
@@ -29,17 +33,34 @@ impl Dependencies {
             }
             Self::One(old, stamp) if *old == key => Some(std::mem::replace(stamp, version)),
             Self::One(old, stamp) => {
-                let map = BTreeMap::from([(*old, *stamp), (key, version)]);
-                *self = Self::Many(map);
+                let first = (*old, *stamp);
+                let second = (key, version);
+                let entries = if first.0 < second.0 {
+                    [first, second]
+                } else {
+                    [second, first]
+                };
+                *self = Self::Two(entries);
                 None
             }
-            Self::Many(map) => map.insert(key, version),
+            Self::Two(entries) => {
+                for (existing, stamp) in entries.iter_mut() {
+                    if *existing == key {
+                        return Some(std::mem::replace(stamp, version));
+                    }
+                }
+                let map = BTreeMap::from([entries[0], entries[1], (key, version)]);
+                *self = Self::Many(Rc::new(map));
+                None
+            }
+            Self::Many(map) => Rc::make_mut(map).insert(key, version),
         }
     }
     pub(super) fn contains_key(&self, key: &Key) -> bool {
         match self {
             Self::Empty => false,
             Self::One(old, _) => old == key,
+            Self::Two(entries) => entries[0].0 == *key || entries[1].0 == *key,
             Self::Many(map) => map.contains_key(key),
         }
     }
@@ -51,6 +72,7 @@ impl Dependencies {
 pub(super) enum Iter<'a> {
     Empty,
     One(Option<(&'a Key, &'a u64)>),
+    Two(std::slice::Iter<'a, (Key, u64)>),
     Many(btree_map::Iter<'a, Key, u64>),
 }
 impl<'a> Iterator for Iter<'a> {
@@ -59,6 +81,7 @@ impl<'a> Iterator for Iter<'a> {
         match self {
             Self::Empty => None,
             Self::One(entry) => entry.take(),
+            Self::Two(iter) => iter.next().map(|(key, stamp)| (key, stamp)),
             Self::Many(iter) => iter.next(),
         }
     }
@@ -70,6 +93,7 @@ impl<'a> IntoIterator for &'a Dependencies {
         match self {
             Dependencies::Empty => Iter::Empty,
             Dependencies::One(key, stamp) => Iter::One(Some((key, stamp))),
+            Dependencies::Two(entries) => Iter::Two(entries.iter()),
             Dependencies::Many(map) => Iter::Many(map.iter()),
         }
     }

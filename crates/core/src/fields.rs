@@ -588,7 +588,7 @@ impl Drop for Write {
                     state.advance_source(*key);
                 }
             }
-            let host = state.host.clone();
+            let host = state.take_immediate_wake();
             if let Some(slot) = state.fields.targets.get_mut(&target.root) {
                 slot.buffer = Some(target);
             }
