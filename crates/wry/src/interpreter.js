@@ -2,7 +2,7 @@ function gloryWry(config, factories) {
   "use strict";
   const {createLayers, createKeyboard, createFiles, createPlots, createMotion, createRichEditor} = factories;
   if (window !== window.top) return;
-  const entries = new Map(), owners = new WeakMap();
+  const entries = new Map(), owners = new WeakMap(), displayOwners = new WeakMap(), declarations = new Map();
   const mediaEntries = new Set();
   const encoder = new TextEncoder();
   // UTF-8 uses between one and three bytes per UTF-16 code unit.
@@ -37,7 +37,7 @@ function gloryWry(config, factories) {
       e.dirty=false; editing.add(e);
     } else if(value.kind==="rich_edit") {
       editing.add(e);
-    } else if(editing.size && ["rich_command","activate","commit","keyboard","key_binding","tags","form_submit","form_reset","focus"].includes(value.kind)) {
+    } else if(editing.size && ["rich_command","activate","display_click","commit","keyboard","key_binding","tags","form_submit","form_reset","focus"].includes(value.kind)) {
       const bytes=encoder.encode(JSON.stringify(value)).length;
       if(deferred.length>=128 || deferredBytes+bytes>config.maxDeferredBytes) throw Error("pending input action budget");
       deferredBytes+=bytes; deferred.push({e,value,bytes}); return;
@@ -227,6 +227,48 @@ function gloryWry(config, factories) {
     if(!shape.pieces.length) {
       e.start=document.createComment("glory-group"); e.end=document.createComment("/glory-group");
       park.append(e.start,e.end);
+      if (shape.display) {
+        if (shape.display.kind === "outlet") {
+          e.displayOutlet = { owner: shape.display.owner, slot: shape.display.slot };
+        } else if (shape.display.kind === "root") {
+          const declId = shape.display.declaration;
+          let definition = declarations.get(declId);
+          if (shape.display.wire !== null && shape.display.wire !== undefined) {
+            const [roots, slots] = JSON.parse(shape.display.wire);
+            definition = { roots, slots, references: 0 };
+            declarations.set(declId, definition);
+          }
+          if (!definition) throw Error("missing display declaration");
+          definition.references++;
+          const buildNode = raw => {
+            if (raw[0] === 0) return document.createTextNode(canonical(raw[1]));
+            if (raw[0] === 2) return document.createComment("gly:slot");
+            const el = document.createElement(raw[1]);
+            displayOwners.set(el, e);
+            for (const [name, value] of raw[2]) el.setAttribute(name, canonical(value));
+            for (const child of raw[3]) el.appendChild(buildNode(child));
+            return el;
+          };
+          const roots = definition.roots.map(buildNode);
+          const targets = definition.slots.map(([path]) => {
+            let node = roots[path[0]];
+            for (let j = 1; j < path.length; j++) node = node.childNodes[path[j]];
+            if (!node) throw Error("display target shape");
+            return node;
+          });
+          shape.display.values.forEach((value, slot) => {
+            const def = definition.slots[slot], target = targets[slot];
+            if (def[1] === 0) target.nodeValue = value;
+            else if (def[1] === 1) target.setAttribute(def[2], value);
+            else if (def[1] === 2) target.setAttribute("data-gly-dclick", String(slot));
+            else if (def[1] === 5) target.classList.toggle(def[2], Boolean(value));
+          });
+          for (const node of roots) park.insertBefore(node, e.end);
+          e.display = { declaration: declId, definition, targets };
+        } else {
+          throw Error("unknown display kind");
+        }
+      }
     } else { e.start=park.firstChild; e.end=park.lastChild; }
     entries.set(e.id,e);
     if(shape.options) selectOptions(control(e),shape.options);
@@ -250,8 +292,17 @@ function gloryWry(config, factories) {
   }
   function place(command) {
     const e=get(command.id), parent=command.parent ? get(command.parent) : null;
-    const container=parent ? (parent.children ? parent.parts.get(parent.children) : parent.end.parentNode) : root;
-    const before=command.before ? get(command.before).start : (parent && !parent.children ? parent.end : null);
+    let container, before;
+    if (e.displayOutlet) {
+      if (!parent || parent.id !== e.displayOutlet.owner || !parent.display) throw Error("display outlet owner");
+      const slot = e.displayOutlet.slot, def = parent.display.definition.slots[slot], marker = parent.display.targets[slot];
+      if (!marker || (def[1] !== 3 && def[1] !== 4)) throw Error("display outlet target");
+      container = def[1] === 3 ? marker : marker.parentNode;
+      before = command.before ? get(command.before).start : (def[1] === 4 ? marker : null);
+    } else {
+      container = parent ? (parent.children ? parent.parts.get(parent.children) : parent.end.parentNode) : root;
+      before = command.before ? get(command.before).start : (parent && !parent.children ? parent.end : null);
+    }
     if(e.start===e.end && e.start.isConnected && container.isConnected && container.moveBefore)
       container.moveBefore(e.start,before);
     else {
@@ -429,6 +480,18 @@ function gloryWry(config, factories) {
         if(alive(e)) installMedia(e);else e.mediaSuspended=!!command.value;
         break;
       }
+      case "display": {
+        if (!e.display) throw Error("display target");
+        for (const [slot, value] of command.values) {
+          const def = e.display.definition.slots[slot], target = e.display.targets[slot];
+          if (!def || !target) throw Error("display slot");
+          if (def[1] === 0) target.nodeValue = value;
+          else if (def[1] === 1) target.setAttribute(def[2], value);
+          else if (def[1] === 5) target.classList.toggle(def[2], Boolean(value));
+          else throw Error("display patch kind");
+        }
+        break;
+      }
       case "patch":
         for(const edit of command.edits) switch(edit.kind) {
           case "revision": if(e.parts.has("picker") && e.revision!==edit.value) files.clear(e); e.requested=edit.value; if(e.edit!=="Text" && !(e.edit==="Rich" && e.composing)) e.revision=edit.value;break;
@@ -460,7 +523,7 @@ function gloryWry(config, factories) {
         extract(e);
         for(const id of command.subtree) {
           const old=entries.get(id);
-          if(old) { if(pendingPointerMove===old) cancelPointerMove(); layers.track(main(old),false); files.clear(old); if(drag?.e===old)finishDrag("cancel",drag.x,drag.y); stopMedia(old); if(main(old)) observer.unobserve(main(old)); entries.delete(id); mediaEntries.delete(old); editing.delete(old); old.proposal=null; old.dirty=false; old.park.replaceChildren(); }
+          if(old) { if(pendingPointerMove===old) cancelPointerMove(); layers.track(main(old),false); files.clear(old); if(drag?.e===old)finishDrag("cancel",drag.x,drag.y); stopMedia(old); if(main(old)) observer.unobserve(main(old)); if(old.display && --old.display.definition.references===0) declarations.delete(old.display.declaration); entries.delete(id); mediaEntries.delete(old); editing.delete(old); old.proposal=null; old.dirty=false; old.park.replaceChildren(); }
         }
         break;
       default: throw Error("unknown operation");
@@ -737,6 +800,26 @@ function gloryWry(config, factories) {
       plots.flush();
     }
     const e=origin(domEvent.target);
+    if (domEvent.type === "click" && !suppressClick) {
+      const rawEl = domEvent.target instanceof Element ? domEvent.target : domEvent.target?.parentElement;
+      const modified = domEvent.button !== 0 || domEvent.ctrlKey || domEvent.metaKey || domEvent.shiftKey || domEvent.altKey;
+      let outermost = null;
+      if (rawEl && root.contains(rawEl)) for (let cur = rawEl; cur && cur !== root; cur = cur.parentElement) {
+        if (!cur.hasAttribute("data-gly-dclick")) continue;
+        const displayOwner = displayOwners.get(cur), slot = Number(cur.getAttribute("data-gly-dclick"));
+        if (displayOwner?.display && Number.isInteger(slot) && displayOwner.display.targets[slot] === cur &&
+            alive(displayOwner) && !cur.closest("[inert],[data-gly-hidden],[aria-disabled=true]")) {
+          outermost = cur;
+          if (cur.localName === "a" && cur.hasAttribute("href")) {
+            if (modified) continue;
+            domEvent.preventDefault();
+          }
+          if (!cur.hasAttribute("disabled") && displayOwner.interests.has("DisplayClick"))
+            event(displayOwner, { kind: "display_click", slot });
+        }
+      }
+      if (outermost && (!e || !outermost.contains(main(e)))) return;
+    }
     if(!e || !alive(e)) return;
     if(rich.receive(e,domEvent)) return;
     const input=control(e), element=main(e);
@@ -755,7 +838,7 @@ function gloryWry(config, factories) {
         return;
       }
       case "contextmenu": receiveContext(domEvent,false);break;
-      case "click":
+      case "click": {
         if(suppressClick){suppressClick=false;domEvent.preventDefault();domEvent.stopPropagation();return;}
         if(disabled || input.readOnly && e.edit==="Check") {domEvent.preventDefault();return;}
         if(e.edit==="Check" && domEvent.target!==input && keyboard.menuSearchPointer(domEvent.target)) {
@@ -770,6 +853,7 @@ function gloryWry(config, factories) {
         }
         if(e.prevent || element.tagName==="A") domEvent.preventDefault();
         if(observed(e,"Activate")) event(e,{kind:"activate"});break;
+      }
       case "beforeinput":
         if(e.edit==="Text" && input.tagName==="TEXTAREA" && !disabled && !input.readOnly && !e.composing && e.interests.has("RichCommand") && ["historyUndo","historyRedo"].includes(domEvent.inputType)) {
           domEvent.preventDefault();event(e,{kind:"rich_command",command:domEvent.inputType==="historyUndo"?"undo":"redo",revision:e.revision,selection:{start:input.selectionStart,end:input.selectionEnd,direction:input.selectionDirection}});return;

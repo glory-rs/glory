@@ -380,7 +380,7 @@ fn preflight_and_direct_apply_reject_unsupported_metadata_with_accepted_prefix()
     let mut renderer = Renderer::new(runtime);
     static TEMPLATE: glory_html::view::Template =
         glory_html::view::Template::new(&[glory_html::view::div(&[], &[])]);
-    let mut unsupported = Descriptor::new(Props::Group);
+    let mut unsupported = Descriptor::new(Props::View);
     unsupported
         .options
         .insert(glory_html::display::Placement::Root(
@@ -938,4 +938,179 @@ fn rich_snapshot_checks_links_text_budget_and_utf16_boundaries() {
     let mut large = snapshot(Value::Null, 0);
     large["blocks"][0]["runs"][0]["text"] = json!("x".repeat(MAX_RICH_TEXT_BYTES + 1));
     assert!(decode(large).is_err());
+}
+
+#[test]
+fn sparse_display_templates_share_declarations_patch_slots_and_dispatch_clicks() {
+    use glory_html::{
+        display::{Frame, Placement},
+        view::{
+            Click, Field, Outlet, Template, button, div, field, on_click, outlet, toggle_class,
+        },
+    };
+
+    const TEXT: Field = Field::new("text");
+    const HOT: Field = Field::new("hot");
+    const FIRE: Click = Click::new("fire");
+    const CHILD: Outlet = Outlet::new("child");
+    static TEMPLATE: Template = Template::new(&[div(
+        &[toggle_class("hot", HOT)],
+        &[field(TEXT), button(&[on_click(FIRE)], &[]), outlet(CHILD)],
+    )]);
+
+    let runtime = RuntimeId::new();
+    let mut ids = NodeIds::new(runtime);
+    let first = ids.allocate();
+    let second = ids.allocate();
+    let child_outlet = ids.allocate();
+    let orphan_outlet = ids.allocate();
+    let mut renderer = Renderer::new(runtime);
+
+    let frame_a = Frame::new(&TEMPLATE).unwrap();
+    let hot_slot = frame_a.slot("hot").unwrap().0;
+    let text_slot = frame_a.slot("text").unwrap().0;
+    let fire_slot = frame_a.slot("fire").unwrap().0;
+    let child_slot = frame_a.slot("child").unwrap().0;
+    frame_a.text(text_slot, "hello".into()).unwrap();
+    frame_a.flag(hot_slot, true).unwrap();
+
+    let frame_b = Frame::new(&TEMPLATE).unwrap();
+    frame_b.text(text_slot, "world".into()).unwrap();
+
+    // Creating an outlet before its root owner is rejected cleanly without mutating mapper.
+    let mut bad_outlet = Descriptor::new(Props::Group);
+    bad_outlet.options.insert(Placement::Outlet {
+        frame: frame_a.clone(),
+        slot: child_slot,
+    });
+    assert!(
+        renderer
+            .apply(&[Mutation::Create {
+                id: orphan_outlet,
+                node: Box::new(bad_outlet),
+            }])
+            .is_err()
+    );
+
+    let make_root = |frame: Rc<Frame>| {
+        let mut root = Descriptor::new(Props::Group);
+        root.options.insert(Placement::Root(frame));
+        root.options.insert(DisplayEvents(vec![fire_slot]));
+        root
+    };
+    let mut outlet_desc = Descriptor::new(Props::Group);
+    outlet_desc.options.insert(Placement::Outlet {
+        frame: frame_a.clone(),
+        slot: child_slot,
+    });
+
+    renderer
+        .apply(&[
+            Mutation::Create {
+                id: first,
+                node: Box::new(make_root(frame_a.clone())),
+            },
+            Mutation::Place {
+                id: first,
+                parent: None,
+                before: None,
+            },
+            Mutation::Create {
+                id: second,
+                node: Box::new(make_root(frame_b)),
+            },
+            Mutation::Create {
+                id: child_outlet,
+                node: Box::new(outlet_desc),
+            },
+            Mutation::Place {
+                id: child_outlet,
+                parent: Some(first),
+                before: None,
+            },
+        ])
+        .unwrap();
+    renderer
+        .listen(first, EventKind::DisplayClick, true)
+        .unwrap();
+
+    // Placing an outlet inside a different template root is rejected cleanly.
+    assert!(
+        renderer
+            .apply(&[Mutation::Place {
+                id: child_outlet,
+                parent: Some(second),
+                before: None,
+            }])
+            .is_err()
+    );
+
+    ready(&renderer);
+    let initial = batch(&renderer);
+    let commands = initial["commands"].as_array().unwrap();
+    assert!(commands[0]["shape"]["display"]["wire"].is_string());
+    assert!(
+        commands[2]["shape"]["display"]["wire"].is_null(),
+        "second instance of the same Template must reuse the declaration id without resending wire"
+    );
+    assert_eq!(
+        commands[0]["shape"]["display"]["declaration"],
+        commands[2]["shape"]["display"]["declaration"]
+    );
+    assert_eq!(commands[3]["shape"]["display"]["kind"], "outlet");
+    assert_eq!(
+        commands[3]["shape"]["display"]["owner"],
+        protocol::id(first)
+    );
+    ack(&renderer, &initial);
+
+    // Mutating Frame slots queues one "display" batch on flush_display.
+    frame_a.text(text_slot, "updated".into()).unwrap();
+    frame_a.flag(hot_slot, false).unwrap();
+    renderer.flush_display().unwrap();
+    let patch_batch = batch(&renderer);
+    let display_cmd = &patch_batch["commands"][0];
+    assert_eq!(display_cmd["op"], "display");
+    assert_eq!(display_cmd["id"], protocol::id(first));
+    assert_eq!(
+        display_cmd["values"],
+        json!([[hot_slot, false], [text_slot, "updated"]])
+    );
+    ack(&renderer, &patch_batch);
+
+    // Incoming display_click validates slot against DisplayEvents and queues Event::DisplayClick.
+    assert!(
+        renderer
+            .receive(&message(
+                &renderer,
+                json!({"type":"event","node":protocol::id(first),"event":{"kind":"display_click","slot":fire_slot}}),
+            ))
+            .unwrap()
+    );
+    assert!(
+        renderer
+            .receive(&message(
+                &renderer,
+                json!({"type":"event","node":protocol::id(first),"event":{"kind":"display_click","slot":9}}),
+            ))
+            .is_err()
+    );
+    let mut inputs = Vec::new();
+    renderer.drain(&mut inputs);
+    assert_eq!(
+        inputs,
+        vec![Input::Event {
+            node: first,
+            event: Event::DisplayClick(fire_slot),
+        }]
+    );
+
+    // Disposing both instances releases the cached declaration entry.
+    renderer
+        .apply(&[
+            Mutation::Dispose { id: first },
+            Mutation::Dispose { id: second },
+        ])
+        .unwrap();
+    assert!(renderer.0.borrow().display.declarations.is_empty());
 }

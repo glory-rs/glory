@@ -1,5 +1,5 @@
 //! Document-local wire format. Core/HTML types deliberately remain unserialized.
-use glory_html::{Edit, Kind, Op, Property, Shape};
+use glory_html::{Edit, Kind, Op, Property, Shape, display::Value as DisplayValue};
 use glory_render::{Error, NodeId};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -28,7 +28,14 @@ fn property(value: Property) -> Result<Value, Error> {
         Property::RichDocument(value) => super::rich::document(&value),
     })
 }
-fn shape(shape: Shape) -> Result<Value, Error> {
+pub(super) fn display_value(value: DisplayValue) -> Value {
+    match value {
+        DisplayValue::Text(text) => json!(text),
+        DisplayValue::Flag(flag) => json!(flag),
+        DisplayValue::None => Value::Null,
+    }
+}
+fn shape(shape: Shape, display: Option<Value>) -> Result<Value, Error> {
     fn option(value: &glory_render::SelectOption) -> Value {
         json!({"key":value.key.as_str(),"label":value.label,"value":value.value,"disabled":value.disabled})
     }
@@ -74,15 +81,18 @@ fn shape(shape: Shape) -> Result<Value, Error> {
     if let Some(options) = options {
         value["options"] = options;
     }
+    if let Some(display) = display {
+        value["display"] = display;
+    }
     Ok(value)
 }
-pub fn op(op: Op) -> Result<Value, Error> {
+pub fn op(op: Op, display: Option<Value>) -> Result<Value, Error> {
     Ok(match op {
         Op::Create {
             id: node,
             shape: value,
             ..
-        } => json!({"op":"create","id":id(node),"shape":shape(value)?}),
+        } => json!({"op":"create","id":id(node),"shape":shape(value, display)?}),
         Op::Patch { id: node, edits } => {
             let edits = edits.into_iter().map(|edit| Ok(match edit {
                 Edit::Revision(revision) => json!({"kind":"revision","value":revision.to_string()}),
@@ -200,6 +210,9 @@ pub enum WireEvent {
         outcome: String,
     },
     Activate,
+    DisplayClick {
+        slot: u16,
+    },
     Drag {
         phase: String,
         x: f64,
