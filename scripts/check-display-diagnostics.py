@@ -71,6 +71,9 @@ cases = [
     ("div_href_rejected", 'fn main(){let _=g::view!{<div href="/docs"/>};}', "anchor href requires"),
     ("div_dynamic_href_rejected", 'fn main(){let _=g::view!{<div href={"/docs"}/>};}', "dynamic attributes support"),
     ("div_route_marker_rejected", 'fn main(){let _=g::view!{<div data-glory-route/>};}', "boolean attribute requires"),
+    ("ide_recovery_preserves_sibling_widget_types", widget+'fn broken()->impl Widget{g::view!{<div><Counter initial={"bad"}/><span>{1}</span>}} fn main(){}', "mismatched types"),
+    ("ide_recovery_incomplete_field_dot", 'struct S{x:i32} fn main(){let s=g::Runtime::new().scope().cage(S{x:1});let _=g::field!(s.);}', "expected"),
+    ("ide_recovery_incomplete_widget_body", 'use g::display::*; #[g::widget(g)] fn Broken(scope:&Scope)->impl Widget {let c=scope.cage(1);c.} fn main(){}', "expected"),
 ]
 (project / "src/main.rs").write_text("fn main() {}\n", encoding="utf-8")
 metadata = subprocess.run(["cargo", "metadata", "--manifest-path", str(project / "Cargo.toml"),

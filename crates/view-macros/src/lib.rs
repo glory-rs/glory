@@ -806,13 +806,273 @@ fn expand(input: Input, live: bool) -> syn::Result<Tokens> {
         quote!({static __GLORY_TEMPLATE:#api::Template=#template;#api::view(&__GLORY_TEMPLATE)#(#actions)*}),
     )
 }
+fn recover_xml_probes(
+    stream: proc_macro2::TokenStream,
+    api: &Tokens,
+    live: bool,
+    depth: usize,
+    probes: &mut Vec<Tokens>,
+) {
+    use proc_macro2::{Delimiter, TokenTree};
+    if depth > 64 {
+        return;
+    }
+    let tokens: Vec<TokenTree> = stream.into_iter().collect();
+    let mut i = 0;
+    while i < tokens.len() {
+        match &tokens[i] {
+            TokenTree::Group(group) if group.delimiter() == Delimiter::Brace => {
+                let inner = group.stream();
+                probes.push(quote!({ let _ = { #inner }; }));
+                i += 1;
+            }
+            TokenTree::Punct(p) if p.as_char() == '<' => {
+                i += 1;
+                if i >= tokens.len() {
+                    break;
+                }
+                // Closing tag `</...>` or fragment `<>`
+                if matches!(&tokens[i], TokenTree::Punct(p) if p.as_char() == '/' || p.as_char() == '>')
+                {
+                    while i < tokens.len()
+                        && !matches!(&tokens[i], TokenTree::Punct(p) if p.as_char() == '>')
+                    {
+                        i += 1;
+                    }
+                    i += 1;
+                    continue;
+                }
+                // Optional `<{factory} ...>` or `<Path::Tag ...>`
+                let mut factory_tokens: Option<Tokens> = None;
+                let mut tag_tokens = Tokens::new();
+                let mut is_widget;
+                if let TokenTree::Group(group) = &tokens[i]
+                    && group.delimiter() == Delimiter::Brace
+                {
+                    let inner = group.stream();
+                    if syn::parse2::<syn::Block>(quote!({ #inner })).is_ok() {
+                        factory_tokens = Some(quote!({ #inner }));
+                    } else {
+                        probes.push(quote!({ #inner }));
+                    }
+                    is_widget = true;
+                    i += 1;
+                } else if let TokenTree::Ident(first) = &tokens[i] {
+                    let first_str = first.to_string();
+                    is_widget = first_str.starts_with(char::is_uppercase);
+                    first.to_tokens(&mut tag_tokens);
+                    i += 1;
+                    while i + 2 < tokens.len()
+                        && matches!(&tokens[i], TokenTree::Punct(p) if p.as_char() == ':')
+                        && matches!(&tokens[i + 1], TokenTree::Punct(p) if p.as_char() == ':')
+                        && matches!(&tokens[i + 2], TokenTree::Ident(_))
+                    {
+                        is_widget = true;
+                        tokens[i].to_tokens(&mut tag_tokens);
+                        tokens[i + 1].to_tokens(&mut tag_tokens);
+                        tokens[i + 2].to_tokens(&mut tag_tokens);
+                        i += 3;
+                    }
+                } else {
+                    continue;
+                }
+
+                let tag_str = tag_tokens.to_string().replace(' ', "");
+                let plain_widget = live
+                    && is_widget
+                    && !matches!(tag_str.as_str(), "Each" | "Show" | "Content")
+                    && (factory_tokens.is_some() || !tag_tokens.is_empty());
+                let mut widget_init = factory_tokens.clone().unwrap_or_else(
+                    || quote!(<#tag_tokens as ::core::default::Default>::default()),
+                );
+                let mut widget_setters = Vec::new();
+                let mut build_widget_probe = plain_widget
+                    && (factory_tokens.is_some() || syn::parse2::<syn::Path>(tag_tokens).is_ok());
+
+                // Scan attributes until `>`, `/`, or another `<`
+                while i < tokens.len() {
+                    if let TokenTree::Punct(p) = &tokens[i]
+                        && matches!(p.as_char(), '>' | '/' | '<')
+                    {
+                        break;
+                    }
+                    let TokenTree::Ident(attr_first) = &tokens[i] else {
+                        if let TokenTree::Group(g) = &tokens[i]
+                            && g.delimiter() == Delimiter::Brace
+                        {
+                            let inner = g.stream();
+                            probes.push(quote!({ #inner }));
+                        }
+                        i += 1;
+                        continue;
+                    };
+                    let span = attr_first.span();
+                    let mut name = attr_first.to_string();
+                    i += 1;
+                    while i + 1 < tokens.len()
+                        && matches!(&tokens[i], TokenTree::Punct(p) if matches!(p.as_char(), '-' | ':'))
+                        && matches!(&tokens[i + 1], TokenTree::Ident(_))
+                    {
+                        if let (TokenTree::Punct(sep), TokenTree::Ident(part)) =
+                            (&tokens[i], &tokens[i + 1])
+                        {
+                            name.push(sep.as_char());
+                            name.push_str(&part.to_string());
+                        }
+                        i += 2;
+                    }
+                    if i < tokens.len()
+                        && matches!(&tokens[i], TokenTree::Punct(p) if p.as_char() == '=')
+                    {
+                        i += 1;
+                        if i < tokens.len() {
+                            match &tokens[i] {
+                                TokenTree::Group(group)
+                                    if group.delimiter() == Delimiter::Brace =>
+                                {
+                                    let inner = group.stream();
+                                    let parsed_ok =
+                                        syn::parse2::<syn::Block>(quote!({ #inner })).is_ok();
+                                    if build_widget_probe && parsed_ok {
+                                        if name == "init" && factory_tokens.is_none() {
+                                            widget_init = quote!({ #inner });
+                                        } else if let Some(ev) = name.strip_prefix("on:")
+                                            && let Ok(mut ev_ident) = syn::parse_str::<Ident>(ev)
+                                        {
+                                            ev_ident.set_span(span);
+                                            widget_setters.push(quote_spanned!(span=> .on(#api::events::#ev_ident, { #inner })));
+                                        } else {
+                                            let method =
+                                                if name == "children" { "fill" } else { &name };
+                                            if let Ok(mut m_ident) = syn::parse_str::<Ident>(method)
+                                            {
+                                                m_ident.set_span(span);
+                                                widget_setters.push(
+                                                    quote_spanned!(span=> .#m_ident({ #inner })),
+                                                );
+                                            } else {
+                                                probes.push(quote!({ let _ = { #inner }; }));
+                                            }
+                                        }
+                                    } else {
+                                        build_widget_probe = false;
+                                        probes.push(quote!({ #inner }));
+                                    }
+                                    i += 1;
+                                }
+                                TokenTree::Literal(lit) => {
+                                    if build_widget_probe {
+                                        let method =
+                                            if name == "children" { "fill" } else { &name };
+                                        if !name.starts_with("on:")
+                                            && name != "init"
+                                            && let Ok(mut m_ident) = syn::parse_str::<Ident>(method)
+                                        {
+                                            m_ident.set_span(span);
+                                            widget_setters
+                                                .push(quote_spanned!(span=> .#m_ident(#lit)));
+                                        }
+                                    }
+                                    i += 1;
+                                }
+                                _ => {}
+                            }
+                        }
+                    } else if build_widget_probe
+                        && !name.contains(':')
+                        && !name.contains('-')
+                        && name != "init"
+                        && let Ok(mut m_ident) = syn::parse_str::<Ident>(&name)
+                    {
+                        m_ident.set_span(span);
+                        widget_setters.push(quote_spanned!(span=> .#m_ident()));
+                    }
+                }
+                if build_widget_probe {
+                    probes.push(quote!({ let _ = (#widget_init) #(#widget_setters)*; }));
+                }
+                if i < tokens.len()
+                    && matches!(&tokens[i], TokenTree::Punct(p) if p.as_char() == '/')
+                {
+                    i += 1;
+                }
+                if i < tokens.len()
+                    && matches!(&tokens[i], TokenTree::Punct(p) if p.as_char() == '>')
+                {
+                    i += 1;
+                }
+            }
+            TokenTree::Group(group) => {
+                recover_xml_probes(group.stream(), api, live, depth + 1, probes);
+                i += 1;
+            }
+            _ => {
+                i += 1;
+            }
+        }
+    }
+}
+
+fn recover_view(input: Tokens, live: bool, error: syn::Error) -> Tokens {
+    struct Header {
+        api: Tokens,
+        rest: Tokens,
+    }
+    impl Parse for Header {
+        fn parse(input: ParseStream<'_>) -> syn::Result<Self> {
+            let content;
+            parenthesized!(content in input);
+            let api = content.parse()?;
+            input.parse::<Token![;]>()?;
+            let rest = input.parse()?;
+            Ok(Self { api, rest })
+        }
+    }
+    let errors = error.into_compile_error();
+    let Ok(header) = syn::parse2::<Header>(input) else {
+        return quote!({#errors});
+    };
+    let api = header.api;
+    let mut probes = Vec::new();
+    recover_xml_probes(header.rest, &api, live, 0, &mut probes);
+    if live {
+        let probe_block = (!probes.is_empty()).then(|| {
+            quote! {
+                #[allow(unreachable_code, unused_variables, unused_must_use, clippy::all)]
+                if false {
+                    let _ = || {
+                        #(#probes)*
+                    };
+                }
+            }
+        });
+        quote!({
+            #errors
+            #probe_block
+            #api::empty()
+        })
+    } else {
+        let probe_block = (!probes.is_empty()).then(|| {
+            quote! {
+                #[allow(unreachable_code, unused_variables, unused_must_use, clippy::all)]
+                const _: fn() = || {
+                    #(#probes)*
+                };
+            }
+        });
+        quote!({
+            #errors
+            #probe_block
+            #api::Template::new(&[])
+        })
+    }
+}
+
 fn run(input: TokenStream, live: bool) -> TokenStream {
+    let raw: Tokens = input.clone().into();
     syn::parse::<Input>(input)
         .and_then(|i| expand(i, live))
-        .unwrap_or_else(|e| {
-            let errors = e.into_compile_error();
-            quote!({#errors})
-        })
+        .unwrap_or_else(|e| recover_view(raw, live, e))
         .into()
 }
 #[proc_macro]
@@ -825,34 +1085,81 @@ pub fn expand_template(input: TokenStream) -> TokenStream {
 }
 #[proc_macro]
 pub fn expand_field(input: TokenStream) -> TokenStream {
-    struct FieldInput {
-        expr: Expr,
+    struct RawField {
+        rest: Tokens,
     }
-    impl Parse for FieldInput {
+    impl Parse for RawField {
         fn parse(input: ParseStream<'_>) -> syn::Result<Self> {
             let api;
             parenthesized!(api in input);
             let _: Tokens = api.parse()?;
             input.parse::<Token![;]>()?;
             Ok(Self {
-                expr: input.parse()?,
+                rest: input.parse()?,
             })
         }
     }
-    let result=syn::parse::<FieldInput>(input).and_then(|input|{
-        let Expr::Field(expr)=input.expr else{return Err(syn::Error::new(Span::call_site(),"field! requires handle.named_field"))};
-        let syn::Member::Named(member)=expr.member else{return Err(syn::Error::new(expr.span(),"field! requires a named struct field"))};
-        let name=LitStr::new(&member.to_string(),member.span());let base=expr.base;
+    let raw: Tokens = input.into();
+    let Ok(parsed) = syn::parse2::<RawField>(raw) else {
+        return syn::Error::new(Span::call_site(), "invalid field! invocation")
+            .into_compile_error()
+            .into();
+    };
+    let rest = parsed.rest;
+    let result = syn::parse2::<Expr>(rest.clone()).and_then(|expr| {
+        let Expr::Field(expr) = expr else {
+            return Err(syn::Error::new(
+                Span::call_site(),
+                "field! requires handle.named_field",
+            ));
+        };
+        let syn::Member::Named(member) = expr.member else {
+            return Err(syn::Error::new(
+                expr.span(),
+                "field! requires a named struct field",
+            ));
+        };
+        let name = LitStr::new(&member.to_string(), member.span());
+        let base = expr.base;
         Ok(quote!({let __glory_field_base=&#base;__glory_field_base.field(#name,|__value|&__value.#member,|__value|&mut __value.#member)}))
     });
-    result.unwrap_or_else(|e| e.into_compile_error()).into()
+    result
+        .unwrap_or_else(|e| {
+            let err = e.into_compile_error();
+            if rest.is_empty() {
+                err
+            } else {
+                quote!({
+                    #err
+                    #[allow(unreachable_code, unused_variables, unused_must_use, clippy::all)]
+                    if false {
+                        let _ = || { #rest };
+                    }
+                })
+            }
+        })
+        .into()
 }
 mod widget;
 #[proc_macro_attribute]
 pub fn widget(args: TokenStream, item: TokenStream) -> TokenStream {
-    widget::expand(args.into(), item.into())
-        .unwrap_or_else(|e| e.into_compile_error())
-        .into()
+    let args_tokens: Tokens = args.into();
+    let item_tokens: Tokens = item.into();
+    match widget::expand(args_tokens, item_tokens.clone()) {
+        Ok(expanded) => expanded.into(),
+        Err(error) => {
+            let err = error.into_compile_error();
+            if syn::parse2::<syn::ItemFn>(item_tokens.clone()).is_err() {
+                quote! {
+                    #err
+                    #item_tokens
+                }
+                .into()
+            } else {
+                err.into()
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -887,5 +1194,30 @@ mod tests {
         assert_eq!(live.matches(". bind").count(), 1);
         assert_eq!(live.matches(". watch").count(), 1);
         assert_eq!(live.matches(". on_click").count(), 1);
+    }
+    #[test]
+    fn recovery_preserves_partial_widget_chains_and_incomplete_expressions_with_compile_error() {
+        let raw: Tokens = r#"(api);<div><Counter initial={state.count}/><span>{state.}</span>"#
+            .parse()
+            .unwrap();
+        let Err(err) = syn::parse2::<Input>(raw.clone()) else {
+            panic!("expected parse error");
+        };
+        let recovered = recover_view(raw, true, err).to_string();
+        assert!(recovered.contains("compile_error !"));
+        assert!(recovered.contains("Counter"));
+        assert!(recovered.contains(". initial"));
+        assert!(recovered.contains("state . count"));
+        assert!(recovered.contains("state ."));
+        assert!(recovered.contains("api :: empty ()"));
+
+        let tmpl_raw: Tokens = r#"(api);<div><field slot={SLOT}"#.parse().unwrap();
+        let Err(tmpl_err) = syn::parse2::<Input>(tmpl_raw.clone()) else {
+            panic!("expected parse error");
+        };
+        let tmpl_recovered = recover_view(tmpl_raw, false, tmpl_err).to_string();
+        assert!(tmpl_recovered.contains("compile_error !"));
+        assert!(tmpl_recovered.contains("SLOT"));
+        assert!(tmpl_recovered.contains("Template :: new"));
     }
 }
