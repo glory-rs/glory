@@ -185,7 +185,9 @@ pub fn style(style: &Style) -> String {
             .into(),
         );
     }
-    if let Some(value) = style.display {
+    if let Some(value) = style.display
+        && (style.line_clamp.is_none() || value == Display::None)
+    {
         declaration(
             "display",
             match value {
@@ -245,7 +247,14 @@ pub fn style(style: &Style) -> String {
         }
     }
     for (name, value) in [
-        ("color", style.color),
+        (
+            "color",
+            if style.text_gradient.is_some() {
+                None
+            } else {
+                style.color
+            },
+        ),
         ("background-color", style.background),
         ("border-color", style.border_color),
     ] {
@@ -253,7 +262,9 @@ pub fn style(style: &Style) -> String {
             declaration(name, color(value));
         }
     }
-    if let Some(value) = &style.background_image {
+    if let Some(value) = &style.background_image
+        && style.text_gradient.is_none()
+    {
         declaration(
             "background-image",
             format!(
@@ -313,7 +324,9 @@ pub fn style(style: &Style) -> String {
         );
     }
     if let Some(value) = style.line_clamp {
-        declaration("display", "-webkit-box".into());
+        if style.display != Some(Display::None) {
+            declaration("display", "-webkit-box".into());
+        }
         declaration("-webkit-box-orient", "vertical".into());
         declaration("-webkit-line-clamp", value.to_string());
         declaration("overflow", "hidden".into());
@@ -352,22 +365,24 @@ pub fn style(style: &Style) -> String {
             .into(),
         );
     }
-    for (name, value) in [
-        ("overflow-x", style.overflow_x),
-        ("overflow-y", style.overflow_y),
-    ] {
-        if let Some(value) = value {
-            declaration(
-                name,
-                match value {
-                    Overflow::Visible => "visible",
-                    Overflow::Hidden => "hidden",
-                    Overflow::Clip => "clip",
-                    Overflow::Auto => "auto",
-                    Overflow::Scroll => "scroll",
-                }
-                .into(),
-            );
+    if style.line_clamp.is_none() {
+        for (name, value) in [
+            ("overflow-x", style.overflow_x),
+            ("overflow-y", style.overflow_y),
+        ] {
+            if let Some(value) = value {
+                declaration(
+                    name,
+                    match value {
+                        Overflow::Visible => "visible",
+                        Overflow::Hidden => "hidden",
+                        Overflow::Clip => "clip",
+                        Overflow::Auto => "auto",
+                        Overflow::Scroll => "scroll",
+                    }
+                    .into(),
+                );
+            }
         }
     }
     if let Some(value) = style.align {

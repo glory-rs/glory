@@ -485,6 +485,22 @@ impl Style {
         self.margin = Some(value);
         self
     }
+    pub fn grow(mut self, value: f64) -> Self {
+        self.grow = Some(value);
+        self
+    }
+    pub fn shrink(mut self, value: f64) -> Self {
+        self.shrink = Some(value);
+        self
+    }
+    pub fn align(mut self, value: Align) -> Self {
+        self.align = Some(value);
+        self
+    }
+    pub fn justify(mut self, value: Justify) -> Self {
+        self.justify = Some(value);
+        self
+    }
     pub fn overflow_x(mut self, value: Overflow) -> Self {
         self.overflow_x = Some(value);
         self
@@ -497,8 +513,24 @@ impl Style {
         self.scroll_anchor = Some(value);
         self
     }
+    pub fn color(mut self, value: Color) -> Self {
+        self.color = Some(value);
+        self
+    }
+    pub fn background(mut self, value: Color) -> Self {
+        self.background = Some(value);
+        self
+    }
     pub fn background_image(mut self, value: LinearGradient) -> Self {
         self.background_image = Some(value);
+        self
+    }
+    pub fn font_size(mut self, value: f64) -> Self {
+        self.font_size = Some(value);
+        self
+    }
+    pub fn line_height(mut self, value: f64) -> Self {
+        self.line_height = Some(value);
         self
     }
 
