@@ -88,6 +88,22 @@ fn check_style(style: &glory_render::style::Style) -> Result<(), Error> {
         })
 }
 
+fn check_image(
+    node: glory_render::DescriptorView<'_>,
+    patch: Option<&glory_render::Patch>,
+) -> Result<(), Error> {
+    if patch.is_none()
+        && let glory_render::Props::Image(image) = node.props
+        && (!image.responsive.candidates.is_empty()
+            || image.loading == glory_render::ImageLoading::Lazy)
+    {
+        return Err(Error::Unsupported(
+            "native images do not support responsive source selection or lazy loading",
+        ));
+    }
+    Ok(())
+}
+
 // The pinned organization fork provides real viewport layout/paint/hit roots.
 // Widen only the Layer kinds whose focus/input driver is implemented here.
 fn check_layer<'a>(
@@ -1610,15 +1626,7 @@ impl Render for Renderer {
         node: glory_render::DescriptorView<'_>,
         patch: Option<&glory_render::Patch>,
     ) -> Result<(), Error> {
-        if patch.is_none()
-            && let glory_render::Props::Image(image) = node.props
-            && (!image.responsive.candidates.is_empty()
-                || image.loading == glory_render::ImageLoading::Lazy)
-        {
-            return Err(Error::Unsupported(
-                "native images do not support responsive source selection or lazy loading",
-            ));
-        }
+        check_image(node, patch)?;
         check_layer(node, patch)?;
         let files_enabled = self.capabilities().files;
         check_mode(node, patch, files_enabled)?;
@@ -1709,6 +1717,7 @@ impl Render for Renderer {
                 match mutation {
                     Mutation::CreatePlan { plan, .. } => {
                         for node in plan.nodes() {
+                            check_image(node.descriptor.view(), None)?;
                             check_layer(&node.descriptor, None)?;
                             check_mode(&node.descriptor, None, files_enabled)?;
                             graphic::check(node.descriptor.view(), None)?;
@@ -1716,6 +1725,7 @@ impl Render for Renderer {
                         }
                     }
                     Mutation::Create { node, .. } => {
+                        check_image(node.view(), None)?;
                         check_layer(node, None)?;
                         check_mode(node, None, files_enabled)?;
                         graphic::check(node.view(), None)?;
@@ -2420,5 +2430,54 @@ mod scroll_invalidation_tests {
         renderer.inspect(|doc| {
             assert!(doc.get_node(engine).unwrap().final_layout().padding.top >= 11.)
         });
+    }
+
+    #[test]
+    fn direct_apply_rejects_responsive_and_lazy_images_matching_preflight() {
+        let runtime = glory_render::RuntimeId::new();
+        let mut ids = glory_render::NodeIds::new(runtime);
+        let mut renderer = Renderer::new(runtime);
+        let mut lazy =
+            glory_render::Descriptor::new(glory_render::Props::Image(glory_render::ImageProps {
+                source: "https://example.com/a.png".into(),
+                loading: glory_render::ImageLoading::Lazy,
+                ..Default::default()
+            }));
+        assert!(renderer.preflight(lazy.view(), None).is_err());
+        assert!(
+            renderer
+                .apply(&[Mutation::Create {
+                    id: ids.allocate(),
+                    node: Box::new(lazy.clone()),
+                }])
+                .is_err()
+        );
+        if let glory_render::Props::Image(ref mut image) = lazy.props {
+            image.loading = glory_render::ImageLoading::Eager;
+            image
+                .responsive
+                .candidates
+                .push(glory_render::ImageCandidate {
+                    source: "https://example.com/a-2x.png".into(),
+                    width: 640,
+                });
+            image.responsive.sizes.push(glory_render::ImageSizeHint {
+                max_viewport_width: None,
+                slot: glory_render::ImageSlotSize::Pixels(320),
+            });
+        }
+        let plan = glory_render::Plan::new(vec![glory_render::PlanNode {
+            parent: None,
+            descriptor: lazy,
+        }])
+        .unwrap();
+        assert!(
+            renderer
+                .apply(&[Mutation::CreatePlan {
+                    plan,
+                    ids: vec![ids.allocate()],
+                }])
+                .is_err()
+        );
     }
 }

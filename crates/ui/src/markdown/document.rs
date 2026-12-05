@@ -33,7 +33,6 @@ pub struct Edit {
 /// Executable and protocol-relative destinations are never activated by preview.
 /// Relative paths and fragments remain useful for application-owned resources.
 pub fn safe_destination(value: &str) -> bool {
-    let value = value.trim();
     if value.is_empty()
         || value.chars().any(|c| c.is_control() || c.is_whitespace())
         || value.starts_with("//")
@@ -45,12 +44,14 @@ pub fn safe_destination(value: &str) -> bool {
     match first.split_once(':') {
         None => true,
         Some((scheme, _)) => {
-            value
-                .split_once(':')
-                .is_some_and(|(_, rest)| !rest.is_empty())
-                && ["http", "https", "mailto"]
-                    .iter()
-                    .any(|allowed| scheme.eq_ignore_ascii_case(allowed))
+            let (_, rest) = value.split_once(':').unwrap_or_default();
+            if scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https") {
+                rest.starts_with("//") && rest.len() > 2
+            } else if scheme.eq_ignore_ascii_case("mailto") {
+                !rest.is_empty()
+            } else {
+                false
+            }
         }
     }
 }
@@ -97,6 +98,39 @@ fn delimiter(value: &str, ch: char, minimum: usize) -> String {
     let longest = value.split(|c| c != ch).map(str::len).max().unwrap_or(0);
     ch.to_string().repeat(minimum.max(longest + 1))
 }
+fn is_single_inline_span(content: &str, marker: &str) -> bool {
+    use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
+    let mut paragraphs = 0usize;
+    let mut matched = false;
+    for (event, range) in Parser::new_ext(content, Options::ENABLE_STRIKETHROUGH).into_offset_iter()
+    {
+        match event {
+            Event::Start(Tag::Paragraph) => {
+                paragraphs += 1;
+                if paragraphs > 1 || range != (0..content.len()) {
+                    return false;
+                }
+            }
+            Event::End(TagEnd::Paragraph) => {}
+            Event::Start(tag) => {
+                let kind_matches = matches!(
+                    (marker, tag),
+                    ("*", Tag::Emphasis) | ("**", Tag::Strong) | ("~~", Tag::Strikethrough)
+                );
+                if kind_matches
+                    && range.start + range.end == content.len()
+                    && content[..range.start].bytes().all(|b| b == b'*')
+                    && content[range.end..].bytes().all(|b| b == b'*')
+                {
+                    matched = true;
+                }
+            }
+            _ => {}
+        }
+    }
+    paragraphs == 1 && matched
+}
+
 fn wrap(source: &str, range: std::ops::Range<usize>, marker: &str) -> Result<Edit, Error> {
     let start = range.start;
     let end = range.end;
@@ -117,7 +151,10 @@ fn wrap(source: &str, range: std::ops::Range<usize>, marker: &str) -> Result<Edi
         );
     }
     let content = &source[range.clone()];
-    if content.len() >= marker.len() * 2 && active(content, content) {
+    if content.len() >= marker.len() * 2
+        && active(content, content)
+        && is_single_inline_span(content, marker)
+    {
         let inner = &content[marker.len()..content.len() - marker.len()];
         return replace(source, range, inner, 0..inner.len());
     }
@@ -479,6 +516,10 @@ mod tests {
             "//tracker.test/x",
             "a\\b",
             "java\nscript:x",
+            " https://example.com",
+            "https://example.com\n",
+            "http:relative",
+            "https://",
         ] {
             assert!(!safe_destination(url), "{url}");
         }
@@ -508,6 +549,60 @@ mod tests {
                 &Command::Bold
             )
             .is_err()
+        );
+        assert!(
+            edit(
+                "safe",
+                all("safe"),
+                &Command::Link {
+                    destination: "https://example.com\n".into()
+                }
+            )
+            .is_err()
+        );
+        assert_eq!(
+            edit(
+                "**foo** and **bar**",
+                all("**foo** and **bar**"),
+                &Command::Bold
+            )
+            .unwrap()
+            .value,
+            "****foo** and **bar****"
+        );
+        assert_eq!(
+            edit("*foo* and *bar*", all("*foo* and *bar*"), &Command::Italic)
+                .unwrap()
+                .value,
+            "**foo* and *bar**"
+        );
+        assert_eq!(
+            edit("***word***", all("***word***"), &Command::Italic)
+                .unwrap()
+                .value,
+            "**word**"
+        );
+        assert_eq!(
+            edit("***word***", all("***word***"), &Command::Bold)
+                .unwrap()
+                .value,
+            "*word*"
+        );
+        assert_eq!(
+            edit("*a \\* b*", all("*a \\* b*"), &Command::Italic)
+                .unwrap()
+                .value,
+            "a \\* b"
+        );
+        assert_eq!(
+            edit(
+                "**use `**` here**",
+                all("**use `**` here**"),
+                &Command::Bold
+            )
+            .unwrap()
+            .value,
+            "use `**` here"
         );
     }
     #[test]
