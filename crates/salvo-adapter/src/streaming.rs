@@ -12,6 +12,13 @@ use salvo::Response;
 use salvo::http::{HeaderValue, header};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, mpsc, oneshot};
 
+/// Standard HTTP response headers required for unbuffered progressive HTML streaming.
+pub const STREAM_HEADERS: [(&str, &str); 3] = [
+    ("content-type", "text/html; charset=utf-8"),
+    ("cache-control", "no-store"),
+    ("x-accel-buffering", "no"),
+];
+
 /// Document and bootstrap configuration. Serve `glory_web::STREAM_SCRIPT` at
 /// `bootstrap.script_url` under the application's CSP. Hydration is optional.
 #[derive(Clone, Debug)]
@@ -187,18 +194,18 @@ impl StreamRenderer {
         })
     }
 
-    /// Construct the Stream, Resources and UI inside `factory` on the worker.
-    /// Captures must be Send; the UI and its resource futures need not be.
+    /// Construct the Stream, Resources and UI inside `factory` on the worker
+    /// and return a framework-agnostic pull-driven HTML chunk stream.
     ///
+    /// Captures must be `Send`; the UI and its resource futures need not be.
     /// Returns only after shell serialization succeeds, before polling any
-    /// resource loader. Startup failures can still become an HTTP error response.
-    /// Later failures are body errors and terminate the transport, never a false
-    /// successful End. Middleware/proxies must preserve incremental flushing.
-    pub async fn render(
+    /// resource loader. Pair with [`STREAM_HEADERS`] when integrating with custom
+    /// `http` / `http-body` / Tower servers.
+    pub async fn render_body(
         &self,
         page: StreamPage,
         factory: impl FnOnce() -> Result<SsrStream, glory_ssr::stream::Error> + Send + 'static,
-    ) -> Result<Response, StreamError> {
+    ) -> Result<StreamBody, StreamError> {
         // Validate all outer configuration before executing application code.
         let mut opening = page.document.opening_html().map_err(StreamError::Ui)?;
         opening.push_str(&page.bootstrap.head_script().map_err(StreamError::Render)?);
@@ -238,6 +245,28 @@ impl StreamRenderer {
         });
         self.pool.dispatch(job).map_err(StreamError::Io)?;
         let first = initial.await.map_err(|_| StreamError::WorkerStopped)??;
+        Ok(StreamBody {
+            first: Some(first),
+            demand: Some(demand),
+            pending: None,
+            done: false,
+            terminal,
+        })
+    }
+
+    /// Construct the Stream, Resources and UI inside `factory` on the worker.
+    /// Captures must be Send; the UI and its resource futures need not be.
+    ///
+    /// Returns only after shell serialization succeeds, before polling any
+    /// resource loader. Startup failures can still become an HTTP error response.
+    /// Later failures are body errors and terminate the transport, never a false
+    /// successful End. Middleware/proxies must preserve incremental flushing.
+    pub async fn render(
+        &self,
+        page: StreamPage,
+        factory: impl FnOnce() -> Result<SsrStream, glory_ssr::stream::Error> + Send + 'static,
+    ) -> Result<Response, StreamError> {
+        let body = self.render_body(page, factory).await?;
         let mut response = super::html_headers();
         response
             .headers_mut()
@@ -245,13 +274,7 @@ impl StreamRenderer {
         response
             .headers_mut()
             .insert("x-accel-buffering", HeaderValue::from_static("no"));
-        response.stream(Body {
-            first: Some(first),
-            demand: Some(demand),
-            pending: None,
-            done: false,
-            terminal,
-        });
+        response.stream(body);
         Ok(response)
     }
 }
@@ -429,14 +452,30 @@ async fn serve(
     // SsrStream::drop cancels its App and all resource futures here, locally.
 }
 
-struct Body {
+/// Pull-driven HTML chunk stream backed by an admitted `!Send` worker.
+///
+/// Requests at most one frame per poll cycle; dropping cancels pending worker
+/// work and releases the admission permit after local UI teardown.
+pub struct StreamBody {
     first: Option<String>,
     demand: Option<mpsc::Sender<Reply>>,
     pending: Option<oneshot::Receiver<Result<Chunk, StreamError>>>,
     done: bool,
     terminal: Terminal,
 }
-impl Body {
+impl std::fmt::Debug for StreamBody {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("StreamBody")
+            .field("done", &self.done)
+            .finish()
+    }
+}
+impl StreamBody {
+    /// Returns `true` once the terminal `End` frame (or a terminal error) has completed.
+    pub fn is_done(&self) -> bool {
+        self.done
+    }
+
     fn stopped(&self) -> StreamError {
         self.terminal
             .lock()
@@ -450,7 +489,7 @@ impl Body {
         self.demand = None;
     }
 }
-impl Stream for Body {
+impl Stream for StreamBody {
     type Item = Result<String, StreamError>;
     fn poll_next(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<Option<Self::Item>> {
         let this = self.get_mut();
