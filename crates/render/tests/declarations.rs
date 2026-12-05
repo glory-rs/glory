@@ -198,3 +198,118 @@ fn declarations_release_options_after_the_last_memory_without_retaining_instance
     assert_eq!(staged.len(), 0);
     assert_eq!(committed.len(), 0);
 }
+
+#[test]
+fn plan_and_memory_enforce_identical_parent_and_ancestor_context_rules() {
+    let mut separator = Descriptor::new(Props::View);
+    separator.role = Some(Role::Separator);
+
+    let mut form = Descriptor::new(Props::View);
+    form.semantics = Some(Box::new(Semantics {
+        field_part: Some(FieldPart::Form),
+        ..Semantics::default()
+    }));
+
+    let mut fieldset = Descriptor::new(Props::View);
+    fieldset.semantics = Some(Box::new(Semantics {
+        field_part: Some(FieldPart::Fieldset),
+        ..Semantics::default()
+    }));
+
+    let mut legend = Descriptor::new(Props::View);
+    legend.semantics = Some(Box::new(Semantics {
+        field_part: Some(FieldPart::Legend),
+        ..Semantics::default()
+    }));
+
+    let mut tooltip = Descriptor::new(Props::View);
+    tooltip.role = Some(Role::Tooltip);
+
+    let button = Descriptor::new(Props::Button(ButtonProps::default()));
+    let leaf_text = Descriptor::new(Props::Text(TextProps::default()));
+
+    for (parent_desc, child_desc) in [
+        (separator, Descriptor::new(Props::View)),
+        (Descriptor::new(Props::View), legend.clone()),
+        (leaf_text, Descriptor::new(Props::View)),
+        (form.clone(), form),
+        (button.clone(), button.clone()),
+        (tooltip, button),
+    ] {
+        let plan_err = Plan::new(vec![
+            PlanNode {
+                parent: None,
+                descriptor: parent_desc.clone(),
+            },
+            PlanNode {
+                parent: Some(0),
+                descriptor: child_desc.clone(),
+            },
+        ])
+        .unwrap_err();
+
+        let runtime = RuntimeId::new();
+        let mut ids = NodeIds::new(runtime);
+        let mut tree = Memory::new(runtime);
+        let parent_id = ids.allocate();
+        let child_id = ids.allocate();
+        tree.apply(&[
+            Mutation::Create {
+                id: parent_id,
+                node: Box::new(parent_desc),
+            },
+            Mutation::Place {
+                id: parent_id,
+                parent: None,
+                before: None,
+            },
+            Mutation::Create {
+                id: child_id,
+                node: Box::new(child_desc),
+            },
+        ])
+        .unwrap();
+        let memory_err = tree
+            .apply(&[Mutation::Place {
+                id: child_id,
+                parent: Some(parent_id),
+                before: None,
+            }])
+            .unwrap_err();
+
+        assert_eq!(plan_err, memory_err);
+    }
+
+    // A Legend-rooted Plan remains valid when placed directly inside a live Fieldset.
+    let legend_plan = Plan::new(vec![PlanNode {
+        parent: None,
+        descriptor: legend,
+    }])
+    .unwrap();
+    let runtime = RuntimeId::new();
+    let mut ids = NodeIds::new(runtime);
+    let mut tree = Memory::new(runtime);
+    let fs_id = ids.allocate();
+    let lg_id = ids.allocate();
+    tree.apply(&[
+        Mutation::Create {
+            id: fs_id,
+            node: Box::new(fieldset),
+        },
+        Mutation::Place {
+            id: fs_id,
+            parent: None,
+            before: None,
+        },
+        Mutation::CreatePlan {
+            plan: legend_plan,
+            ids: vec![lg_id],
+        },
+        Mutation::Place {
+            id: lg_id,
+            parent: Some(fs_id),
+            before: None,
+        },
+    ])
+    .unwrap();
+}

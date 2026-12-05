@@ -140,25 +140,13 @@ impl Plan {
                     boxed_parent.is_none(),
                 )?;
             }
-            let (interactive, button, form, tooltip) = match parent {
-                None if index == 0 => (false, false, false, false),
+            let context = match parent {
+                None if index == 0 => AncestorContext::NONE,
                 Some(parent) if parent < index => {
-                    if nodes[parent].descriptor.view().role == Some(crate::Role::Separator) {
-                        return Err(Error::InvalidProps(
-                            "passive separators cannot contain children",
-                        ));
-                    }
-                    if nodes[index].descriptor.view().field_part() == Some(crate::FieldPart::Legend)
-                        && nodes[parent].descriptor.view().field_part()
-                            != Some(crate::FieldPart::Fieldset)
-                    {
-                        return Err(Error::InvalidPlacement(
-                            "legend requires a direct fieldset parent",
-                        ));
-                    }
-                    if !nodes[parent].descriptor.view().props.accepts_children() {
-                        return Err(Error::InvalidProps("leaf widget cannot contain children"));
-                    }
+                    let parent_view = nodes[parent].descriptor.view();
+                    validate_separator_parent(parent_view)?;
+                    validate_legend_parent(nodes[index].descriptor.view(), Some(parent_view))?;
+                    validate_parent_accepts_children(parent_view)?;
                     contexts[parent]
                 }
                 _ => {
@@ -170,30 +158,13 @@ impl Plan {
             let descriptor = &mut nodes[index].descriptor;
             descriptor.normalize_input()?;
             descriptor.validate()?;
-            if form && descriptor.field_part() == Some(crate::FieldPart::Form) {
-                return Err(Error::InvalidPlacement("forms cannot be nested"));
-            }
-            validate_context(descriptor.view(), interactive, button, tooltip)?;
+            context.validate_descendant(descriptor.view(), true)?;
             if let Some(name) = descriptor.semantic_id()
                 && !names.insert(name.clone())
             {
                 return Err(Error::InvalidProps("duplicate semantic id"));
             }
-            contexts.push((
-                interactive
-                    || descriptor.props.interactive()
-                    || matches!(
-                        descriptor.field_part(),
-                        Some(crate::FieldPart::Label | crate::FieldPart::Legend)
-                    ),
-                button || matches!(descriptor.props, Props::Button(_) | Props::File(_)),
-                form || descriptor.field_part() == Some(crate::FieldPart::Form),
-                tooltip
-                    || matches!(
-                        descriptor.role,
-                        Some(crate::Role::Tooltip | crate::Role::ProgressBar | crate::Role::Slider)
-                    ),
-            ));
+            contexts.push(context.extend(descriptor.view()));
         }
         let plan = Self(Rc::new(Declaration::new(nodes)));
         crate::choice::validate_plan_owners(&plan, None, true)?;
@@ -254,6 +225,88 @@ impl Hash for Plan {
     fn hash<H: Hasher>(&self, state: &mut H) {
         self.identity().hash(state);
     }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct AncestorContext {
+    pub interactive: bool,
+    pub button: bool,
+    pub form: bool,
+    pub tooltip: bool,
+}
+
+impl AncestorContext {
+    pub const NONE: Self = Self {
+        interactive: false,
+        button: false,
+        form: false,
+        tooltip: false,
+    };
+
+    pub fn extend(self, ancestor: crate::DescriptorView<'_>) -> Self {
+        Self {
+            interactive: self.interactive
+                || ancestor.props.interactive()
+                || matches!(
+                    ancestor.field_part(),
+                    Some(crate::FieldPart::Label | crate::FieldPart::Legend)
+                ),
+            button: self.button || matches!(ancestor.props, Props::Button(_) | Props::File(_)),
+            form: self.form || ancestor.field_part() == Some(crate::FieldPart::Form),
+            tooltip: self.tooltip
+                || matches!(
+                    ancestor.role,
+                    Some(crate::Role::Tooltip | crate::Role::ProgressBar | crate::Role::Slider)
+                ),
+        }
+    }
+
+    pub const fn is_empty(self, check_form: bool) -> bool {
+        !self.interactive && !self.button && !(check_form && self.form) && !self.tooltip
+    }
+
+    pub fn validate_descendant(
+        self,
+        descriptor: crate::DescriptorView<'_>,
+        check_form: bool,
+    ) -> Result<(), Error> {
+        if check_form && self.form && descriptor.field_part() == Some(crate::FieldPart::Form) {
+            return Err(Error::InvalidPlacement("forms cannot be nested"));
+        }
+        validate_context(descriptor, self.interactive, self.button, self.tooltip)
+    }
+}
+
+pub(crate) fn validate_separator_parent(parent: crate::DescriptorView<'_>) -> Result<(), Error> {
+    if parent.role == Some(crate::Role::Separator) {
+        return Err(Error::InvalidProps(
+            "passive separators cannot contain children",
+        ));
+    }
+    Ok(())
+}
+
+pub(crate) fn validate_legend_parent(
+    child: crate::DescriptorView<'_>,
+    parent: Option<crate::DescriptorView<'_>>,
+) -> Result<(), Error> {
+    if child.field_part() == Some(crate::FieldPart::Legend)
+        && parent.is_none_or(|parent| parent.field_part() != Some(crate::FieldPart::Fieldset))
+    {
+        return Err(Error::InvalidPlacement(
+            "legend requires a direct fieldset parent",
+        ));
+    }
+    Ok(())
+}
+
+pub(crate) fn validate_parent_accepts_children(
+    parent: crate::DescriptorView<'_>,
+) -> Result<(), Error> {
+    if !parent.props.accepts_children() {
+        return Err(Error::InvalidProps("leaf widget cannot contain children"));
+    }
+    Ok(())
 }
 
 pub(crate) fn validate_context<'a>(
