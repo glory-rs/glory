@@ -1472,56 +1472,33 @@ impl Memory {
             Subtree::Plan(plan) => plan.nodes()[0].descriptor.view(),
             Subtree::Existing(id) => self.node(id)?.descriptor.view(),
         };
-        if let Some(parent) = parent
-            && self.node(parent)?.descriptor.view().role == Some(Role::Separator)
-        {
-            return Err(Error::InvalidProps(
-                "passive separators cannot contain children",
-            ));
+        if let Some(parent) = parent {
+            crate::plan::validate_separator_parent(self.node(parent)?.descriptor.view())?;
         }
         self.validate_document_placement(child, parent)?;
         if choice {
             self.validate_choice_child(child, parent)?;
         }
-        if descriptor.field_part() == Some(crate::FieldPart::Legend)
-            && parent.and_then(|id| self.node(id).ok()).is_none_or(|node| {
-                node.descriptor.view().field_part() != Some(crate::FieldPart::Fieldset)
-            })
-        {
-            return Err(Error::InvalidPlacement(
-                "legend requires a direct fieldset parent",
-            ));
-        }
+        crate::plan::validate_legend_parent(
+            descriptor,
+            parent
+                .and_then(|id| self.node(id).ok())
+                .map(|node| node.descriptor.view()),
+        )?;
         if let Subtree::Existing(id) = child {
             self.node(id)?;
         }
         let mut cursor = parent;
-        let mut interactive_ancestor = false;
-        let mut button_ancestor = false;
-        let mut form_ancestor = false;
-        let mut tooltip_ancestor = false;
+        let mut context = crate::plan::AncestorContext::NONE;
         while let Some(ancestor) = cursor {
             if matches!(child, Subtree::Existing(id) if ancestor == id) {
                 return Err(Error::InvalidPlacement("tree cycle"));
             }
             let node = self.node(ancestor)?;
-            if cursor == parent && !node.descriptor.view().props.accepts_children() {
-                return Err(Error::InvalidProps("leaf widget cannot contain children"));
+            if cursor == parent {
+                crate::plan::validate_parent_accepts_children(node.descriptor.view())?;
             }
-            interactive_ancestor |= node.descriptor.view().props.interactive()
-                || matches!(
-                    node.descriptor.view().field_part(),
-                    Some(crate::FieldPart::Label | crate::FieldPart::Legend)
-                );
-            button_ancestor |= matches!(
-                node.descriptor.view().props,
-                Props::Button(_) | Props::File(_)
-            );
-            form_ancestor |= node.descriptor.view().field_part() == Some(crate::FieldPart::Form);
-            tooltip_ancestor |= matches!(
-                node.descriptor.view().role,
-                Some(Role::Tooltip | Role::ProgressBar | Role::Slider)
-            );
+            context = context.extend(node.descriptor.view());
             cursor = node.parent;
         }
         // Most placements (including ordinary list moves) need no subtree scan.
@@ -1539,30 +1516,21 @@ impl Memory {
             Subtree::Plan(plan) => self.admit_layers(plan.layers())?,
             Subtree::Existing(_) => {}
         }
-        if form_ancestor && descriptor.field_part() == Some(crate::FieldPart::Form) {
+        if context.form && descriptor.field_part() == Some(crate::FieldPart::Form) {
             return Err(Error::InvalidPlacement("forms cannot be nested"));
         }
         // A same-parent property update/reorder cannot introduce a new nested
         // form. Only a changed ancestor context needs the moved live subtree.
-        let form_scan = form_ancestor
+        let form_scan = context.form
             && match child {
                 Subtree::Existing(id) => self.node(id)?.parent != parent,
                 _ => true,
             };
-        if !interactive_ancestor && !button_ancestor && !form_scan && !tooltip_ancestor {
+        if context.is_empty(form_scan) {
             return Ok(());
         }
-        let check = |descriptor: DescriptorView<'_>| {
-            if form_scan && descriptor.field_part() == Some(crate::FieldPart::Form) {
-                return Err(Error::InvalidPlacement("forms cannot be nested"));
-            }
-            crate::plan::validate_context(
-                descriptor,
-                interactive_ancestor,
-                button_ancestor,
-                tooltip_ancestor,
-            )
-        };
+        let check =
+            |descriptor: DescriptorView<'_>| context.validate_descendant(descriptor, form_scan);
         match child {
             Subtree::New(descriptor) => check(descriptor)?,
             Subtree::Plan(plan) => {
