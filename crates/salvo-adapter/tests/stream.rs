@@ -260,7 +260,7 @@ async fn dropping_a_pending_body_cancels_io_and_releases_request_admission() {
     let renderer = StreamRenderer::new(1).unwrap();
     let (mut send, gate) = gate();
     let metrics = gate.1.clone();
-    let response = renderer
+    let mut response = renderer
         .render(page(), move || {
             pending_stream(vec![gate], Default::default())
         })

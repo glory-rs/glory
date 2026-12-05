@@ -123,9 +123,12 @@ input!(Vary<Vec<T>>);
 input!(Cage<Vec<T>>);
 input!(Bond<Vec<T>>);
 
+type EqualFn<T> = Box<dyn Fn(&T, &T) -> bool>;
+
 pub struct Values<T: 'static, K, F> {
     pub(super) source: Vary<Vec<T>>,
     pub(super) key: F,
+    pub(super) equal: Option<EqualFn<T>>,
     pub(super) items: Vec<T>,
     pub(super) marker: std::marker::PhantomData<K>,
 }
@@ -198,7 +201,7 @@ where
         validate(&self.source, runtime)
     }
     fn refresh_with(&mut self, _: impl Fn(&K) -> bool) -> Result<usize> {
-        self.items = self.source.try_get()?;
+        self.source.try_with(|items| self.items.clone_from(items))?;
         Ok(self.items.len())
     }
     fn key(&self, index: usize) -> K {
@@ -220,9 +223,22 @@ where
         )
     }
     fn update(&self, index: usize, (value, position): &mut Self::Data) {
-        value.revise(|value| *value = self.items[index].clone());
-        if position.get_untracked() != index {
-            position.revise(|value| *value = index);
+        let changed = match &self.equal {
+            Some(equal) => glory_core::untracked(|| {
+                value
+                    .try_with_untracked(|current| !equal(current, &self.items[index]))
+                    .unwrap_or(false)
+            }),
+            None => true,
+        };
+        if changed {
+            let _ = value.try_revise(|value| *value = self.items[index].clone());
+        }
+        if position
+            .try_with_untracked(|current| *current != index)
+            .unwrap_or(false)
+        {
+            let _ = position.try_revise(|value| *value = index);
         }
     }
 }

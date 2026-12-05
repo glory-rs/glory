@@ -120,3 +120,118 @@ fn disposing_a_live_order_source_reports_an_error_and_allows_owned_cleanup() {
         assert_eq!(runtime.stats().nodes, 0);
     }
 }
+
+#[test]
+fn partial_eq_and_custom_equal_skip_unchanged_row_value_revisions() {
+    #[derive(Clone, PartialEq)]
+    struct Item {
+        id: usize,
+        label: String,
+    }
+
+    let app = App::memory();
+    let source = app.scope().cage(vec![
+        Item {
+            id: 1,
+            label: "one".into(),
+        },
+        Item {
+            id: 2,
+            label: "two".into(),
+        },
+        Item {
+            id: 3,
+            label: "three".into(),
+        },
+    ]);
+    let value_evals = Rc::new(RefCell::new([0usize; 3]));
+    let index_evals = Rc::new(RefCell::new([0usize; 3]));
+    let values = value_evals.clone();
+    let indices = index_evals.clone();
+    app.mount(
+        each(source)
+            .key(|item| item.id)
+            .partial_eq()
+            .children(move |row| {
+                let slot = row.key() - 1;
+                let values = values.clone();
+                let indices = indices.clone();
+                let pos = row.index.map(move |idx| {
+                    indices.borrow_mut()[slot] += 1;
+                    *idx
+                });
+                text().content(row.value.map(move |item| {
+                    values.borrow_mut()[slot] += 1;
+                    format!("{}:{}", pos.get(), item.label)
+                }))
+            }),
+    )
+    .unwrap();
+    assert_eq!(*value_evals.borrow(), [1, 1, 1]);
+    assert_eq!(*index_evals.borrow(), [1, 1, 1]);
+
+    // Mutate only row 2: rows 1 and 3 must not re-evaluate value or index bonds.
+    source.revise(|items| items[1].label = "two!".into());
+    app.flush().unwrap();
+    assert_eq!(*value_evals.borrow(), [1, 2, 1]);
+    assert_eq!(*index_evals.borrow(), [1, 1, 1]);
+
+    // Swap rows 1 and 3 without changing their payloads: only moved indices update.
+    source.revise(|items| items.swap(0, 2));
+    app.flush().unwrap();
+    assert_eq!(*index_evals.borrow(), [2, 1, 2]);
+    assert_eq!(*value_evals.borrow(), [2, 2, 2]);
+
+    // Custom `.equal(...)` works without `PartialEq` and runs untracked.
+    #[derive(Clone)]
+    struct Custom {
+        id: usize,
+        revision: u32,
+        text: &'static str,
+    }
+    let app = App::memory();
+    let unrelated = app.scope().cage(0usize);
+    let rows = app.scope().cage(vec![
+        Custom {
+            id: 1,
+            revision: 1,
+            text: "a",
+        },
+        Custom {
+            id: 2,
+            revision: 1,
+            text: "b",
+        },
+    ]);
+    let custom_evals = Rc::new(Cell::new(0usize));
+    let calls = custom_evals.clone();
+    app.mount(
+        each(rows)
+            .key(|row| row.id)
+            .equal(move |left, right| {
+                let _ = unrelated.get();
+                left.revision == right.revision
+            })
+            .children(move |row| {
+                let calls = calls.clone();
+                text().content(row.value.map(move |item| {
+                    calls.set(calls.get() + 1);
+                    item.text.to_string()
+                }))
+            }),
+    )
+    .unwrap();
+    assert_eq!(custom_evals.get(), 2);
+    let structural_runs = app.runtime_stats().structural_runs;
+    unrelated.revise(|value| *value = 99);
+    app.flush().unwrap();
+    assert_eq!(app.runtime_stats().structural_runs, structural_runs);
+
+    rows.revise(|items| {
+        items[0].text = "ignored-same-revision";
+        items[1].revision = 2;
+        items[1].text = "b2";
+    });
+    app.flush().unwrap();
+    assert_eq!(custom_evals.get(), 3);
+}

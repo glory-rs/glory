@@ -26,10 +26,25 @@ impl<T: Clone + 'static> EachBuilder<Unkeyed<T>> {
             source: Values {
                 source: self.source.0,
                 key,
+                equal: None,
                 items: Vec::new(),
                 marker: std::marker::PhantomData,
             },
         }
+    }
+}
+impl<T: 'static, K, F> EachBuilder<Values<T, K, F>> {
+    /// Skip row value revisions when the incoming item compares equal.
+    pub fn equal(mut self, equal: impl Fn(&T, &T) -> bool + 'static) -> Self {
+        self.source.equal = Some(Box::new(equal));
+        self
+    }
+    /// Skip row value revisions when `PartialEq::eq` reports no change.
+    pub fn partial_eq(self) -> Self
+    where
+        T: PartialEq,
+    {
+        self.equal(PartialEq::eq)
     }
 }
 impl<S: Source> EachBuilder<S> {
