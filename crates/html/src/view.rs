@@ -256,6 +256,11 @@ impl Template {
                                             || (name == "type"
                                                 && (*tag != "button" || value != "button"))
                                             || (name == "disabled" && *tag != "button")
+                                            || (name == "href"
+                                                && (*tag != "a"
+                                                    || !crate::template::valid_href(value)))
+                                            || (name == "data-glory-route"
+                                                && (*tag != "a" || !value.is_empty()))
                                         {
                                             return Err(Error(
                                                 "unsupported, duplicate or invalid HTML attribute",
@@ -274,9 +279,10 @@ impl Template {
                                         self.roots.push(']');
                                     }
                                     Attribute::Field(name, value) => {
-                                        if !matches!(name, "class" | "title" | "aria-label")
-                                            || names.contains(&name)
-                                        {
+                                        let allowed =
+                                            matches!(name, "class" | "title" | "aria-label")
+                                                || (name == "href" && *tag == "a");
+                                        if !allowed || names.contains(&name) {
                                             return Err(Error(
                                                 "unsupported or duplicate dynamic attribute",
                                             ));
@@ -434,5 +440,55 @@ mod tests {
         assert_eq!(compiled.slot("text"), Some((0, Kind::Text)));
         assert!(compiled.slot("missing").is_none());
         assert!(LARGE.compile().is_err());
+    }
+    #[test]
+    fn anchor_href_and_route_marker_enforce_tag_and_safe_url_contract() {
+        static SAFE_STATIC: Template = Template::new(&[element(
+            "a",
+            &[
+                attr("href", "/docs?q=javascript:1#top"),
+                attr("data-glory-route", ""),
+            ],
+            &[text("Docs")],
+        )]);
+        static SAFE_DYNAMIC: Template = Template::new(&[element(
+            "a",
+            &[
+                bind_attr("href", Field::new("href")),
+                attr("data-glory-route", ""),
+            ],
+            &[text("Go")],
+        )]);
+        static BAD_SCHEME: Template =
+            Template::new(&[element("a", &[attr("href", "javascript:alert(1)")], &[])]);
+        static HREF_ON_DIV: Template = Template::new(&[div(&[attr("href", "/docs")], &[])]);
+        static DYN_HREF_ON_DIV: Template =
+            Template::new(&[div(&[bind_attr("href", Field::new("href"))], &[])]);
+        static ROUTE_ON_DIV: Template = Template::new(&[div(&[attr("data-glory-route", "")], &[])]);
+        static ROUTE_NON_EMPTY: Template =
+            Template::new(&[element("a", &[attr("data-glory-route", "yes")], &[])]);
+
+        assert!(SAFE_STATIC.compile().is_ok());
+        let compiled = SAFE_DYNAMIC.compile().unwrap();
+        assert_eq!(compiled.slot("href"), Some((0, Kind::Attribute("href"))));
+        for bad in [
+            &BAD_SCHEME,
+            &HREF_ON_DIV,
+            &DYN_HREF_ON_DIV,
+            &ROUTE_ON_DIV,
+            &ROUTE_NON_EMPTY,
+        ] {
+            assert!(bad.compile().is_err());
+        }
+
+        let frame = crate::display::Frame::new(&SAFE_DYNAMIC).unwrap();
+        frame.text(0, "https://example.test/docs".into()).unwrap();
+        assert!(frame.text(0, "javascript:alert(1)".into()).is_err());
+        assert!(frame.text(0, "data:text/html,x".into()).is_err());
+        assert!(frame.text(0, "/bad path".into()).is_err());
+        assert_eq!(
+            frame.value(0).unwrap(),
+            crate::display::Value::Text("https://example.test/docs".into())
+        );
     }
 }

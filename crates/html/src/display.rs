@@ -158,11 +158,14 @@ impl Frame {
         if text.len() > 65536 {
             return Err(Error::InvalidProps("display field payload budget"));
         }
-        if !matches!(
-            self.compiled.slots.get(slot as usize).map(|s| s.kind),
-            Some(Kind::Text | Kind::Attribute(_))
-        ) {
+        let kind = self.compiled.slots.get(slot as usize).map(|s| s.kind);
+        if !matches!(kind, Some(Kind::Text | Kind::Attribute(_))) {
             return Err(Error::InvalidProps("display text slot kind"));
+        }
+        if kind == Some(Kind::Attribute("href")) && !crate::template::valid_href(&text) {
+            return Err(Error::InvalidProps(
+                "link target requires a relative or http/https/mailto/tel URL",
+            ));
         }
         self.write(slot, Value::Text(crate::normalize(&text)))
     }

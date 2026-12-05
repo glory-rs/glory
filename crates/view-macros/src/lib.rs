@@ -665,20 +665,24 @@ impl Emitter {
                     emitted_names.push(actual);
                     let literal_name = LitStr::new(actual, attr.span);
                     if name.starts_with("field:") {
-                        if self.live || !matches!(actual, "class" | "title" | "aria-label") {
+                        let allowed = matches!(actual, "class" | "title" | "aria-label")
+                            || (actual == "href" && tag == "a");
+                        if self.live || !allowed {
                             return Err(syn::Error::new(
                                 attr.span,
-                                "field:class/title/aria-label is a template! declaration",
+                                "field:class/title/aria-label (and field:href on <a>) is a template! declaration",
                             ));
                         }
                         attributes.push(quote!(#api::bind_attr(#literal_name,#value)));
                         continue;
                     }
                     if let Value::Expr(expr) = &attr.value {
-                        if !self.live || !matches!(actual, "class" | "title" | "aria-label") {
+                        let allowed = matches!(actual, "class" | "title" | "aria-label")
+                            || (actual == "href" && tag == "a");
+                        if !self.live || !allowed {
                             return Err(syn::Error::new(
                                 attr.span,
-                                "dynamic attributes support class, title and aria-label in view!",
+                                "dynamic attributes support class, title, aria-label, and <a href> in view!",
                             ));
                         }
                         let slot = self.slot("Field")?;
@@ -688,7 +692,13 @@ impl Emitter {
                     }
                     if (!matches!(
                         actual,
-                        "id" | "class" | "role" | "title" | "type" | "disabled"
+                        "id" | "class"
+                            | "role"
+                            | "title"
+                            | "type"
+                            | "disabled"
+                            | "href"
+                            | "data-glory-route"
                     ) && !actual.starts_with("aria-"))
                         || !actual.bytes().all(|b| b.is_ascii_lowercase() || b == b'-')
                     {
@@ -697,12 +707,25 @@ impl Emitter {
                             "unsupported static HTML attribute",
                         ));
                     }
-                    if actual == "disabled" && tag != "button"
-                        || matches!(attr.value, Value::Flag) && actual != "disabled"
+                    if (actual == "disabled" && tag != "button")
+                        || (actual == "data-glory-route"
+                            && (tag != "a"
+                                || matches!(&attr.value, Value::Literal(v) if !v.value().is_empty())))
+                        || (matches!(attr.value, Value::Flag)
+                            && !matches!(actual, "disabled" | "data-glory-route"))
                     {
                         return Err(syn::Error::new(
                             attr.span,
-                            "only button disabled supports a boolean attribute",
+                            "boolean attribute requires button disabled or anchor data-glory-route",
+                        ));
+                    }
+                    if actual == "href"
+                        && (tag != "a"
+                            || !matches!(&attr.value, Value::Literal(v) if valid_href(&v.value())))
+                    {
+                        return Err(syn::Error::new(
+                            attr.span,
+                            "anchor href requires a relative or http/https/mailto/tel URL",
                         ));
                     }
                     if actual == "type"
@@ -727,6 +750,28 @@ impl Emitter {
                 )
             }
         }
+    }
+}
+fn valid_href(target: &str) -> bool {
+    if target.contains('\\')
+        || target
+            .chars()
+            .any(|ch| ch.is_control() || ch.is_whitespace())
+    {
+        return false;
+    }
+    let prefix = target.split(['/', '?', '#']).next().unwrap_or_default();
+    if let Some((scheme, _)) = prefix.split_once(':') {
+        let (_, rest) = target.split_once(':').unwrap_or_default();
+        if scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https") {
+            rest.starts_with("//") && rest.len() > 2
+        } else if scheme.eq_ignore_ascii_case("mailto") || scheme.eq_ignore_ascii_case("tel") {
+            !rest.is_empty()
+        } else {
+            false
+        }
+    } else {
+        true
     }
 }
 fn expand(input: Input, live: bool) -> syn::Result<Tokens> {

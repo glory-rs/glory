@@ -5,10 +5,17 @@ export function createHost(root, ingress) {
     const host = { root, templates: [], instances: new Map(), events: new WeakMap(), closed: false };
     host.listener = event => {
         if (host.closed) return;
+        const modified = event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey;
         for (const node of event.composedPath()) {
             if (node === root) break;
             const target = host.events.get(node);
-            if (target && host.instances.has(target.id)) ingress(target.id, target.slot);
+            if (target && host.instances.has(target.id)) {
+                if (node.tagName === 'A' && node.hasAttribute('href')) {
+                    if (modified) continue;
+                    event.preventDefault();
+                }
+                ingress(target.id, target.slot);
+            }
         }
     };
     root.addEventListener('click', host.listener);
