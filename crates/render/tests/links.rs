@@ -39,6 +39,13 @@ fn link_targets_allow_relative_and_explicit_safe_schemes_only() {
         "\0javascript:alert(1)",
         "https://example.test/\r",
         "guide with spaces",
+        "\\evil.test/path",
+        "https:\\\\evil.test",
+        "http:",
+        "https://",
+        "http:relative",
+        "mailto:",
+        "tel:",
     ] {
         let mut descriptor = Descriptor::new(Props::Link(LinkProps {
             target: "/safe".into(),

@@ -78,6 +78,7 @@ fn invalid(message: &'static str) -> Error {
 fn validate_link(link: &str) -> Result<(), Error> {
     if link.is_empty()
         || link.len() > MAX_RICH_LINK_BYTES
+        || link.contains('\\')
         || link.chars().any(|ch| ch.is_control() || ch.is_whitespace())
     {
         return Err(invalid(
@@ -85,10 +86,13 @@ fn validate_link(link: &str) -> Result<(), Error> {
         ));
     }
     let valid = link.split_once(':').is_some_and(|(scheme, rest)| {
-        !rest.is_empty()
-            && ["http", "https", "mailto"]
-                .iter()
-                .any(|allowed| scheme.eq_ignore_ascii_case(allowed))
+        if scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https") {
+            rest.starts_with("//") && rest.len() > 2
+        } else if scheme.eq_ignore_ascii_case("mailto") {
+            !rest.is_empty()
+        } else {
+            false
+        }
     });
     if !valid {
         return Err(invalid(

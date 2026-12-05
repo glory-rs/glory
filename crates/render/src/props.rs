@@ -353,19 +353,26 @@ impl LinkProps {
 fn validate_link_target(target: &str) -> Result<(), Error> {
     let invalid =
         || Error::InvalidProps("link target requires a relative or http/https/mailto/tel URL");
-    if target
-        .chars()
-        .any(|ch| ch.is_control() || ch.is_whitespace())
+    if target.contains('\\')
+        || target
+            .chars()
+            .any(|ch| ch.is_control() || ch.is_whitespace())
     {
         return Err(invalid());
     }
     let prefix = target.split(['/', '?', '#']).next().unwrap_or_default();
-    if let Some((scheme, _)) = prefix.split_once(':')
-        && !["http", "https", "mailto", "tel"]
-            .iter()
-            .any(|allowed| scheme.eq_ignore_ascii_case(allowed))
-    {
-        return Err(invalid());
+    if let Some((scheme, _)) = prefix.split_once(':') {
+        let (_, rest) = target.split_once(':').unwrap_or_default();
+        let valid = if scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https") {
+            rest.starts_with("//") && rest.len() > 2
+        } else if scheme.eq_ignore_ascii_case("mailto") || scheme.eq_ignore_ascii_case("tel") {
+            !rest.is_empty()
+        } else {
+            false
+        };
+        if !valid {
+            return Err(invalid());
+        }
     }
     Ok(())
 }

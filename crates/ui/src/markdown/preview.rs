@@ -149,7 +149,11 @@ fn lower(node: Node, images: bool) -> Box<dyn Widget> {
     if node.kind == "a" || node.kind == "img" {
         let label = node.plain();
         if safe_destination(&node.destination) {
-            if node.kind == "img" && images && !node.destination.starts_with("mailto:") {
+            let is_mailto = node
+                .destination
+                .get(..7)
+                .is_some_and(|prefix| prefix.eq_ignore_ascii_case("mailto:"));
+            if node.kind == "img" && images && !is_mailto {
                 return Box::new(
                     crate::image()
                         .class(class)
@@ -296,5 +300,29 @@ mod tests {
             pending.extend(node.children.iter().copied());
         }
         assert!(table && task);
+    }
+
+    #[test]
+    fn entity_whitespace_links_and_uppercase_mailto_images_degrade_safely() {
+        let app = crate::App::memory();
+        app.mount(
+            markdown_preview("[spaced](&#32;https://example.com) ![mail](MAILTO:user@example.com)")
+                .images(true),
+        )
+        .unwrap();
+        let tree = app.tree();
+        let mut pending = tree.roots().to_vec();
+        let mut mailto_links = 0usize;
+        while let Some(id) = pending.pop() {
+            let node = tree.node(id).unwrap();
+            let descriptor = node.descriptor.view();
+            assert!(!matches!(descriptor.props, glory_render::Props::Image(_)));
+            if let glory_render::Props::Link(link) = descriptor.props {
+                assert_eq!(link.target, "MAILTO:user@example.com");
+                mailto_links += 1;
+            }
+            pending.extend(node.children.iter().copied());
+        }
+        assert_eq!(mailto_links, 1);
     }
 }
