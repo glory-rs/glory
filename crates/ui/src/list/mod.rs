@@ -13,7 +13,9 @@ mod cache;
 mod layout;
 mod measure;
 mod navigation;
+mod rows;
 mod scroll;
+mod viewport;
 mod widget;
 pub use builder::{List, ListStats, list};
 

@@ -1,231 +1,23 @@
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::hash::Hash;
 use std::rc::Rc;
 
-use glory_core::{Cage, Vary, untracked};
+use glory_core::{Vary, untracked};
 use glory_render::profile::Phase;
-use glory_render::{
-    Action, Descriptor, Event, EventKind, FocusMode, ItemPosition, Navigation, NodeId, Props, Rect,
-    Role, Semantics, TableMetadata, VirtualPart,
-};
+use glory_render::{Action, Descriptor, FocusMode, Navigation, Props, Rect, Role, VirtualPart};
 use glory_style::{Edges, Length, Overflow, Position, Style};
 
-use super::builder::{List, ListStats, RenderRow, check_table_rows};
+use super::builder::{List, ListStats, check_table_rows};
 use super::measure::Measurements;
 use super::navigation;
-use super::{Anchor, Cache, Error, RowHost, ScrollSpace, check_rows};
-use crate::app::{Error as UiError, Mounted, Result, Scope, WeakScope, Widget};
-use crate::{events, view};
-
-#[derive(Clone, Copy, PartialEq)]
-struct Viewport {
-    physical: f64,
-    height: f64,
-    width: f64,
-    sequence: u64,
-    ack: Option<glory_render::ScrollAck>,
-    anchor: Option<(NodeId, f64, u64)>,
-}
-#[derive(Clone, Copy)]
-struct Focused {
-    node: Option<NodeId>,
-    sequence: u64,
-}
-struct ScrollState {
-    space: ScrollSpace,
-    total: f64,
-    height: f64,
-    width: f64,
-    logical: f64,
-    native_sequence: u64,
-    desired: Option<f64>,
-    reported: Option<f64>,
-    expected: Option<ExpectedScroll>,
-    bias: f64,
-    physical: f64,
-    ack: Option<glory_render::ScrollAck>,
-    revision: Option<u64>,
-    restore_sequence: u64,
-    display_origin: f64,
-}
-struct ExpectedScroll {
-    requested: f64,
-    projected: f64,
-}
-fn row_style(offset: f64, height: f64, adaptive: bool) -> Style {
-    let mut style = Style::new()
-        .position(Position::Absolute)
-        .top(Length::Px(offset))
-        .left(Length::Px(0.0))
-        .width(Length::Percent(100.0));
-    if adaptive {
-        style.min_height = Some(Length::Px(1.0));
-    } else {
-        style.height = Some(Length::Px(height));
-    }
-    style
-}
-struct Row {
-    mounted: Mounted,
-    data: Scope,
-    index: Cage<usize>,
-    applied_offset: Cell<f64>,
-    item: ItemPosition,
-}
-struct Rows<K> {
-    table_offset: Option<Vary<u32>>,
-    parent: WeakScope,
-    keys: Vec<K>,
-    start: usize,
-    count: usize,
-    render: RenderRow<K>,
-    origin: f64,
-    height: f64,
-    adaptive: bool,
-    measurements: Rc<RefCell<Measurements<K>>>,
-    measured: Cage<u64>,
-    error: Option<UiError>,
-}
-impl<K> Rows<K> {
-    fn row_top(&self, index: usize) -> f64 {
-        if self.adaptive {
-            self.measurements
-                .borrow()
-                .layout
-                .heights()
-                .prefix(index)
-                .expect("live row index")
-        } else {
-            index as f64 * self.height
-        }
-    }
-}
-impl<K: Clone + Eq + Hash + 'static> RowHost for Rows<K> {
-    type Key = K;
-    type Row = Option<Row>;
-    fn key(&mut self, index: usize) -> K {
-        self.keys[index - self.start].clone()
-    }
-    fn mount(&mut self, index: usize, key: &K) -> Self::Row {
-        let row = (|| {
-            let data = self.parent.upgrade().ok_or(UiError::Gone)?.child()?;
-            let index = data.cage(index);
-            let offset = self.row_top(index.get_untracked()) - self.origin;
-            let style = row_style(offset, self.height, self.adaptive);
-            let body = data.owner().enter(|| (self.render)(index, key.clone()));
-            let item = ItemPosition {
-                index: index.get_untracked(),
-                count: Some(self.count),
-            };
-            let mut wrapper = view()
-                .focus(FocusMode::Programmatic)
-                .backend_options(VirtualPart::Row)
-                .style(style)
-                .fill(body);
-            if let Some(offset) = self.table_offset.clone() {
-                wrapper = wrapper.role(Role::Row).semantics(data.bond(move || {
-                    Some(Box::new(Semantics {
-                        table: Some(TableMetadata::Row {
-                            index: offset.get() + index.get() as u32,
-                        }),
-                        ..Default::default()
-                    }))
-                }));
-            } else {
-                wrapper = wrapper.role(Role::ListItem).item(Some(item));
-            }
-            if self.adaptive {
-                let measurements = self.measurements.clone();
-                let measured = self.measured;
-                let key = key.clone();
-                wrapper = wrapper.on(events::resize, move |event| {
-                    if let Event::Resize { size, .. } = event
-                        && size.height.is_finite()
-                        && size.height >= 1.0
-                    {
-                        measurements.borrow_mut().queue(
-                            key.clone(),
-                            index.get_untracked(),
-                            size.height,
-                        );
-                        measured.revise(|version| {
-                            *version = version
-                                .checked_add(1)
-                                .expect("measurement revision exhausted")
-                        });
-                    }
-                });
-            }
-            let mounted = wrapper.mount(&data)?;
-            Ok(Row {
-                mounted,
-                data,
-                index,
-                applied_offset: Cell::new(offset),
-                item,
-            })
-        })();
-        match row {
-            Ok(row) => Some(row),
-            Err(error) => {
-                self.error.get_or_insert(error);
-                None
-            }
-        }
-    }
-    fn update(&mut self, index: usize, _: &K, row: &mut Self::Row) {
-        if let Some(row) = row {
-            let index_changed = row.index.get_untracked() != index;
-            if index_changed {
-                row.index.revise(|value| *value = index);
-            }
-            if index_changed || self.adaptive {
-                let next_offset = self.row_top(index) - self.origin;
-                if row.applied_offset.get() != next_offset {
-                    if let Err(error) =
-                        row.data.patch(
-                            row.mounted.roots()[0],
-                            glory_render::Patch::Style(glory_render::Change::Set(Box::new(
-                                row_style(next_offset, self.height, self.adaptive),
-                            ))),
-                        )
-                    {
-                        self.error.get_or_insert(error);
-                    } else {
-                        row.applied_offset.set(next_offset);
-                    }
-                }
-            }
-            let item = ItemPosition {
-                index,
-                count: Some(self.count),
-            };
-            if row.item != item && self.table_offset.is_none() {
-                if let Err(error) = row.data.patch(
-                    row.mounted.roots()[0],
-                    glory_render::Patch::Item(glory_render::Change::Set(Some(item))),
-                ) {
-                    self.error.get_or_insert(error);
-                } else {
-                    row.item = item;
-                }
-            }
-        }
-    }
-    fn place(&mut self, row: &Self::Row, before: Option<&Self::Row>) {
-        if let Some(row) = row
-            && let Err(error) = row
-                .mounted
-                .place_before(before.and_then(Option::as_ref).map(|row| &row.mounted))
-        {
-            self.error.get_or_insert(error);
-        }
-    }
-    fn dispose(&mut self, row: Self::Row) {
-        drop(row);
-    }
-}
+use super::rows::{Row, Rows, row_style};
+use super::viewport::{
+    ExpectedScroll, Focused, ScrollState, Viewport, install_navigation_listener,
+    install_viewport_listeners,
+};
+use super::{Anchor, Cache, Error, ScrollSpace, check_rows};
+use crate::app::{Error as UiError, Result, Scope, Widget};
 
 impl<K: Clone + Eq + Hash + 'static> Widget for List<K> {
     fn build(&mut self, scope: &Scope) -> Result {
@@ -331,21 +123,7 @@ impl<K: Clone + Eq + Hash + 'static> Widget for List<K> {
             node: None,
             sequence: 0,
         });
-        let navigation = Rc::new(RefCell::new(Vec::<navigation::Request>::new()));
-        let requests = navigation.clone();
-        let navigation_revision = scope.cage(0_u64);
-        scope.on(root, events::navigate, move |event| {
-            if let Event::Navigate { from, command } = event {
-                requests
-                    .borrow_mut()
-                    .push(navigation::Request { from, command });
-                navigation_revision.revise(|revision| {
-                    *revision = revision
-                        .checked_add(1)
-                        .expect("navigation revision exhausted")
-                });
-            }
-        })?;
+        let (navigation, navigation_revision) = install_navigation_listener(scope, root)?;
         let row_parent = content.child_in(body)?;
         let key_at = self.key.take().ok_or(UiError::Gone)?;
         let key_count = count.clone();
@@ -381,23 +159,7 @@ impl<K: Clone + Eq + Hash + 'static> Widget for List<K> {
         };
         let mut cache: Cache<K, Option<Row>> = Cache::default();
         let mut cache_revision = 0_u64;
-        let mut state = ScrollState {
-            space,
-            total,
-            height,
-            width: 0.0,
-            logical: 0.0,
-            native_sequence: 0,
-            desired: None,
-            reported: None,
-            expected: None,
-            bias: 0.,
-            physical: 0.,
-            ack: None,
-            revision: None,
-            restore_sequence: 0,
-            display_origin: 0.0,
-        };
+        let mut state = ScrollState::new(space, total, height);
         let mut navigation_target: Option<navigation::Target<K>> = None;
         let session = Rc::downgrade(&scope.session()?);
         let weak_scope = scope.weak();
@@ -1017,126 +779,6 @@ impl<K: Clone + Eq + Hash + 'static> Widget for List<K> {
                 session.report(error);
             }
         });
-        let session = Rc::downgrade(&scope.session()?);
-        scope.binding(move || {
-            if let Some(session) = session.upgrade() {
-                let style = Style::new()
-                    .height(Length::Px(extent.get()))
-                    .position(Position::Relative)
-                    .overflow_x(Overflow::Clip)
-                    .overflow_y(Overflow::Clip);
-                if let Err(error) = session.patch(
-                    body,
-                    glory_render::Patch::Style(glory_render::Change::Set(Box::new(style))),
-                ) {
-                    session.report(error);
-                }
-            }
-        });
-        scope.on(root, events::focus_within, move |event| {
-            if let Event::FocusWithin { node, focused } = event {
-                let previous = focus.get_untracked();
-                if focused && previous.node != Some(node) {
-                    focus.revise(|focus| {
-                        focus.node = Some(node);
-                        focus.sequence = focus
-                            .sequence
-                            .checked_add(1)
-                            .expect("focus sequence exhausted");
-                    });
-                } else if !focused && previous.node == Some(node) {
-                    focus.revise(|focus| {
-                        focus.node = None;
-                        focus.sequence = focus
-                            .sequence
-                            .checked_add(1)
-                            .expect("focus sequence exhausted");
-                    });
-                }
-            }
-        })?;
-        scope.on(root, events::scroll, move |event| {
-            if let Event::Scroll {
-                y,
-                viewport: bounds,
-                ack,
-                ..
-            } = event
-                && y.is_finite()
-                && bounds.height.is_finite()
-                && bounds.height >= 0.0
-                && bounds.width.is_finite()
-                && bounds.width >= 0.0
-            {
-                let previous = viewport.get_untracked();
-                let ack = ack.filter(|ack| {
-                    ack.y.is_finite()
-                        && ack.y >= 0.
-                        && ack.requested.y.is_finite()
-                        && ack.requested.y >= 0.
-                });
-                if previous.physical != y
-                    || previous.height != bounds.height
-                    || previous.width != bounds.width
-                    || previous.ack != ack
-                    || ack.is_some()
-                {
-                    viewport.revise(|value| {
-                        value.physical = y.max(0.0);
-                        value.height = bounds.height;
-                        value.width = bounds.width;
-                        value.ack = ack;
-                        value.sequence = value
-                            .sequence
-                            .checked_add(1)
-                            .expect("scroll sequence exhausted");
-                    });
-                }
-            }
-        })?;
-        scope.on(root, EventKind::Anchor, move |event| {
-            if let Event::Anchor {
-                row,
-                within,
-                viewport: bounds,
-            } = event
-                && within.is_finite()
-                && within >= 0.0
-                && bounds.height.is_finite()
-                && bounds.height >= 0.0
-                && bounds.width.is_finite()
-                && bounds.width >= 0.0
-            {
-                viewport.revise(|value| {
-                    let sequence = value
-                        .anchor
-                        .map_or(0, |(_, _, sequence)| sequence)
-                        .checked_add(1)
-                        .expect("anchor sequence exhausted");
-                    value.anchor = Some((row, within, sequence));
-                    value.height = bounds.height;
-                    value.width = bounds.width;
-                });
-            }
-        })?;
-        scope.on(root, EventKind::Resize, move |event| {
-            if let Event::Resize {
-                viewport: bounds, ..
-            } = event
-                && bounds.height.is_finite()
-                && bounds.height >= 0.0
-                && bounds.width.is_finite()
-                && bounds.width >= 0.0
-            {
-                let previous = viewport.get_untracked();
-                if previous.height != bounds.height || previous.width != bounds.width {
-                    viewport.revise(|value| {
-                        value.height = bounds.height;
-                        value.width = bounds.width;
-                    });
-                }
-            }
-        })?;
-        Ok(())
+        install_viewport_listeners(scope, root, body, extent, focus, viewport)
     }
 }
