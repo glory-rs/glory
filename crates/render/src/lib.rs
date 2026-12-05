@@ -52,7 +52,7 @@ pub use translation::{
 };
 pub mod memory;
 mod plan;
-pub mod profile;
+pub use glory_core::profile;
 mod props;
 mod semantics;
 pub use document::DocumentPart;

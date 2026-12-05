@@ -6,9 +6,9 @@
     "glory"
   ],
   "packages": [
+    "glory-core",
     "glory-style",
     "glory-render",
-    "glory-core",
     "glory-resource",
     "glory-i18n",
     "glory-ui",

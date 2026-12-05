@@ -1,15 +1,4 @@
-use std::num::NonZeroU64;
-use std::sync::atomic::{AtomicU64, Ordering};
-
-/// An application instance, independent of the selected backend.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct RuntimeId(NonZeroU64);
-
-impl Default for RuntimeId {
-    fn default() -> Self {
-        Self::new()
-    }
-}
+pub use glory_core::RuntimeId;
 
 #[cfg(test)]
 mod map_tests {
@@ -47,12 +36,16 @@ mod map_tests {
     }
     #[test]
     fn canonical_tokens_preserve_all_bits_and_reject_foreign_retired_and_aliased_text() {
-        let runtime = RuntimeId(NonZeroU64::MAX);
+        let runtime = RuntimeId::new();
         let full = id(runtime, u32::MAX, u32::MAX);
         let mut map = NodeMap::default();
         map.insert(full, ());
-        let token = format!("{}.{}.{}", u64::MAX, u32::MAX, u32::MAX);
+        let token = format!("{}.{}.{}", runtime.value(), u32::MAX, u32::MAX);
         assert_eq!(map.id_for_token(&token), Some(full));
+        assert_eq!(
+            map.id_for_token(&format!("{}.{}.{}", u64::MAX, u32::MAX, u32::MAX)),
+            None
+        );
         for bad in [
             format!("0{token}"),
             format!("+{token}"),
@@ -117,20 +110,6 @@ mod map_tests {
             std::mem::size_of::<Option<NodeId>>(),
             std::mem::size_of::<NodeId>()
         );
-    }
-}
-
-impl RuntimeId {
-    pub fn new() -> Self {
-        static NEXT: AtomicU64 = AtomicU64::new(1);
-        let raw = NEXT
-            .try_update(Ordering::Relaxed, Ordering::Relaxed, |v| v.checked_add(1))
-            .expect("runtime identity space exhausted");
-        Self(NonZeroU64::new(raw).expect("runtime identity starts at 1"))
-    }
-
-    pub fn value(self) -> u64 {
-        self.0.get()
     }
 }
 

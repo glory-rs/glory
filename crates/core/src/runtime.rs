@@ -14,7 +14,7 @@ mod dependencies;
 use dependencies::Dependencies;
 #[path = "subscribers.rs"]
 mod subscribers;
-use glory_render::profile::{Phase, Profile};
+use crate::profile::{Phase, Profile};
 use subscribers::Subscribers;
 #[path = "fields.rs"]
 mod fields;

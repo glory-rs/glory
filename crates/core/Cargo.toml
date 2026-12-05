@@ -12,7 +12,6 @@ autotests = false
 autobenches = false
 
 [dependencies]
-glory-render = { workspace = true }
 
 [[test]]
 name = "runtime"
