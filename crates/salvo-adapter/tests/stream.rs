@@ -1067,16 +1067,26 @@ async fn render_body_exposes_pull_driven_framework_agnostic_stream_and_releases_
     assert!(combined.contains("resolved-payload"));
     assert!(combined.contains("\"kind\":\"end\""));
     assert!(combined.ends_with("</body></html>"));
+    until(|| metrics.cleaned() == 1).await;
 
     // Early drop cancels the worker and frees the single admission slot.
-    let (_tx2, (rx2, metrics2)) = gate();
-    let probe2 = metrics2.clone();
-    let mut body2 = renderer
-        .render_body(page(), move || {
-            pending_stream(vec![(rx2, probe2)], Default::default())
-        })
-        .await
-        .unwrap();
+    let (mut body2, metrics2) = timeout(Duration::from_secs(5), async {
+        loop {
+            let (_tx2, (rx2, metrics2)) = gate();
+            let probe2 = metrics2.clone();
+            match renderer
+                .render_body(page(), move || {
+                    pending_stream(vec![(rx2, probe2)], Default::default())
+                })
+                .await
+            {
+                Err(StreamError::Busy) => tokio::task::yield_now().await,
+                result => break (result.unwrap(), metrics2),
+            }
+        }
+    })
+    .await
+    .expect("previous render_body never released its admission slot");
     let _ = body2.next().await.unwrap().unwrap();
     drop(body2);
     until(|| metrics2.cleaned() == 1).await;
