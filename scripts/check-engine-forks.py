@@ -96,7 +96,7 @@ def main():
     members = set(metadata["workspace_members"])
     member_names = {package["name"] for package in metadata["packages"] if package["id"] in members}
     assert member_names == {
-        "glory", "glory-style", "glory-render", "glory-core", "glory-resource",
+        "glory", "glory-style", "glory-render", "glory-native-io", "glory-core", "glory-resource",
         "glory-i18n", "glory-routing", "glory-ui", "glory-html", "glory-web", "glory-ssr", "glory-apace",
         "glory-salvo", "glory-view-macros", "glory-wry",
     }, member_names

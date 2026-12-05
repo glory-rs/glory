@@ -5,6 +5,8 @@ pub use glory_core as core;
 pub use glory_core::{Bond, Cage, Owner, Resource, ResourceSeed, ResourceState, Runtime, Vary};
 #[cfg(feature = "i18n")]
 pub use glory_i18n as i18n;
+#[cfg(all(feature = "native-io", not(target_arch = "wasm32")))]
+pub use glory_native_io as native_io;
 pub use glory_render as render;
 #[cfg(feature = "resources")]
 pub use glory_resource as resources;

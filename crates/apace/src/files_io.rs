@@ -97,7 +97,9 @@ impl Io {
                     target_os = "macos"
                 )
             ))
-            && config.as_ref().is_some_and(|files| files.dropper.is_some());
+            && config
+                .as_ref()
+                .is_some_and(|files| files.dropper().is_some());
         Self {
             config,
             drop_enabled,
@@ -225,7 +227,7 @@ pub(super) fn action(state: &mut State, action: Action) -> Result<(), Error> {
         let permit = if state.files.picker.is_some() {
             Err(FileRejection::Busy)
         } else {
-            config.shared.permit(true)
+            config.shared().permit(true)
         };
         let permit = match permit {
             Ok(permit) => permit,
@@ -240,7 +242,9 @@ pub(super) fn action(state: &mut State, action: Action) -> Result<(), Error> {
         };
         let configuration = props.configuration.clone();
         let declaration = configuration.clone();
-        let future = Box::pin(async move { config.driver.pick(declaration).await });
+        let timeout = config.timeout();
+        let driver = config.driver().clone();
+        let future = Box::pin(async move { driver.pick(declaration).await });
         state.files.picker = Some(Pick {
             node,
             revision,
@@ -249,8 +253,8 @@ pub(super) fn action(state: &mut State, action: Action) -> Result<(), Error> {
             future,
             started: false,
             reported: false,
-            deadline: Instant::now() + config.timeout,
-            timer: Some(Delay::new(config.timeout)),
+            deadline: Instant::now() + timeout,
+            timer: Some(Delay::new(timeout)),
             _permit: permit,
         });
     }
@@ -299,7 +303,7 @@ pub(super) fn sync(state: &mut State) {
             };
             let config = state.files.config.as_ref().expect("configured files");
             let lease = config
-                .shared
+                .shared()
                 .select(Some(&mut selection.lease), cost)
                 .expect("smaller selection fits");
             state
@@ -395,11 +399,11 @@ pub(super) fn request(state: &mut State, operation: Query, query: QueryToken) ->
         read.validate_file(&info)?;
     }
     let permit = config
-        .shared
+        .shared()
         .permit(false)
         .map_err(|_| Error::Unsupported("file read capacity is full"))?;
-    let shared = config.shared.clone();
-    let timeout = config.timeout;
+    let shared = config.shared().clone();
+    let timeout = config.timeout();
     let live = Arc::new(std::sync::atomic::AtomicBool::new(true));
     let current = live.clone();
     let future = Box::pin(async move {
@@ -563,7 +567,7 @@ fn select(
         .config
         .as_ref()
         .expect("files service")
-        .shared
+        .shared()
         .clone();
     let lease = match shared.select(
         state.files.selections.get_mut(&node).map(|s| &mut s.lease),

@@ -205,13 +205,15 @@ fn begin(state: &mut State, node: NodeId, target: EngineId, command: Command) ->
     if state.clipboard.active.is_some() || state.clipboard.next == u64::MAX {
         return true;
     }
+    let timeout = config.timeout();
+    let driver = config.driver().clone();
     let future: Pin<Box<dyn Future<Output = Completion> + Send>> = if command == Command::Paste {
         let limit = if receipt.tags.is_some() {
             glory_render::MAX_TAG_PASTE_BYTES
         } else {
             glory_render::MAX_CLIPBOARD_BYTES
         };
-        Box::pin(async move { config.driver.read(limit).await.map(Payload::Text) })
+        Box::pin(async move { driver.read(limit).await.map(Payload::Text) })
     } else {
         let editor = input(state, target).expect("validated editor");
         let selection = editor.editor.raw_selection().text_range();
@@ -219,7 +221,7 @@ fn begin(state: &mut State, node: NodeId, target: EngineId, command: Command) ->
             return true;
         }
         let text = editor.editor.raw_text()[selection].to_owned();
-        Box::pin(async move { config.driver.write(text).await.map(|()| Payload::Written) })
+        Box::pin(async move { driver.write(text).await.map(|()| Payload::Written) })
     };
     state.clipboard.next += 1;
     schedule(
@@ -227,7 +229,7 @@ fn begin(state: &mut State, node: NodeId, target: EngineId, command: Command) ->
         state.clipboard.next,
         Consumer::Editor(receipt),
         future,
-        config.timeout,
+        timeout,
     );
     true
 }

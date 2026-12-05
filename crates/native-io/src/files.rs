@@ -38,14 +38,26 @@ pub trait FilePicker: Send + Sync + 'static {
 }
 #[derive(Clone)]
 pub struct Files {
-    pub(crate) driver: Arc<dyn FilePicker>,
-    pub(crate) dropper: Option<Arc<dyn FileDrop>>,
-    pub(crate) shared: Arc<Shared>,
-    pub(crate) timeout: Duration,
+    driver: Arc<dyn FilePicker>,
+    dropper: Option<Arc<dyn FileDrop>>,
+    shared: Arc<Shared>,
+    timeout: Duration,
     #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
     worker: Option<Arc<worker::Failures>>,
 }
 impl Files {
+    pub fn driver(&self) -> &Arc<dyn FilePicker> {
+        &self.driver
+    }
+    pub fn dropper(&self) -> Option<&Arc<dyn FileDrop>> {
+        self.dropper.as_ref()
+    }
+    pub fn shared(&self) -> &Arc<Shared> {
+        &self.shared
+    }
+    pub fn timeout(&self) -> Duration {
+        self.timeout
+    }
     pub fn new(driver: Arc<dyn FilePicker>) -> Self {
         Self {
             driver,
@@ -113,26 +125,26 @@ pub struct FileStats {
     pub preview_bytes: usize,
 }
 #[derive(Default)]
-pub(crate) struct Shared(Mutex<Budget>);
+pub struct Shared(Mutex<Budget>);
 #[derive(Default)]
 struct Budget {
     stats: FileStats,
 }
-pub(crate) struct Permit {
+pub struct Permit {
     shared: Arc<Shared>,
     kind: Operation,
 }
 enum Operation {
     Picker,
     Read,
-    #[cfg(all(
-        feature = "shell-base",
-        any(target_os = "windows", target_os = "linux", target_os = "macos")
-    ))]
+    #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
     Drop,
 }
 impl Shared {
-    pub(crate) fn preview(self: &Arc<Self>, bytes: usize) -> Result<PreviewCharge, FileRejection> {
+    pub fn stats(&self) -> FileStats {
+        self.0.lock().expect("file budget").stats
+    }
+    pub fn preview(self: &Arc<Self>, bytes: usize) -> Result<PreviewCharge, FileRejection> {
         let mut budget = self.0.lock().expect("file budget");
         if bytes > 32 * 1024 * 1024 - budget.stats.preview_bytes {
             return Err(FileRejection::Busy);
@@ -143,11 +155,8 @@ impl Shared {
             bytes,
         })
     }
-    #[cfg(all(
-        feature = "shell-base",
-        any(target_os = "windows", target_os = "linux", target_os = "macos")
-    ))]
-    pub(crate) fn drop_permit(self: &Arc<Self>) -> Result<Permit, FileRejection> {
+    #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
+    pub fn drop_permit(self: &Arc<Self>) -> Result<Permit, FileRejection> {
         let mut budget = self.0.lock().expect("file budget");
         if budget.stats.dropping {
             return Err(FileRejection::Busy);
@@ -158,7 +167,7 @@ impl Shared {
             kind: Operation::Drop,
         })
     }
-    pub(crate) fn permit(self: &Arc<Self>, picker: bool) -> Result<Permit, FileRejection> {
+    pub fn permit(self: &Arc<Self>, picker: bool) -> Result<Permit, FileRejection> {
         let mut budget = self.0.lock().expect("file budget");
         if picker {
             if budget.stats.picker {
@@ -180,7 +189,7 @@ impl Shared {
             },
         })
     }
-    pub(crate) fn select(
+    pub fn select(
         self: &Arc<Self>,
         previous: Option<&mut Lease>,
         cost: Cost,
@@ -210,7 +219,7 @@ impl Shared {
         })
     }
 }
-pub(crate) struct PreviewCharge {
+pub struct PreviewCharge {
     shared: Arc<Shared>,
     bytes: usize,
 }
@@ -229,22 +238,19 @@ impl Drop for Permit {
         let mut budget = self.shared.0.lock().expect("file budget");
         match self.kind {
             Operation::Picker => budget.stats.picker = false,
-            #[cfg(all(
-                feature = "shell-base",
-                any(target_os = "windows", target_os = "linux", target_os = "macos")
-            ))]
+            #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
             Operation::Drop => budget.stats.dropping = false,
             Operation::Read => budget.stats.reads -= 1,
         }
     }
 }
 #[derive(Clone, Copy, Default)]
-pub(crate) struct Cost {
+pub struct Cost {
     pub references: usize,
     pub metadata: usize,
     pub bytes: u64,
 }
-pub(crate) struct Lease {
+pub struct Lease {
     shared: Arc<Shared>,
     cost: Cost,
 }
@@ -259,8 +265,7 @@ impl Drop for Lease {
 
 #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
 mod desktop;
-pub(crate) mod preview;
-mod worker;
+pub mod worker;
 
 #[cfg(test)]
 mod tests {
