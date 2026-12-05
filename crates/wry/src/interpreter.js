@@ -567,7 +567,8 @@ function gloryWry(config, factories) {
       default: throw Error("unknown operation");
     }
   }
-  function receiveBatch(batch) {
+  let dispatchedSequence = 0n, pendingBatches = 0, batchChain = Promise.resolve();
+  function applyBatch(batch) {
     if(stopped) return;
     try {
       if(batch.v!==config.v || batch.session!==config.session || BigInt(batch.sequence)!==sequence+1n) throw Error("batch identity/order");
@@ -579,16 +580,36 @@ function gloryWry(config, factories) {
       post({type:"ack",sequence:batch.sequence});
     } catch(error) {fault(error);}
   }
-  Object.defineProperty(window,"__gloryWryReceive",{value:receiveBatch});
-  Object.defineProperty(window,"__gloryWryPull",{value:(session,seq)=> {
+  Object.defineProperty(window,"__gloryWryReceive",{value:batch=>{
     if(stopped) return;
+    let seq;
     try {
-      if(session!==config.session || BigInt(seq)!==sequence+1n) throw Error("batch pull identity/order");
+      if(!batch || batch.v!==config.v || batch.session!==config.session) throw Error("batch identity/order");
+      seq=BigInt(batch.sequence);
+      if(seq!==dispatchedSequence+1n || pendingBatches>=(config.maxPipelineBatches||8)) throw Error("batch identity/order");
     } catch(error) {fault(error);return;}
-    fetch(`/__glory/batch?session=${encodeURIComponent(session)}&seq=${encodeURIComponent(seq)}`,{cache:"no-store"})
+    dispatchedSequence=seq;
+    if(pendingBatches===0) { applyBatch(batch); return; }
+    pendingBatches+=1;
+    batchChain=batchChain.then(()=>{pendingBatches-=1;applyBatch(batch);}).catch(fault);
+  }});
+  Object.defineProperty(window,"__gloryWryPull",{value:(session,seqStr)=> {
+    if(stopped) return;
+    let seq;
+    try {
+      seq=BigInt(seqStr);
+      if(session!==config.session || seq!==dispatchedSequence+1n || pendingBatches>=(config.maxPipelineBatches||8)) throw Error("batch pull identity/order");
+    } catch(error) {fault(error);return;}
+    dispatchedSequence=seq;
+    pendingBatches+=1;
+    const fetched=fetch(`/__glory/batch?session=${encodeURIComponent(session)}&seq=${encodeURIComponent(seqStr)}`,{cache:"no-store"})
       .then(response=>{if(!response.ok) throw Error("batch pull HTTP "+response.status); return response.json();})
-      .then(receiveBatch)
-      .catch(fault);
+      .then(batch=>({batch}),error=>({error}));
+    batchChain=batchChain.then(()=>fetched).then(result=>{
+      pendingBatches-=1;
+      if(stopped) return;
+      if(result.error) fault(result.error); else applyBatch(result.batch);
+    });
   }});
   // Pointer capture is host-owned. Only finite semantic observations leave the
   // interpreter; applications decide what a completed drag means.
