@@ -104,6 +104,10 @@ impl Default for Config {
     }
 }
 impl Config {
+    #[cfg(test)]
+    pub(crate) fn validate_for_test(&self) -> Result<(), ShellError> {
+        self.document().map(|_| ())
+    }
     fn document(&self) -> Result<String, ShellError> {
         if !self.width.is_finite()
             || !self.height.is_finite()
@@ -118,6 +122,7 @@ impl Config {
                 || path.contains(['?', '#', '\\'])
                 || path.split('/').any(|p| p == ".." || p == ".")
                 || path == "/index.html"
+                || path.starts_with("/__glory/")
             {
                 return Err(ShellError("invalid Wry asset path".into()));
             }
@@ -290,9 +295,11 @@ impl Shell {
             ""
         };
         let policy: Arc<str> = format!(
-            "default-src 'none'; script-src 'none'; style-src 'unsafe-inline' glory: http://glory.localhost; img-src glory: http://glory.localhost data:{preview_policy}; font-src glory: http://glory.localhost; base-uri 'none'; frame-src 'none'; form-action 'none'{media_policy}"
+            "default-src 'none'; script-src 'none'; connect-src 'self' glory: http://glory.localhost; style-src 'unsafe-inline' glory: http://glory.localhost; img-src glory: http://glory.localhost data:{preview_policy}; font-src glory: http://glory.localhost; base-uri 'none'; frame-src 'none'; form-action 'none'{media_policy}"
         )
         .into();
+        let batch_slot = crate::BatchSlot::new();
+        let protocol_batches = batch_slot.clone();
         let asset_pool = config
             .asset_provider
             .map(|provider| assets::Pool::new(provider, policy.clone()))
@@ -300,11 +307,37 @@ impl Shell {
         let builder = WebViewBuilder::new()
             .with_asynchronous_custom_protocol("glory".into(), move |_, request, responder| {
                 let path = request.uri().path();
+                if path == crate::BATCH_PULL_PATH {
+                    let allowed_host = request
+                        .uri()
+                        .host()
+                        .is_none_or(|host| host == "localhost" || host == "glory.localhost");
+                    let (status, mime, body) = if request.method() != "GET" || !allowed_host {
+                        (403, "text/plain", Vec::new())
+                    } else {
+                        match protocol_batches.take_for_query(request.uri().query()) {
+                            Ok(bytes) => (200, "application/json; charset=utf-8", bytes),
+                            Err(code) => (code, "text/plain", Vec::new()),
+                        }
+                    };
+                    responder.respond(
+                        Response::builder()
+                            .status(status)
+                            .header("Content-Type", mime)
+                            .header("Cache-Control", "no-store")
+                            .header("X-Content-Type-Options", "nosniff")
+                            .header("Content-Security-Policy", &*policy)
+                            .body(Cow::Owned(body))
+                            .expect("validated batch response headers"),
+                    );
+                    return;
+                }
                 if request
                     .uri()
                     .host()
                     .is_none_or(|host| host == "localhost" || host == "glory.localhost")
                     && path != "/index.html"
+                    && !path.starts_with("/__glory/")
                     && !assets.contains_key(path)
                     && let Some(pool) = &asset_pool
                 {
@@ -390,7 +423,14 @@ impl Shell {
                 if let Some(host)=&mut browser_host {host.poll(target);}
                 if native.as_mut().is_some_and(|host|match host.poll(&window) {Ok(quit)=>quit,Err(error)=>{result=Err(error);true}}) {return Ok(true);}
                 app.observe(&waker)?;
-                if let Some(script)=app.renderer.take_script()? {
+                if let Some(outbound)=app.renderer.take_outbound(crate::DEFAULT_PULL_THRESHOLD_BYTES)? {
+                    let script=match outbound {
+                        crate::Outbound::Inline(script)=>script,
+                        crate::Outbound::Pull {script,session,sequence,payload}=>{
+                            batch_slot.store(session,sequence,payload);
+                            script
+                        }
+                    };
                     webview.evaluate_script(&script).map_err(|e|ShellError(e.to_string()))?;
                     deadline=Some(Instant::now()+Duration::from_secs(15));
                 }
@@ -400,6 +440,7 @@ impl Shell {
             if !matches!(*flow,ControlFlow::Exit) {*flow=deadline.map_or(ControlFlow::Wait,ControlFlow::WaitUntil);}
         });
         inbox.close();
+        batch_slot.clear();
         if let Some(host) = &mut native {
             host.closed(&window);
         }

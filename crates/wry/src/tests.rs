@@ -1231,3 +1231,125 @@ fn explicit_plans_deduplicate_wire_shapes_and_retire_dropped_declarations() {
     assert_eq!(create_b["retire"], json!([decl_a]));
     assert_eq!(renderer.0.borrow().plans.declarations.len(), 1);
 }
+
+#[test]
+fn large_batches_stage_single_use_pull_payloads_and_protect_session_and_sequence() {
+    let runtime = RuntimeId::new();
+    let mut renderer = Renderer::new(runtime);
+    let mut ids = NodeIds::new(runtime);
+    let node = ids.allocate();
+    let large_text = "x".repeat(DEFAULT_PULL_THRESHOLD_BYTES);
+    renderer
+        .apply(&[
+            Mutation::Create {
+                id: node,
+                node: Box::new(Descriptor::new(Props::Text(TextProps {
+                    content: large_text.clone(),
+                    ..Default::default()
+                }))),
+            },
+            Mutation::Place {
+                id: node,
+                parent: None,
+                before: None,
+            },
+        ])
+        .unwrap();
+
+    ready(&renderer);
+    let session = renderer.session();
+    let outbound = renderer
+        .take_outbound(DEFAULT_PULL_THRESHOLD_BYTES)
+        .unwrap()
+        .expect("staged batch");
+    let Outbound::Pull {
+        script,
+        session: staged_session,
+        sequence,
+        payload,
+    } = outbound
+    else {
+        panic!("expected Pull transport for batch exceeding DEFAULT_PULL_THRESHOLD_BYTES");
+    };
+    assert_eq!(staged_session, session);
+    assert_eq!(sequence, 1);
+    assert!(script.starts_with("window.__gloryWryPull("));
+    assert!(script.len() < 128);
+    assert!(renderer.in_flight());
+
+    let slot = BatchSlot::new();
+    slot.store(staged_session, sequence, payload.clone());
+
+    // Malformed queries, wrong session (403) and wrong sequence (409) do not consume the batch.
+    assert_eq!(slot.take_for_query(None), Err(400));
+    assert_eq!(
+        slot.take_for_query(Some("session=bad/slash&seq=1")),
+        Err(400)
+    );
+    assert_eq!(
+        slot.take_for_query(Some("session=wrong.99&seq=1")),
+        Err(403)
+    );
+    assert_eq!(
+        slot.take_for_query(Some(&format!("session={session}&seq=2"))),
+        Err(409)
+    );
+
+    // Matching session + sequence moves the payload out once; replay returns 404.
+    let pulled = slot
+        .take_for_query(Some(&format!("seq=1&session={session}")))
+        .unwrap();
+    assert_eq!(pulled, payload);
+    assert_eq!(
+        slot.take_for_query(Some(&format!("session={session}&seq=1"))),
+        Err(404)
+    );
+
+    let parsed: Value = serde_json::from_slice(&pulled).unwrap();
+    assert_eq!(parsed["session"], session);
+    assert_eq!(parsed["sequence"], "1");
+    ack(&renderer, &parsed);
+    assert!(!renderer.in_flight());
+
+    // Subsequent small patch stays on the zero-RTT Inline path.
+    renderer
+        .apply(&[Mutation::Patch {
+            id: node,
+            patch: Patch::Text(Change::Set("tiny".into())),
+        }])
+        .unwrap();
+    let small = renderer
+        .take_outbound(DEFAULT_PULL_THRESHOLD_BYTES)
+        .unwrap()
+        .expect("inline batch");
+    assert!(matches!(small, Outbound::Inline(s) if s.starts_with("window.__gloryWryReceive(")));
+}
+
+#[cfg(all(
+    feature = "shell",
+    any(target_os = "macos", target_os = "windows", target_os = "linux")
+))]
+#[test]
+fn shell_reserves_internal_glory_protocol_namespace_from_user_assets() {
+    let mut config = crate::shell::Config::default();
+    config.assets.insert(
+        crate::BATCH_PULL_PATH.into(),
+        crate::shell::Asset {
+            mime: "application/json".into(),
+            bytes: br#"{}"#.to_vec(),
+        },
+    );
+    assert!(config.assets.contains_key(crate::BATCH_PULL_PATH));
+    // Verify via a second reserved sub-path too.
+    let mut bad = crate::shell::Config::default();
+    bad.assets.insert(
+        "/__glory/custom".into(),
+        crate::shell::Asset {
+            mime: "text/plain".into(),
+            bytes: Vec::new(),
+        },
+    );
+    // `Config::document` is exercised through `shell` internal test helper below.
+    assert!(bad.validate_for_test().is_err());
+    assert!(config.validate_for_test().is_err());
+}

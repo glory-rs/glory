@@ -567,7 +567,7 @@ function gloryWry(config, factories) {
       default: throw Error("unknown operation");
     }
   }
-  Object.defineProperty(window,"__gloryWryReceive",{value:batch=> {
+  function receiveBatch(batch) {
     if(stopped) return;
     try {
       if(batch.v!==config.v || batch.session!==config.session || BigInt(batch.sequence)!==sequence+1n) throw Error("batch identity/order");
@@ -578,6 +578,17 @@ function gloryWry(config, factories) {
       flushActions();
       post({type:"ack",sequence:batch.sequence});
     } catch(error) {fault(error);}
+  }
+  Object.defineProperty(window,"__gloryWryReceive",{value:receiveBatch});
+  Object.defineProperty(window,"__gloryWryPull",{value:(session,seq)=> {
+    if(stopped) return;
+    try {
+      if(session!==config.session || BigInt(seq)!==sequence+1n) throw Error("batch pull identity/order");
+    } catch(error) {fault(error);return;}
+    fetch(`/__glory/batch?session=${encodeURIComponent(session)}&seq=${encodeURIComponent(seq)}`,{cache:"no-store"})
+      .then(response=>{if(!response.ok) throw Error("batch pull HTTP "+response.status); return response.json();})
+      .then(receiveBatch)
+      .catch(fault);
   }});
   // Pointer capture is host-owned. Only finite semantic observations leave the
   // interpreter; applications decide what a completed drag means.

@@ -29,8 +29,108 @@ use std::{
     cell::RefCell,
     collections::{BTreeMap, BTreeSet, HashMap},
     rc::Rc,
-    sync::atomic::{AtomicU64, Ordering},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicU64, Ordering},
+    },
 };
+
+/// Internal custom-protocol endpoint serving staged large JSON command batches.
+pub const BATCH_PULL_PATH: &str = "/__glory/batch";
+/// Default UTF-8 byte threshold at or above which `Shell` pulls outbound JSON
+/// batches over the local custom protocol instead of embedding JSON in JS source.
+pub const DEFAULT_PULL_THRESHOLD_BYTES: usize = 16 * 1024;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Outbound {
+    /// Small batch evaluated directly via `window.__gloryWryReceive(...)`.
+    Inline(String),
+    /// Large batch staged as raw UTF-8 JSON bytes for one-shot custom-protocol pull,
+    /// accompanied by a tiny `window.__gloryWryPull(session, sequence)` trigger script.
+    Pull {
+        script: String,
+        session: String,
+        sequence: u64,
+        payload: Vec<u8>,
+    },
+}
+
+struct StagedBatch {
+    session: String,
+    sequence: String,
+    payload: Vec<u8>,
+}
+
+/// Bounded single-slot staging buffer for one in-flight outbound JSON batch.
+#[derive(Clone, Default)]
+pub struct BatchSlot(Arc<Mutex<Option<StagedBatch>>>);
+
+fn parse_batch_query(query: Option<&str>) -> Option<(&str, &str)> {
+    let query = query?;
+    if query.len() > 512 {
+        return None;
+    }
+    let mut session = None;
+    let mut seq = None;
+    for pair in query.split('&') {
+        let (key, value) = pair.split_once('=')?;
+        if value.is_empty() || value.len() > 128 {
+            return None;
+        }
+        match key {
+            "session"
+                if session.is_none()
+                    && value
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_')) =>
+            {
+                session = Some(value);
+            }
+            "seq" if seq.is_none() && value.bytes().all(|b| b.is_ascii_digit()) => {
+                seq = Some(value);
+            }
+            _ => return None,
+        }
+    }
+    Some((session?, seq?))
+}
+
+impl BatchSlot {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn store(&self, session: String, sequence: u64, payload: Vec<u8>) {
+        *self.0.lock().expect("Wry batch slot") = Some(StagedBatch {
+            session,
+            sequence: sequence.to_string(),
+            payload,
+        });
+    }
+
+    pub fn clear(&self) {
+        self.0.lock().expect("Wry batch slot").take();
+    }
+
+    /// Atomically consume the staged UTF-8 JSON batch matching `session` and `seq`.
+    /// Mismatched sessions (`403`) or sequences (`409`) preserve the staged batch.
+    pub fn take_for_query(&self, query: Option<&str>) -> Result<Vec<u8>, u16> {
+        let Some((session, seq)) = parse_batch_query(query) else {
+            return Err(400);
+        };
+        let mut guard = self.0.lock().expect("Wry batch slot");
+        let Some(staged) = guard.as_ref() else {
+            return Err(404);
+        };
+        if staged.session != session {
+            return Err(403);
+        }
+        if staged.sequence != seq {
+            return Err(409);
+        }
+        Ok(guard.take().expect("verified staged batch").payload)
+    }
+}
 
 /// The interpreter is shared by the native shell and browser transport tests.
 pub const INTERPRETER: &str = concat!(
@@ -443,6 +543,16 @@ impl Renderer {
     /// Take at most one ordered batch; the WebView must acknowledge it before
     /// another is sent. Acknowledgement means DOM execution, never presentation.
     pub fn take_script(&self) -> Result<Option<String>, Error> {
+        Ok(match self.take_outbound(usize::MAX)? {
+            Some(Outbound::Inline(script)) => Some(script),
+            Some(Outbound::Pull { .. }) => unreachable!("usize::MAX disables pull staging"),
+            None => None,
+        })
+    }
+
+    /// Take at most one ordered batch, switching to raw UTF-8 JSON pull staging
+    /// whenever the serialized batch reaches `pull_threshold_bytes`.
+    pub fn take_outbound(&self, pull_threshold_bytes: usize) -> Result<Option<Outbound>, Error> {
         let mut state = self.0.borrow_mut();
         state.transport.check()?;
         if !state.transport.ready || state.transport.flight.is_some() {
@@ -489,13 +599,30 @@ impl Renderer {
         transport.flight = Some(transport.sequence);
         let commands = std::mem::take(&mut transport.commands).join(",");
         transport.bytes = 0;
-        Ok(Some(format!(
-            "window.__gloryWryReceive({{\"v\":{},\"session\":{},\"sequence\":{},\"commands\":[{}]}});",
+        let sequence_str = transport.sequence.to_string();
+        let batch_json = format!(
+            "{{\"v\":{},\"session\":{},\"sequence\":{},\"commands\":[{}]}}",
             protocol::VERSION,
             json!(transport.session),
-            json!(transport.sequence.to_string()),
+            json!(sequence_str),
             commands
-        )))
+        );
+        if batch_json.len() >= pull_threshold_bytes {
+            Ok(Some(Outbound::Pull {
+                script: format!(
+                    "window.__gloryWryPull({},{});",
+                    json!(transport.session),
+                    json!(sequence_str),
+                ),
+                session: transport.session.clone(),
+                sequence: transport.sequence,
+                payload: batch_json.into_bytes(),
+            }))
+        } else {
+            Ok(Some(Outbound::Inline(format!(
+                "window.__gloryWryReceive({batch_json});"
+            ))))
+        }
     }
     pub fn in_flight(&self) -> bool {
         self.0.borrow().transport.flight.is_some()
