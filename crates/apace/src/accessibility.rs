@@ -99,6 +99,18 @@ fn needs_relation_pass(d: glory_render::DescriptorView<'_>, s: &glory_render::Se
         || s.popup.is_some()
 }
 
+#[derive(PartialEq, Eq)]
+struct LastBuild {
+    ax_revision: u64,
+    scale_bits: u64,
+    inset_x_bits: u64,
+    inset_y_bits: u64,
+    focused: Option<NodeId>,
+    raw_focused: Option<EngineId>,
+    focus: AxId,
+    title: String,
+}
+
 #[derive(Default)]
 pub(super) struct Tree {
     next: u64,
@@ -106,6 +118,7 @@ pub(super) struct Tree {
     reverse: HashMap<AxId, Key>,
     previous: BTreeMap<AxId, Node>,
     pending_reveals: Vec<NodeId>,
+    last_build: Option<LastBuild>,
 }
 impl Tree {
     pub(super) fn clear(&mut self) {
@@ -113,6 +126,7 @@ impl Tree {
         self.reverse.clear();
         self.previous.clear();
         self.pending_reveals.clear();
+        self.last_build = None;
         // A late platform action must never address a new node after reactivation.
     }
     fn id(&mut self, key: Key) -> Result<AxId, Error> {
@@ -135,6 +149,26 @@ impl Tree {
         inset: (f64, f64),
         title: &str,
     ) -> Result<TreeUpdate, Error> {
+        if !full
+            && !state.dom.dirty
+            && self.pending_reveals.is_empty()
+            && !self.previous.is_empty()
+            && let Some(last) = &self.last_build
+            && last.ax_revision == state.dom.ax_revision
+            && last.scale_bits == state.dom.doc.viewport().scale_f64().to_bits()
+            && last.inset_x_bits == inset.0.to_bits()
+            && last.inset_y_bits == inset.1.to_bits()
+            && last.focused == state.focused
+            && last.raw_focused == state.dom.doc.get_focussed_node_id()
+            && last.title == title
+        {
+            return Ok(TreeUpdate {
+                tree_id: TreeId::ROOT,
+                nodes: Vec::new(),
+                tree: None,
+                focus: last.focus,
+            });
+        }
         state.dom.resolve();
         // The UI controller has now committed the logical destination. Only
         // then may native ancestors/viewport use physical row geometry.
@@ -1122,6 +1156,16 @@ impl Tree {
             changed
         };
         self.previous = nodes;
+        self.last_build = Some(LastBuild {
+            ax_revision: state.dom.ax_revision,
+            scale_bits: state.dom.doc.viewport().scale_f64().to_bits(),
+            inset_x_bits: inset.0.to_bits(),
+            inset_y_bits: inset.1.to_bits(),
+            focused: state.focused,
+            raw_focused: state.dom.doc.get_focussed_node_id(),
+            focus,
+            title: title.to_owned(),
+        });
         Ok(TreeUpdate {
             tree_id: TreeId::ROOT,
             nodes: changed,
