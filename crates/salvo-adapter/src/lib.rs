@@ -11,7 +11,10 @@ use salvo::http::{HeaderValue, StatusCode, header};
 #[cfg(feature = "stream")]
 mod streaming;
 #[cfg(feature = "stream")]
-pub use streaming::{StreamError, StreamPage, StreamRenderer, StreamTimeout, StreamTimeouts};
+pub use streaming::{
+    STREAM_HEADERS, StreamBody, StreamError, StreamPage, StreamRenderer, StreamTimeout,
+    StreamTimeouts,
+};
 
 /// Wrap already-rendered HTML, including explicitly assembled resource snapshots.
 pub fn html_response(html: impl Into<String>) -> Response {

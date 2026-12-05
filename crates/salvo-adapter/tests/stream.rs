@@ -1028,5 +1028,60 @@ async fn sequential_requests_reuse_the_pooled_worker_thread_and_recover_after_pa
     assert_reusable(&renderer).await;
 }
 
+#[tokio::test]
+async fn render_body_exposes_pull_driven_framework_agnostic_stream_and_releases_on_drop() {
+    use futures_util::StreamExt;
+    use glory_salvo::STREAM_HEADERS;
+
+    assert_eq!(
+        STREAM_HEADERS,
+        [
+            ("content-type", "text/html; charset=utf-8"),
+            ("cache-control", "no-store"),
+            ("x-accel-buffering", "no"),
+        ]
+    );
+
+    let renderer = StreamRenderer::new(1).unwrap();
+    let (tx, (rx, metrics)) = gate();
+    let probe = metrics.clone();
+    let mut body = renderer
+        .render_body(page(), move || {
+            pending_stream(vec![(rx, probe)], Default::default())
+        })
+        .await
+        .unwrap();
+    assert!(!body.is_done());
+
+    // Shell chunk arrives without polling resource loaders.
+    let first = body.next().await.unwrap().unwrap();
+    assert!(first.contains("\"kind\":\"start\""));
+    assert_eq!(metrics.polls(), 0);
+
+    tx.send("resolved-payload".into()).unwrap();
+    let mut combined = first;
+    while let Some(chunk) = body.next().await {
+        combined.push_str(&chunk.unwrap());
+    }
+    assert!(body.is_done());
+    assert!(combined.contains("resolved-payload"));
+    assert!(combined.contains("\"kind\":\"end\""));
+    assert!(combined.ends_with("</body></html>"));
+
+    // Early drop cancels the worker and frees the single admission slot.
+    let (_tx2, (rx2, metrics2)) = gate();
+    let probe2 = metrics2.clone();
+    let mut body2 = renderer
+        .render_body(page(), move || {
+            pending_stream(vec![(rx2, probe2)], Default::default())
+        })
+        .await
+        .unwrap();
+    let _ = body2.next().await.unwrap().unwrap();
+    drop(body2);
+    until(|| metrics2.cleaned() == 1).await;
+    assert_reusable(&renderer).await;
+}
+
 #[path = "stream/concurrency.rs"]
 mod concurrency;
