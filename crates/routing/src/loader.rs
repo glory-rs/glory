@@ -10,6 +10,7 @@ use std::{
     future::Future,
     pin::Pin,
     rc::Rc,
+    task::{Context, Poll},
 };
 
 pub type LoaderFuture = Pin<Box<dyn Future<Output = Result>>>;
@@ -168,12 +169,25 @@ impl<Ctx: 'static> RouteLoaders<Ctx> {
     /// Run all registered synchronous loaders along `plan.chain` from outer layout to leaf.
     /// Returns [`Error::AsyncRequired`] before invoking any loader if a matched route is async.
     pub fn run(&self, location: &Location, plan: &MatchPlan, context: &Ctx) -> Result<usize> {
+        self.run_while(location, plan, context, || true)
+    }
+
+    fn run_while(
+        &self,
+        location: &Location,
+        plan: &MatchPlan,
+        context: &Ctx,
+        mut is_fresh: impl FnMut() -> bool,
+    ) -> Result<usize> {
         self.validate_plan(plan)?;
         if self.has_async_for(plan) {
             return Err(Error::AsyncRequired);
         }
         let mut executed = 0;
         for (depth, Match { id, params, value }) in plan.chain.iter().enumerate() {
+            if !is_fresh() {
+                break;
+            }
             if let Some(Entry::Sync(loader)) = self.entries.get(id) {
                 loader(context, location, *id, depth, value, params)?;
                 executed += 1;
@@ -192,9 +206,25 @@ impl<Ctx: 'static> RouteLoaders<Ctx> {
     where
         Ctx: Clone,
     {
+        self.run_async_while(location, plan, context, || true).await
+    }
+
+    async fn run_async_while(
+        &self,
+        location: &Location,
+        plan: &MatchPlan,
+        context: Ctx,
+        mut is_fresh: impl FnMut() -> bool,
+    ) -> Result<usize>
+    where
+        Ctx: Clone,
+    {
         self.validate_plan(plan)?;
         let mut executed = 0;
         for (depth, matched) in plan.chain.iter().enumerate() {
+            if !is_fresh() {
+                break;
+            }
             match self.entries.get(&matched.id) {
                 None => {}
                 Some(Entry::Sync(loader)) => {
@@ -341,12 +371,16 @@ impl<Ctx: 'static> RouteLoaders<Ctx> {
             if snapshot.error.is_some() {
                 return;
             }
+            let expected_revision = snapshot.revision;
             if !loaders.has_async_for(&snapshot.plan) {
+                let router_for_sync = router.clone();
                 let outcome = glory_core::untracked(|| {
-                    loaders.run(&snapshot.entry.location, &snapshot.plan, &context)
+                    loaders.run_while(&snapshot.entry.location, &snapshot.plan, &context, || {
+                        is_revision_fresh(&router_for_sync, expected_revision, parent_id)
+                    })
                 });
                 if let Err(error) = outcome
-                    && parent_id.is_alive()
+                    && is_revision_fresh(&router, expected_revision, parent_id)
                 {
                     (errors.borrow_mut())(error);
                 }
@@ -359,13 +393,23 @@ impl<Ctx: 'static> RouteLoaders<Ctx> {
             let plan = snapshot.plan.clone();
             let ctx = context.clone();
             let callback = errors.clone();
-            let spawn_result = flight.spawn(async move {
-                let result = loaders.run_async(&location, &plan, ctx).await;
-                if let Err(error) = result
-                    && flight_id.is_alive()
-                {
-                    (callback.borrow_mut())(error);
-                }
+            let router_for_steps = router.clone();
+            let inner: LoaderFuture = Box::pin(async move {
+                loaders
+                    .run_async_while(&location, &plan, ctx, || {
+                        flight_id.is_alive()
+                            && is_revision_fresh(&router_for_steps, expected_revision, parent_id)
+                    })
+                    .await
+                    .map(|_| ())
+            });
+            let spawn_result = flight.spawn(AttachedLoaderFuture {
+                inner: Some(inner),
+                router: router.clone(),
+                expected_revision,
+                parent_id,
+                flight_id,
+                callback,
             });
             match spawn_result {
                 Ok(_) => {
@@ -373,12 +417,71 @@ impl<Ctx: 'static> RouteLoaders<Ctx> {
                 }
                 Err(error) => {
                     flight.owner().dispose();
-                    if parent_id.is_alive() {
+                    if is_revision_fresh(&router, expected_revision, parent_id) {
                         (errors.borrow_mut())(error.into());
                     }
                 }
             }
         });
         Ok(())
+    }
+}
+
+fn is_revision_fresh(
+    router: &RouterHandle,
+    expected_revision: u64,
+    parent_id: glory_core::InstanceId,
+) -> bool {
+    parent_id.is_alive()
+        && router
+            .current()
+            .is_ok_and(|snapshot| snapshot.revision == expected_revision)
+}
+
+struct AttachedLoaderFuture {
+    inner: Option<LoaderFuture>,
+    router: RouterHandle,
+    expected_revision: u64,
+    parent_id: glory_core::InstanceId,
+    flight_id: glory_core::InstanceId,
+    callback: Rc<RefCell<Box<dyn FnMut(Error)>>>,
+}
+
+impl AttachedLoaderFuture {
+    fn is_current(&self) -> bool {
+        self.flight_id.is_alive()
+            && is_revision_fresh(&self.router, self.expected_revision, self.parent_id)
+    }
+}
+
+impl Future for AttachedLoaderFuture {
+    type Output = ();
+
+    fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
+        if !self.is_current() {
+            self.inner = None;
+            return Poll::Ready(());
+        }
+        let Some(inner) = self.inner.as_mut() else {
+            return Poll::Ready(());
+        };
+        match inner.as_mut().poll(cx) {
+            Poll::Pending => {
+                if !self.is_current() {
+                    self.inner = None;
+                    return Poll::Ready(());
+                }
+                Poll::Pending
+            }
+            Poll::Ready(result) => {
+                self.inner = None;
+                if let Err(error) = result
+                    && self.is_current()
+                {
+                    (self.callback.borrow_mut())(error);
+                }
+                Poll::Ready(())
+            }
+        }
     }
 }

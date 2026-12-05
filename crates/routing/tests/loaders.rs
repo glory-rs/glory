@@ -318,3 +318,111 @@ fn attached_router_cancels_superseded_async_loaders_and_cleans_up_on_dispose() {
     root.owner().dispose();
     assert_eq!(executor.len(), 0);
 }
+
+#[test]
+fn ready_attached_loader_polled_before_flush_drops_without_publishing_or_reporting_error() {
+    let (routes, _, user, _) = sample_routes();
+    let gate: Rc<RefCell<Option<Waker>>> = Rc::default();
+    let dropped_first = Rc::new(Cell::new(false));
+    let completed: Rc<RefCell<Vec<u32>>> = Rc::default();
+    let errors: Rc<RefCell<Vec<Error>>> = Rc::default();
+
+    struct PendingThenFail {
+        polled: bool,
+        completed: bool,
+        gate: Rc<RefCell<Option<Waker>>>,
+        dropped: Rc<Cell<bool>>,
+    }
+    impl Drop for PendingThenFail {
+        fn drop(&mut self) {
+            if !self.completed {
+                self.dropped.set(true);
+            }
+        }
+    }
+    impl Future for PendingThenFail {
+        type Output = glory_routing::Result;
+        fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
+            if self.polled {
+                self.completed = true;
+                Poll::Ready(Err(Error::Definition("stale failure".into())))
+            } else {
+                *self.gate.borrow_mut() = Some(cx.waker().clone());
+                self.polled = true;
+                Poll::Pending
+            }
+        }
+    }
+
+    let gate_ref = gate.clone();
+    let drop_ref = dropped_first.clone();
+    let loaders = RouteLoaders::new(routes.clone())
+        .async_route(
+            user,
+            move |ctx: glory_routing::AsyncLoaderContext<Rc<RefCell<Vec<u32>>>, UserParams>| {
+                let id = ctx.params.0;
+                let completed = ctx.context;
+                let gate = gate_ref.clone();
+                let dropped = drop_ref.clone();
+                Box::pin(async move {
+                    if id == 1 {
+                        let result = PendingThenFail {
+                            polled: false,
+                            completed: false,
+                            gate,
+                            dropped,
+                        }
+                        .await;
+                        completed.borrow_mut().push(id);
+                        return result;
+                    }
+                    completed.borrow_mut().push(id);
+                    Ok(())
+                })
+            },
+        )
+        .unwrap();
+
+    let executor = Rc::new(Executor::new(64));
+    let runtime = Runtime::with_host(executor.clone());
+    let root = runtime.scope();
+    let waker = Waker::noop().clone();
+    executor.observe(&waker);
+    let history = Rc::new(MemoryHistory::new(
+        Location::parse("/users/1/profile").unwrap(),
+    ));
+    let router = Router::new(&root, routes, history).unwrap();
+    let handle = router.handle();
+    let err_sink = errors.clone();
+    loaders
+        .attach(&root, handle.clone(), completed.clone(), move |err| {
+            err_sink.borrow_mut().push(err);
+        })
+        .unwrap();
+
+    runtime.flush().unwrap();
+    while executor.poll_one() {}
+    assert!(completed.borrow().is_empty());
+    assert!(!dropped_first.get());
+
+    // Simulate host ordering where the old loader wakes, a new navigation commits,
+    // and ready executor tasks are polled BEFORE runtime.flush() runs the cancelling effect.
+    gate.borrow_mut().take().unwrap().wake();
+    executor.observe(&waker);
+    handle
+        .push(Location::parse("/users/2/profile").unwrap())
+        .unwrap();
+    while executor.poll_one() {}
+
+    assert!(dropped_first.get());
+    assert!(completed.borrow().is_empty());
+    assert!(errors.borrow().is_empty());
+
+    runtime.flush().unwrap();
+    while executor.poll_one() {}
+    assert_eq!(*completed.borrow(), vec![2]);
+    assert!(errors.borrow().is_empty());
+
+    root.owner().dispose();
+    assert_eq!(executor.len(), 0);
+}
