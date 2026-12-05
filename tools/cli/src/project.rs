@@ -1,6 +1,7 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Output};
+use std::sync::{Mutex, OnceLock};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -48,24 +49,34 @@ pub struct Paths {
 }
 
 impl Paths {
+    #[cfg(test)]
     pub fn new(manifest: &Path, requested: Option<&Path>, offline: bool) -> Result<Self> {
+        let (paths, _) = Self::new_with_metadata(manifest, requested, offline, false, None)?;
+        Ok(paths)
+    }
+
+    pub fn new_with_metadata(
+        manifest: &Path,
+        requested: Option<&Path>,
+        offline: bool,
+        locked: bool,
+        cancel: Option<&std::sync::atomic::AtomicBool>,
+    ) -> Result<(Self, Value)> {
         let application = manifest.parent().ok_or("manifest has no parent")?;
         let mut command = Command::new("cargo");
+        command.current_dir(application).arg("metadata");
+        if locked {
+            command.arg("--locked");
+        }
         command
-            .current_dir(application)
-            .args([
-                "metadata",
-                "--no-deps",
-                "--format-version",
-                "1",
-                "--manifest-path",
-            ])
+            .args(["--no-deps", "--format-version", "1", "--manifest-path"])
             .arg(manifest);
         if offline {
             command.arg("--offline");
         }
         let metadata: Value =
-            serde_json::from_slice(&capture(&mut command)?.stdout).map_err(|e| e.to_string())?;
+            serde_json::from_slice(&capture_with_cancel(&mut command, cancel)?.stdout)
+                .map_err(|e| e.to_string())?;
         let target = compiler_path(PathBuf::from(
             metadata["target_directory"]
                 .as_str()
@@ -92,12 +103,15 @@ impl Paths {
                     .map(|home| PathBuf::from(home).join(".cargo"))
             })
             .ok_or("cannot determine Cargo home")?;
-        Ok(Self {
-            root,
-            cargo_home,
-            target,
-            temp: std::env::temp_dir(),
-        })
+        Ok((
+            Self {
+                root,
+                cargo_home,
+                target,
+                temp: std::env::temp_dir(),
+            },
+            metadata,
+        ))
     }
 
     pub fn apply(&self, _command: &mut Command) {
@@ -159,30 +173,7 @@ impl Project {
         let manifest = manifest
             .canonicalize()
             .map_err(|e| format!("{}: {e}", manifest.display()))?;
-        let root = manifest
-            .parent()
-            .ok_or("manifest has no parent")?
-            .to_path_buf();
-        let paths = Paths::new(&manifest, args.build_root.as_deref(), args.offline)?;
-        let mut command = cargo(&root, &paths);
-        command
-            .args([
-                "metadata",
-                "--locked",
-                "--no-deps",
-                "--format-version",
-                "1",
-                "--manifest-path",
-            ])
-            .arg(&manifest);
-        if args.offline {
-            command.arg("--offline");
-        }
-        let metadata: Value = serde_json::from_slice(
-            &capture_with_cancel(&mut command, args.cancel.as_deref())?.stdout,
-        )
-        .map_err(|e| e.to_string())?;
-        verify_target(&metadata, &paths)?;
+        let (paths, metadata) = Self::load_workspace_metadata(&manifest, args)?;
         let packages = metadata["packages"]
             .as_array()
             .ok_or("Cargo metadata has no packages")?;
@@ -302,27 +293,13 @@ impl Project {
             }
         }
         host.no_default_features |= args.no_default_features;
-        let rust = capture(Command::new("rustc").arg("-vV").current_dir(&root))?;
-        let rust = String::from_utf8_lossy(&rust.stdout);
-        let rust_host = rust
-            .lines()
-            .find_map(|line| line.strip_prefix("host: "))
-            .ok_or("rustc did not report its host")?
-            .to_owned();
-        let build_target = resolve_target(
-            platform,
-            args.target.as_deref().or(host.target.as_deref()),
-            &rust_host,
-        )?;
-        let targets = capture(Command::new("rustc").args(["--print", "target-list"]))?;
-        if !String::from_utf8_lossy(&targets.stdout)
-            .lines()
-            .any(|target| target == build_target)
-        {
-            return Err(format!(
-                "unknown built-in Rust target {build_target:?}; use rustc --print target-list"
-            ));
-        }
+        let (rust_host, build_target) = probe_rustc(&root, |rust_host| {
+            resolve_target(
+                platform,
+                args.target.as_deref().or(host.target.as_deref()),
+                rust_host,
+            )
+        })?;
         let mut project = Self {
             cancel: args.cancel.clone(),
             root,
@@ -350,6 +327,7 @@ impl Project {
             &capture_with_cancel(&mut command, args.cancel.as_deref())?.stdout,
         )
         .map_err(|e| e.to_string())?;
+        verify_target(&metadata, &project.paths)?;
         project.bindgen_version = compatible_dependencies(
             &metadata,
             project.package["id"].as_str().ok_or("package has no id")?,
@@ -370,6 +348,16 @@ impl Project {
 
     pub fn cargo(&self) -> Command {
         cargo(&self.root, &self.paths)
+    }
+
+    fn load_workspace_metadata(manifest: &Path, args: &Args) -> Result<(Paths, Value)> {
+        Paths::new_with_metadata(
+            manifest,
+            args.build_root.as_deref(),
+            args.offline,
+            true,
+            args.cancel.as_deref(),
+        )
     }
 
     pub fn capture(&self, command: &mut Command) -> Result<Output> {
@@ -585,6 +573,86 @@ impl Project {
         }
         self.status(&mut command)
     }
+}
+
+struct CachedRustc {
+    host: String,
+    targets: Option<HashSet<String>>,
+}
+
+fn rustc_cache() -> &'static Mutex<HashMap<PathBuf, CachedRustc>> {
+    static CACHE: OnceLock<Mutex<HashMap<PathBuf, CachedRustc>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn probe_rustc(
+    root: &Path,
+    resolve: impl FnOnce(&str) -> Result<String>,
+) -> Result<(String, String)> {
+    let cached_host = rustc_cache()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .get(root)
+        .map(|entry| entry.host.clone());
+    let rust_host = match cached_host {
+        Some(host) => host,
+        None => {
+            let rust = capture(Command::new("rustc").arg("-vV").current_dir(root))?;
+            let rust = String::from_utf8_lossy(&rust.stdout);
+            let host = rust
+                .lines()
+                .find_map(|line| line.strip_prefix("host: "))
+                .ok_or("rustc did not report its host")?
+                .to_owned();
+            rustc_cache()
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .entry(root.to_path_buf())
+                .or_insert_with(|| CachedRustc {
+                    host: host.clone(),
+                    targets: None,
+                });
+            host
+        }
+    };
+    let build_target = resolve(&rust_host)?;
+    if build_target != rust_host {
+        let cached_has_target = rustc_cache()
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .get(root)
+            .and_then(|entry| entry.targets.as_ref())
+            .map(|targets| targets.contains(&build_target));
+        let valid = match cached_has_target {
+            Some(valid) => valid,
+            None => {
+                let output = capture(
+                    Command::new("rustc")
+                        .args(["--print", "target-list"])
+                        .current_dir(root),
+                )?;
+                let targets: HashSet<String> = String::from_utf8_lossy(&output.stdout)
+                    .lines()
+                    .map(str::to_owned)
+                    .collect();
+                let valid = targets.contains(&build_target);
+                if let Some(entry) = rustc_cache()
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner())
+                    .get_mut(root)
+                {
+                    entry.targets = Some(targets);
+                }
+                valid
+            }
+        };
+        if !valid {
+            return Err(format!(
+                "unknown built-in Rust target {build_target:?}; use rustc --print target-list"
+            ));
+        }
+    }
+    Ok((rust_host, build_target))
 }
 
 fn resolve_target(platform: Platform, requested: Option<&str>, rust_host: &str) -> Result<String> {

@@ -302,17 +302,13 @@ impl History for BrowserHistory {
         Ok(None)
     }
 }
-enum Input {
-    Observed,
-    Push(Location),
-    Wake,
-}
+use crate::routing_queue::{EnqueueOutcome, RoutingInput as Input, enqueue_routing_input};
 struct Driver {
     provider: Rc<BrowserHistory>,
     router: RouterHandle,
     root: Element,
     base: String,
-    queue: RefCell<VecDeque<Input>>,
+    queue: RefCell<VecDeque<Input<Location>>>,
     pending_error: RefCell<Option<Error>>,
     process: RefCell<Option<Closure<dyn FnMut(f64)>>>,
     restore: RefCell<Option<Closure<dyn FnMut(f64)>>>,
@@ -329,18 +325,19 @@ struct Driver {
     errors: Rc<dyn Fn(Error)>,
 }
 impl Driver {
-    fn enqueue(&self, input: Input) {
+    fn enqueue(&self, input: Input<Location>) {
         if self.stopped.get() {
             return;
         }
-        if self.queue.borrow().len() >= 32 {
+        let is_wake = matches!(input, Input::Wake);
+        let outcome = enqueue_routing_input(&mut self.queue.borrow_mut(), input);
+        if outcome == EnqueueOutcome::Busy {
             self.pending_error.borrow_mut().get_or_insert(Error::Busy);
             return;
         }
-        if !matches!(input, Input::Wake) {
+        if !is_wake {
             self.cancel_restore();
         }
-        self.queue.borrow_mut().push_back(input);
         if self.pending.get().is_none()
             && let Some(callback) = self.process.borrow().as_ref()
         {
