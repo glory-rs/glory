@@ -2,6 +2,7 @@ function createPlots({ origin, parent, main, alive, event }) {
   // Capture belongs to the chart subscription, independent of HTML pointer
   // capture used by sliders and drags. Local coordinates stay in CSS pixels.
   const slots = new Map();
+  let moveFrame = 0;
   function owner(target) {
     for (let entry = origin(target); entry; entry = parent(entry)) {
       if (entry.interests.has("PlotPointer")) return alive(entry) ? entry : null;
@@ -20,21 +21,49 @@ function createPlots({ origin, parent, main, alive, event }) {
       height: box.height,
     });
   }
+  function flushSlotMove(slot) {
+    if (!slot.pendingMove) return;
+    slot.pendingMove = false;
+    if (
+      slots.get(slot.id) === slot &&
+      slot.owner.interests.has("PlotPointer") &&
+      alive(slot.owner) &&
+      slot.sample
+    ) {
+      const { x, y, box } = slot.sample;
+      publish(slot, "move", x, y, box);
+    }
+  }
+  function flushMoves() {
+    if (moveFrame) {
+      cancelAnimationFrame(moveFrame);
+      moveFrame = 0;
+    }
+    for (const slot of slots.values()) flushSlotMove(slot);
+  }
   function finish(slot, phase) {
+    if (phase === "leave") flushSlotMove(slot);
+    else slot.pendingMove = false;
     if (slot.sample) {
       const { x, y, box } = slot.sample;
       publish(slot, phase, x, y, box);
     }
     slots.delete(slot.id);
+    if (moveFrame && ![...slots.values()].some((s) => s.pendingMove)) {
+      cancelAnimationFrame(moveFrame);
+      moveFrame = 0;
+    }
   }
   function refresh() {
     for (const slot of slots.values()) {
       const { owner, sample } = slot;
       if (!owner.interests.has("PlotPointer") || !alive(owner)) {
+        slot.pendingMove = false;
         finish(slot, slot.down ? "cancel" : "leave");
       } else if (sample) {
         const box = main(owner).getBoundingClientRect();
         if (["x", "y", "width", "height"].some((key) => box[key] !== sample.box[key])) {
+          slot.pendingMove = false;
           finish(slot, slot.down ? "cancel" : "leave");
         }
       }
@@ -71,7 +100,7 @@ function createPlots({ origin, parent, main, alive, event }) {
         (device === "touch" && raw.type !== "pointerdown")
       )
         return;
-      slot = { id, device, owner: target, down: false };
+      slot = { id, device, owner: target, down: false, pendingMove: false };
       slots.set(id, slot);
     }
     const phase = { pointerdown: "down", pointerup: "up", pointermove: "move" }[raw.type];
@@ -79,6 +108,18 @@ function createPlots({ origin, parent, main, alive, event }) {
       y = raw.clientY,
       box = main(target).getBoundingClientRect();
     if (!phase || !box.width || !box.height) return;
+    if (phase === "move") {
+      slot.sample = { x, y, box };
+      slot.pendingMove = true;
+      if (!moveFrame) {
+        moveFrame = requestAnimationFrame(() => {
+          moveFrame = 0;
+          flushMoves();
+        });
+      }
+      return;
+    }
+    if (slot.pendingMove) flushSlotMove(slot);
     slot.sample = { x, y, box };
     if (phase === "down") slot.down = true;
     publish(slot, phase, x, y, box);
@@ -103,5 +144,5 @@ function createPlots({ origin, parent, main, alive, event }) {
   window.addEventListener("blur", cancelAll);
   window.addEventListener("resize", cancelAll);
   window.addEventListener("scroll", cancelAll, true);
-  return { refresh };
+  return { refresh, flush: flushMoves };
 }

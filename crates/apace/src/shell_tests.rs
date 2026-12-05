@@ -1018,5 +1018,65 @@ fn native_scroll_keyboard_is_queued_for_only_the_actually_focused_viewport() {
     assert_eq!((outer_count.get(), inner_count.get()), (2, 1));
 }
 
+#[test]
+fn idle_pointer_moves_within_same_hover_target_do_not_advance_visual_or_ax_revisions() {
+    use glory_render::style::{Length, Style};
+    use glory_ui::col;
+
+    let mut app = WindowApp::new();
+    let first = app.app.scope().cage(None);
+    let second = app.app.scope().cage(None);
+    app.mount(
+        col().fill((
+            button()
+                .label("First")
+                .node_ref(first)
+                .style(Style::new().width(Length::Px(120.)).height(Length::Px(40.))),
+            button()
+                .label("Second")
+                .node_ref(second)
+                .style(Style::new().width(Length::Px(120.)).height(Length::Px(40.))),
+        )),
+    )
+    .unwrap();
+    tick(&mut app);
+    let first_rect = bounds_now(&app, first.get().unwrap());
+    let second_rect = bounds_now(&app, second.get().unwrap());
+
+    // Entering the first button changes hover state once.
+    app.handle_ui_event(UiEvent::PointerMove(pointer(
+        (first_rect.x + 10.0) as f32,
+        (first_rect.y + 10.0) as f32,
+        false,
+    )));
+    tick(&mut app);
+    let settled = app.renderer.stats();
+
+    // Moving repeatedly inside the same hovered element without pressed buttons
+    // or active gestures must not force layout or bump visual/AX revision.
+    for dx in [12.0_f32, 16.0, 24.0, 32.0] {
+        app.handle_ui_event(UiEvent::PointerMove(pointer(
+            first_rect.x as f32 + dx,
+            (first_rect.y + 12.0) as f32,
+            false,
+        )));
+    }
+    assert!(!tick(&mut app));
+    assert_eq!(
+        app.renderer.stats().visual_revision,
+        settled.visual_revision
+    );
+    assert_eq!(app.renderer.stats().layouts, settled.layouts);
+
+    // Crossing onto the second button updates hover and advances revision once.
+    app.handle_ui_event(UiEvent::PointerMove(pointer(
+        (second_rect.x + 10.0) as f32,
+        (second_rect.y + 10.0) as f32,
+        false,
+    )));
+    assert!(tick(&mut app));
+    assert!(app.renderer.stats().visual_revision > settled.visual_revision);
+}
+
 #[path = "swipe_tests.rs"]
 mod swipe;
