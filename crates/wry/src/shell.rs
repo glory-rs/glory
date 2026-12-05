@@ -212,15 +212,19 @@ fn drain_inbox_turn(
 ) -> Result<usize, ShellError> {
     let mut processed = 0;
     for _ in 0..IPC_TURN_BUDGET {
-        let Some(message) = inbox.pop().map_err(|error| ShellError(error.to_string()))? else {
-            break;
-        };
-        renderer.receive(&message)?;
-        *ready |= renderer.0.borrow().transport.ready;
-        if *ready && !renderer.in_flight() {
-            *deadline = None;
+        match inbox.pop() {
+            Ok(Some(message)) => {
+                renderer.receive(&message)?;
+                *ready |= renderer.0.borrow().transport.ready;
+                if *ready && !renderer.in_flight() {
+                    *deadline = None;
+                }
+                processed += 1;
+            }
+            Ok(None) => break,
+            Err(_) if processed > 0 => break,
+            Err(error) => return Err(ShellError(error.to_string())),
         }
-        processed += 1;
     }
     inbox.resignal();
     Ok(processed)
@@ -494,9 +498,21 @@ mod tests {
             "63 scroll inputs in one turn coalesce to 1"
         );
 
+        assert!(
+            sender
+                .post("x".repeat(crate::protocol::MAX_IPC_BYTES + 1))
+                .is_err()
+        );
         receiver.acknowledge();
         let rest = drain_inbox_turn(&receiver, &renderer, &mut ready, &mut deadline).unwrap();
         assert_eq!(rest, 7);
-        assert_eq!(wakes.load(Ordering::SeqCst), 2);
+        assert_eq!(wakes.load(Ordering::SeqCst), 3);
+
+        inputs.clear();
+        renderer.drain(&mut inputs);
+        assert_eq!(inputs.len(), 1, "accepted prefix is observed before fault");
+
+        receiver.acknowledge();
+        assert!(drain_inbox_turn(&receiver, &renderer, &mut ready, &mut deadline).is_err());
     }
 }
