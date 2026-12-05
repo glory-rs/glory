@@ -914,19 +914,42 @@ async fn a_paused_tcp_reader_stops_rendering_then_disconnect_cancels_the_produce
     task.await.unwrap().unwrap();
 }
 
+async fn admit<F>(
+    renderer: &StreamRenderer,
+    mut make: F,
+) -> std::result::Result<Response, StreamError>
+where
+    F: FnMut() -> Box<
+        dyn FnOnce() -> std::result::Result<ssr::stream::Stream, ssr::stream::Error> + Send,
+    >,
+{
+    timeout(Duration::from_secs(5), async {
+        loop {
+            match renderer.render(page(), make()).await {
+                Err(StreamError::Busy) => tokio::task::yield_now().await,
+                result => break result,
+            }
+        }
+    })
+    .await
+    .expect("previous request never released its admission slot")
+}
+
 #[tokio::test]
 async fn sequential_requests_reuse_the_pooled_worker_thread_and_recover_after_panic() {
     let renderer = StreamRenderer::new(1).unwrap();
     let seen = Arc::new(Mutex::new(Vec::new()));
     for _ in 0..3 {
         let seen = seen.clone();
-        let mut response = renderer
-            .render(page(), move || {
+        let mut response = admit(&renderer, || {
+            let seen = seen.clone();
+            Box::new(move || {
                 seen.lock().unwrap().push(std::thread::current().id());
                 pending_stream(vec![], Default::default())
             })
-            .await
-            .unwrap();
+        })
+        .await
+        .unwrap();
         let body = response.take_body().collect().await.unwrap().to_bytes();
         assert!(String::from_utf8_lossy(&body).contains("\"kind\":\"end\""));
     }
@@ -936,15 +959,18 @@ async fn sequential_requests_reuse_the_pooled_worker_thread_and_recover_after_pa
     assert_eq!(threads[1], threads[2]);
 
     assert!(matches!(
-        renderer.render(page(), || panic!("pooled panic")).await,
+        admit(&renderer, || Box::new(|| panic!("pooled panic"))).await,
         Err(StreamError::WorkerStopped)
     ));
     assert_reusable(&renderer).await;
 
     let (entered_tx, entered_rx) = std::sync::mpsc::channel();
     let (release_tx, release_rx) = std::sync::mpsc::channel();
-    let mut response = renderer
-        .render(page(), move || {
+    let shared_channels = Arc::new(Mutex::new(Some((entered_tx, release_rx))));
+    let mut response = admit(&renderer, || {
+        let shared_channels = shared_channels.clone();
+        Box::new(move || {
+            let (entered_tx, release_rx) = shared_channels.lock().unwrap().take().unwrap();
             ssr::stream_with(
                 Resources::default(),
                 Default::default(),
@@ -976,8 +1002,9 @@ async fn sequential_requests_reuse_the_pooled_worker_thread_and_recover_after_pa
                 },
             )
         })
-        .await
-        .unwrap();
+    })
+    .await
+    .unwrap();
     let mut body = response.take_body();
     let first_chunk = chunk(&mut body).await;
     assert!(first_chunk.contains("\"kind\":\"start\""));
