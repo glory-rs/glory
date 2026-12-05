@@ -88,6 +88,10 @@ function gloryWry(config, factories) {
     for (let n=node;n && n!==root;n=n.parentNode) { const e=owners.get(n); if(e) return e; }
     return null;
   };
+  const displayOrigin = node => {
+    for (let n=node;n && n!==root;n=n.parentNode) { const e=displayOwners.get(n); if(e) return e; }
+    return null;
+  };
   const rich=createRichEditor({main,event,origin,alive});
   const files=createFiles({post,main,origin,alive,enabled:config.files});
   const viewport = element => ({viewport_width:element.clientWidth,viewport_height:element.clientHeight});
@@ -303,19 +307,31 @@ function gloryWry(config, factories) {
       container = parent ? (parent.children ? parent.parts.get(parent.children) : parent.end.parentNode) : root;
       before = command.before ? get(command.before).start : (parent && !parent.children ? parent.end : null);
     }
-    if(e.start===e.end && e.start.isConnected && container.isConnected && container.moveBefore)
-      container.moveBefore(e.start,before);
-    else {
-      const focused=document.activeElement;
-      const focusEntry=origin(focused);
-      const selection=focused && typeof focused.selectionStart==="number" ? [focused.selectionStart,focused.selectionEnd,focused.selectionDirection] : null;
-      let contained=false;
-      for(let n=e.start;n;n=n.nextSibling) { if(n===focused || n.contains?.(focused)) contained=true; if(n===e.end) break; }
-      container.insertBefore(extract(e),before);
-      if(contained && focusEntry && focused.isConnected && document.activeElement!==focused) {
-        focused.focus({preventScroll:true});
-        if(selection) focused.setSelectionRange(...selection);
+    const connected = e.start.isConnected;
+    const focused = connected ? document.activeElement : null;
+    const focusEntry = focused && (origin(focused) || displayOrigin(focused));
+    const selection = focused && typeof focused.selectionStart === "number"
+      ? [focused.selectionStart, focused.selectionEnd, focused.selectionDirection]
+      : null;
+    const contained = Boolean(focusEntry && contains(e, focused));
+    const canMove = connected && container.isConnected && typeof container.moveBefore === "function";
+    if (e.start === e.end) {
+      let moved = false;
+      if (canMove) { try { container.moveBefore(e.start, before); moved = true; } catch (_) {} }
+      if (!moved) container.insertBefore(e.start, before);
+    } else if (canMove) {
+      const nodes = [];
+      for (let n = e.start; n; n = n.nextSibling) { nodes.push(n); if (n === e.end) break; }
+      for (const node of nodes) {
+        if (node === before) continue;
+        try { container.moveBefore(node, before); } catch (_) { container.insertBefore(node, before); }
       }
+    } else {
+      container.insertBefore(extract(e), before);
+    }
+    if (contained && focused.isConnected && document.activeElement !== focused) {
+      focused.focus({preventScroll:true});
+      if (selection) focused.setSelectionRange(...selection);
     }
     e.parent=command.parent;
     for(const child of mediaEntries) if(child.mediaSuspended && alive(child) && contains(e,child.start)) {installMedia(child);child.mediaSuspended=false;}
@@ -390,6 +406,8 @@ function gloryWry(config, factories) {
         event(focused,{kind:"composition",active:false});
       }
       control(focused).blur();
+    } else if(displayOrigin(document.activeElement) && contains(e,document.activeElement)) {
+      document.activeElement.blur?.();
     }
     e.park.appendChild(extract(e));
   }
@@ -677,7 +695,7 @@ function gloryWry(config, factories) {
       // can distinguish Cancel/Add from an outside click. Programmatic-only
       // controls retain their explicit non-pointer focus policy.
       const button=raw.target.closest?.("button");
-      const owner=button && origin(button);
+      const owner=button && (origin(button) || displayOrigin(button));
       if(!raw.defaultPrevented && owner && alive(owner)
           && !button.disabled && button.tabIndex>=0 && button.getAttribute("aria-disabled")!=="true") {
         // Cancel WebKit's subsequent default mouse focus clearing. Click still
