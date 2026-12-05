@@ -43,6 +43,8 @@ mod graphic_motion;
 mod layers;
 #[path = "native_select.rs"]
 mod native_select;
+#[path = "plan.rs"]
+mod plan;
 #[cfg(feature = "shell-base")]
 #[path = "plot_pointer.rs"]
 mod plot_pointer;
@@ -463,122 +465,7 @@ impl Dom {
         Ok(parent.children[start..=end].to_vec())
     }
     fn create(&mut self, id: NodeId, shape: Shape) -> Result<(), Error> {
-        let display_placement = shape.display.clone();
-        let image = shape
-            .pieces
-            .iter()
-            .any(|piece| matches!(&piece.kind, Kind::Element { tag: "img", .. }))
-            .then(|| ImageObserver::new(shape.revision));
-        let physical_root = if shape.pieces.is_empty() {
-            None
-        } else {
-            Some(shape.root_part()?)
-        };
-        let mut m = self.doc.mutate();
-        let mut parts = BTreeMap::new();
-        let mut properties = BTreeMap::new();
-        let mut value_seed = None;
-        let (first, last, park) = if shape.pieces.is_empty() {
-            let park = m.create_element(tag("gly-park"), Vec::new());
-            let first = m.create_comment_node("gly:group");
-            let last = m.create_comment_node("gly:/group");
-            m.append_children(park, &[first, last]);
-            (first, last, Some(park))
-        } else {
-            for piece in shape.pieces {
-                let node = match piece.kind {
-                    Kind::Text(text) => m.create_text_node(&text),
-                    Kind::Element {
-                        tag: name,
-                        attributes,
-                        properties: props,
-                    } => {
-                        let node = m.create_element(tag(name), Vec::new());
-                        if name == "textarea" {
-                            // Apace creates its Parley editor lazily at layout,
-                            // reading a textarea's child text rather than value.
-                            // This private seed also covers changes before the
-                            // first layout; it is not a semantic child or label.
-                            let value = match props.get("value") {
-                                Some(Property::Text(value)) => value.as_str(),
-                                _ => "",
-                            };
-                            let seed = m.create_text_node(value);
-                            m.append_children(node, &[seed]);
-                            value_seed = Some(seed);
-                        }
-                        for (name, value) in attributes {
-                            m.set_attribute(node, attr(name), &value);
-                            if name == "data-gly-virtual" {
-                                // Unlike SSR preview, this document has a layout engine.
-                                m.set_attribute(node, attr("data-gly-live"), "");
-                            }
-                        }
-                        for (name, value) in props {
-                            properties.insert((piece.part, name), value);
-                        }
-                        node
-                    }
-                };
-                if let Some(parent) = piece.parent {
-                    let parent = parts
-                        .get(&parent)
-                        .copied()
-                        .ok_or_else(|| invariant("part order"))?;
-                    m.append_children(parent, &[node]);
-                }
-                parts.insert(piece.part, node);
-            }
-            let root = parts
-                .get(&physical_root.expect("non-group physical root"))
-                .copied()
-                .ok_or_else(|| invariant("no physical root part"))?;
-            (root, root, None)
-        };
-        drop(m);
-        let select = shape
-            .select_options
-            .map(|options| native_select::Control::create(&mut self.doc, first, options));
-        if let Some(main) = parts.get(&Part::Main) {
-            self.owners.insert(*main, id);
-        }
-        if let Some(control) = shape.control.and_then(|part| parts.get(&part)) {
-            self.controls.insert(*control, id);
-        }
-        let pending = properties.keys().copied().collect();
-        self.ranges.insert(
-            id,
-            Range {
-                display_outlet: match &display_placement {
-                    Some(glory_html::display::Placement::Outlet { frame, slot }) => {
-                        Some((frame.clone(), *slot))
-                    }
-                    _ => None,
-                },
-                select,
-                image,
-                first,
-                last,
-                parts,
-                children: shape.children,
-                control: shape.control,
-                edit: shape.edit,
-                editing: Editing {
-                    revision: shape.revision,
-                    requested: shape.revision,
-                    ..Editing::default()
-                },
-                properties,
-                pending,
-                value_seed,
-                park,
-            },
-        );
-        if let Some(glory_html::display::Placement::Root(frame)) = display_placement {
-            self.create_display(id, frame)?;
-        }
-        self.reflect(id)?;
-        Ok(())
+        self.create_borrowed(id, &shape)
     }
     fn reflect_value(
         &mut self,
@@ -1131,6 +1018,16 @@ impl Sink for Dom {
         }
         self.invalidate();
         Ok(())
+    }
+
+    fn create_plan(
+        &mut self,
+        plan: &glory_render::Plan,
+        ids: &[NodeId],
+        keys: &[u64],
+        shape: &glory_html::PlanShape,
+    ) -> Result<(), Error> {
+        self.create_plan_borrowed(plan, ids, keys, shape)
     }
 }
 
