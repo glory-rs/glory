@@ -2,19 +2,19 @@
 use glory::prelude::*;
 use glory::render::{Event, EventKind, SelectEntry, SelectGroup, SelectOption, SelectProps};
 use glory::ui::select;
-use std::rc::Rc;
+use std::sync::Arc;
 pub(crate) const CSS: &str = ".select-probe{display:flex;flex-direction:column;align-items:flex-start;gap:16px;padding:24px;font-family:sans-serif;font-size:18px}.select-probe-column{display:flex;flex-direction:column;gap:8px;width:240px}@media(min-width:720px){.select-probe{flex-direction:row}}";
 fn key(s: &str) -> SemanticId {
     SemanticId::new(s).unwrap()
 }
-fn options() -> Rc<Vec<SelectEntry>> {
+fn options() -> Arc<Vec<SelectEntry>> {
     let option = |id: &str, label: &str, disabled| SelectOption {
         key: key(id),
         label: label.into(),
         value: format!("value-{id}"),
         disabled,
     };
-    Rc::new(vec![
+    Arc::new(vec![
         SelectEntry::Option(option("alpha", "Alpha", false)),
         SelectEntry::Option(option("disabled", "Disabled", true)),
         SelectEntry::Group(SelectGroup {

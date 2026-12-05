@@ -332,7 +332,7 @@ fn native_multi_select_transports_keys_and_validates_changes() {
         id,
         Props::Select(SelectProps {
             multiple: true,
-            entries: Rc::new(vec![SelectEntry::Group(SelectGroup {
+            entries: std::sync::Arc::new(vec![SelectEntry::Group(SelectGroup {
                 label: "Group".into(),
                 disabled: false,
                 options: vec![option("a", false), option("b", false), option("c", true)],
@@ -383,7 +383,7 @@ fn preflight_and_direct_apply_reject_unsupported_metadata_with_accepted_prefix()
     let mut unsupported = Descriptor::new(Props::View);
     unsupported
         .options
-        .insert(glory_html::display::Placement::Root(
+        .insert_local(glory_html::display::Placement::Root(
             glory_html::display::Frame::new(&TEMPLATE).unwrap(),
         ));
     assert!(renderer.preflight(unsupported.view(), None).is_err());
@@ -979,7 +979,7 @@ fn sparse_display_templates_share_declarations_patch_slots_and_dispatch_clicks()
 
     // Creating an outlet before its root owner is rejected cleanly without mutating mapper.
     let mut bad_outlet = Descriptor::new(Props::Group);
-    bad_outlet.options.insert(Placement::Outlet {
+    bad_outlet.options.insert_local(Placement::Outlet {
         frame: frame_a.clone(),
         slot: child_slot,
     });
@@ -994,12 +994,12 @@ fn sparse_display_templates_share_declarations_patch_slots_and_dispatch_clicks()
 
     let make_root = |frame: Rc<Frame>| {
         let mut root = Descriptor::new(Props::Group);
-        root.options.insert(Placement::Root(frame));
+        root.options.insert_local(Placement::Root(frame));
         root.options.insert(DisplayEvents(vec![fire_slot]));
         root
     };
     let mut outlet_desc = Descriptor::new(Props::Group);
-    outlet_desc.options.insert(Placement::Outlet {
+    outlet_desc.options.insert_local(Placement::Outlet {
         frame: frame_a.clone(),
         slot: child_slot,
     });

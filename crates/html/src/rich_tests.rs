@@ -1,6 +1,6 @@
 use crate::*;
 use glory_render::*;
-use std::rc::Rc;
+use std::sync::Arc;
 #[derive(Default)]
 struct Record(Vec<Op>);
 impl Sink for Record {
@@ -9,8 +9,8 @@ impl Sink for Record {
         Ok(())
     }
 }
-fn document() -> Rc<RichDocument> {
-    Rc::new(
+fn document() -> Arc<RichDocument> {
+    Arc::new(
         RichDocument::new(vec![RichBlock {
             kind: RichBlockKind::Heading(2),
             runs: vec![RichRun {
@@ -35,7 +35,7 @@ fn every_rich_field_and_reset_matches_full_shape_oracle() {
     }));
     let mut patches = vec![
         Patch::RichDocument {
-            document: Change::Set(Rc::new(RichDocument::default())),
+            document: Change::Set(Arc::new(RichDocument::default())),
             revision: 4,
         },
         Patch::RichDocument {

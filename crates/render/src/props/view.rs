@@ -1,6 +1,50 @@
 //! Read-only effective fields, borrowed without materializing a Descriptor.
 use super::*;
 
+#[derive(Clone, Copy, Debug)]
+pub enum OptionsRef<'a> {
+    Owned(&'a Options),
+    Shared(&'a SharedOptions),
+}
+
+impl<'a> OptionsRef<'a> {
+    pub fn get<T: 'static>(self) -> Option<&'a T> {
+        match self {
+            Self::Owned(options) => options.get::<T>(),
+            Self::Shared(shared) => shared.get::<T>(),
+        }
+    }
+    pub fn same_storage(self, other: Self) -> bool {
+        match (self, other) {
+            (Self::Owned(a), Self::Owned(b)) => std::ptr::eq(a, b),
+            (Self::Shared(a), Self::Shared(b)) => std::ptr::eq(a, b),
+            _ => false,
+        }
+    }
+    pub fn to_owned(self) -> Options {
+        match self {
+            Self::Owned(options) => options.clone(),
+            Self::Shared(shared) => Options {
+                shared: shared.clone(),
+                local: HashMap::new(),
+            },
+        }
+    }
+}
+
+impl PartialEq for OptionsRef<'_> {
+    fn eq(&self, other: &Self) -> bool {
+        match (*self, *other) {
+            (Self::Owned(a), Self::Owned(b)) => a == b,
+            (Self::Shared(a), Self::Shared(b)) => a == b,
+            (Self::Owned(owned), Self::Shared(shared))
+            | (Self::Shared(shared), Self::Owned(owned)) => {
+                !owned.has_local() && &owned.shared == shared
+            }
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DescriptorView<'a> {
     pub props: &'a Props,
@@ -10,7 +54,7 @@ pub struct DescriptorView<'a> {
     pub name: &'a Option<String>,
     pub focus: FocusMode,
     pub item: Option<ItemPosition>,
-    pub options: &'a Options,
+    pub options: OptionsRef<'a>,
     pub semantics: &'a Option<Box<crate::Semantics>>,
 }
 impl<'a> DescriptorView<'a> {
@@ -27,7 +71,7 @@ impl<'a> DescriptorView<'a> {
             name: self.name.clone(),
             focus: self.focus,
             item: self.item,
-            options: self.options.clone(),
+            options: self.options.to_owned(),
             semantics: self.semantics.clone(),
         }
     }
@@ -243,7 +287,7 @@ impl<'a> From<&'a Descriptor> for DescriptorView<'a> {
             name: &d.name,
             focus: d.focus,
             item: d.item,
-            options: &d.options,
+            options: OptionsRef::Owned(&d.options),
             semantics: &d.semantics,
         }
     }

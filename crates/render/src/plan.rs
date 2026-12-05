@@ -1,10 +1,14 @@
 //! Immutable semantic construction, shared by explicit Rust declarations.
 //! There are no instructions, callbacks, reactive handles or host objects here.
-use crate::{Descriptor, Error, FocusMode, Props, TextKind, TextProps};
+use crate::{
+    Descriptor, DescriptorView, Error, FocusMode, ItemPosition, OptionsRef, Props, Role,
+    SharedOptions, TextKind, TextProps,
+};
+use glory_style::Style;
 use std::{
     collections::HashSet,
     hash::{Hash, Hasher},
-    rc::{Rc, Weak},
+    sync::{Arc, Weak},
 };
 
 pub const MAX_PLAN_NODES: usize = 256;
@@ -15,8 +19,72 @@ pub struct PlanNode {
     pub descriptor: Descriptor,
 }
 
+/// Cross-thread immutable node descriptor retained inside a [`Plan`].
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct DeclaredDescriptor {
+    pub props: Props,
+    pub classes: Vec<String>,
+    pub style: Style,
+    pub role: Option<Role>,
+    pub name: Option<String>,
+    pub focus: FocusMode,
+    pub item: Option<ItemPosition>,
+    pub options: SharedOptions,
+    pub semantics: Option<Box<crate::Semantics>>,
+}
+
+impl DeclaredDescriptor {
+    #[inline]
+    pub fn view(&self) -> DescriptorView<'_> {
+        self.into()
+    }
+    pub fn semantic_id(&self) -> Option<&crate::SemanticId> {
+        self.view().semantic_id()
+    }
+    pub fn hidden(&self) -> bool {
+        self.view().hidden()
+    }
+    pub fn activation_enabled(&self) -> bool {
+        self.view().activation_enabled()
+    }
+    pub fn readonly(&self) -> bool {
+        self.view().readonly()
+    }
+    pub fn field_part(&self) -> Option<crate::FieldPart> {
+        self.view().field_part()
+    }
+    pub fn document_part(&self) -> Option<crate::DocumentPart> {
+        self.view().document_part()
+    }
+    pub fn effective_role(&self) -> Option<Role> {
+        self.view().effective_role()
+    }
+}
+
+impl<'a> From<&'a DeclaredDescriptor> for DescriptorView<'a> {
+    fn from(d: &'a DeclaredDescriptor) -> Self {
+        Self {
+            props: &d.props,
+            classes: &d.classes,
+            style: &d.style,
+            role: d.role,
+            name: &d.name,
+            focus: d.focus,
+            item: d.item,
+            options: OptionsRef::Shared(&d.options),
+            semantics: &d.semantics,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct DeclaredNode {
+    pub parent: Option<usize>,
+    pub descriptor: DeclaredDescriptor,
+}
+
 #[derive(Clone, Debug)]
-pub struct Plan(Rc<Declaration>);
+pub struct Plan(Arc<Declaration>);
 #[derive(Clone, Debug)]
 pub struct WeakPlan(Weak<Declaration>);
 
@@ -24,7 +92,7 @@ pub struct WeakPlan(Weak<Declaration>);
 /// adapter configuration or instance override may enter this shared storage.
 #[derive(Debug)]
 struct Declaration {
-    nodes: Box<[PlanNode]>,
+    nodes: Box<[DeclaredNode]>,
     facts: Box<[Facts]>,
     layers: usize,
     focus_scopes: usize,
@@ -42,7 +110,7 @@ pub(crate) struct Facts {
     pub focus_nodes: u16,
 }
 impl Declaration {
-    fn new(nodes: Vec<PlanNode>) -> Self {
+    fn new(nodes: Vec<DeclaredNode>) -> Self {
         let mut facts = Vec::with_capacity(nodes.len());
         let mut semantic_nodes = Vec::new();
         let mut document_roots = Vec::new();
@@ -166,11 +234,29 @@ impl Plan {
             }
             contexts.push(context.extend(descriptor.view()));
         }
-        let plan = Self(Rc::new(Declaration::new(nodes)));
+        let mut declared = Vec::with_capacity(nodes.len());
+        for node in nodes {
+            let options = node.descriptor.options.into_shared()?;
+            declared.push(DeclaredNode {
+                parent: node.parent,
+                descriptor: DeclaredDescriptor {
+                    props: node.descriptor.props,
+                    classes: node.descriptor.classes,
+                    style: node.descriptor.style,
+                    role: node.descriptor.role,
+                    name: node.descriptor.name,
+                    focus: node.descriptor.focus,
+                    item: node.descriptor.item,
+                    options,
+                    semantics: node.descriptor.semantics,
+                },
+            });
+        }
+        let plan = Self(Arc::new(Declaration::new(declared)));
         crate::choice::validate_plan_owners(&plan, None, true)?;
         Ok(plan)
     }
-    pub fn nodes(&self) -> &[PlanNode] {
+    pub fn nodes(&self) -> &[DeclaredNode] {
         &self.0.nodes
     }
     pub(crate) fn supports_submission(&self) -> bool {
@@ -201,13 +287,13 @@ impl Plan {
         self.0.external_options
     }
     pub fn same(&self, other: &Self) -> bool {
-        Rc::ptr_eq(&self.0, &other.0)
+        Arc::ptr_eq(&self.0, &other.0)
     }
     pub fn downgrade(&self) -> WeakPlan {
-        WeakPlan(Rc::downgrade(&self.0))
+        WeakPlan(Arc::downgrade(&self.0))
     }
     pub fn identity(&self) -> usize {
-        Rc::as_ptr(&self.0) as usize
+        Arc::as_ptr(&self.0) as usize
     }
 }
 impl WeakPlan {

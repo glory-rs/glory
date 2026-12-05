@@ -190,12 +190,19 @@ impl Element {
         }
         Ok(())
     }
-    fn options<T: 'static>(&mut self, value: T) {
+    fn options<T: Send + Sync + 'static>(&mut self, value: T) {
         self.descriptor
             .as_mut()
             .expect("unmounted builder")
             .options
             .insert(value);
+    }
+    fn local_options<T: 'static>(&mut self, value: T) {
+        self.descriptor
+            .as_mut()
+            .expect("unmounted builder")
+            .options
+            .insert_local(value);
     }
     fn static_plan(&mut self) -> Result<crate::Plan> {
         if self.needs_alt
@@ -337,8 +344,12 @@ macro_rules! element {
                 self.inner.mark = Some(name);
                 self
             }
-            pub fn backend_options<T: 'static>(mut self, value: T) -> Self {
+            pub fn backend_options<T: Send + Sync + 'static>(mut self, value: T) -> Self {
                 self.inner.options(value);
+                self
+            }
+            pub fn backend_local_options<T: 'static>(mut self, value: T) -> Self {
+                self.inner.local_options(value);
                 self
             }
         }
@@ -407,7 +418,10 @@ common!(
     View, Text, Button, Input, File, Select, Check, Image, Graphic, Link, RichEditor
 );
 impl RichEditor {
-    pub fn document(mut self, value: impl Into<Vary<Rc<glory_render::RichDocument>>>) -> Self {
+    pub fn document(
+        mut self,
+        value: impl Into<Vary<std::sync::Arc<glory_render::RichDocument>>>,
+    ) -> Self {
         self.inner
             .set(Slot::RichDocument, value, |document| Patch::RichDocument {
                 document: Change::Set(document),

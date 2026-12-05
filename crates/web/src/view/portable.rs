@@ -17,7 +17,7 @@ impl Mount<'_> {
         }
         let parent = self.scope.child_in(self.root)?;
         let mut descriptor = Descriptor::new(Props::Group);
-        descriptor.options.insert(Placement::Outlet {
+        descriptor.options.insert_local(Placement::Outlet {
             frame: self.frame.clone(),
             slot,
         });
@@ -36,7 +36,9 @@ pub(crate) fn build<A: Actions>(
 ) -> glory_ui::Result {
     let frame = Frame::new(template)?;
     let mut descriptor = Descriptor::new(Props::Group);
-    descriptor.options.insert(Placement::Root(frame.clone()));
+    descriptor
+        .options
+        .insert_local(Placement::Root(frame.clone()));
     descriptor.options.insert(glory_render::DisplayEvents(
         frame
             .compiled()

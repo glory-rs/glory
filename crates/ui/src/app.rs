@@ -301,7 +301,7 @@ impl Session {
     pub(crate) fn rich_document(
         &self,
         id: NodeId,
-        document: Rc<glory_render::RichDocument>,
+        document: std::sync::Arc<glory_render::RichDocument>,
     ) -> Result {
         document.validate()?;
         let revision = {
@@ -1176,14 +1176,17 @@ impl Scope {
     pub fn set_rich_document(
         &self,
         node: NodeId,
-        document: Rc<glory_render::RichDocument>,
+        document: std::sync::Arc<glory_render::RichDocument>,
     ) -> Result<u64> {
         let session = self.session()?;
         session.rich_document(node, document)?;
         Ok(self.rich_editor_value(node)?.1)
     }
     /// Read staged accepted state, without a host query or flush.
-    pub fn rich_editor_value(&self, node: NodeId) -> Result<(Rc<glory_render::RichDocument>, u64)> {
+    pub fn rich_editor_value(
+        &self,
+        node: NodeId,
+    ) -> Result<(std::sync::Arc<glory_render::RichDocument>, u64)> {
         let session = self.session()?;
         let present = session.present.borrow();
         let glory_render::Props::RichEditor(editor) =

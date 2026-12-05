@@ -1,5 +1,5 @@
 //! Finite intrinsic selection controls. Keys identify options; values are form data.
-use std::{collections::HashSet, rc::Rc};
+use std::{collections::HashSet, sync::Arc};
 
 use crate::{Error, SemanticId};
 
@@ -57,7 +57,7 @@ impl SelectSelection {
 pub struct SelectProps {
     /// Immutable declaration shared by live instances. Selection patches never
     /// clone labels, values or option declarations.
-    pub entries: Rc<Vec<SelectEntry>>,
+    pub entries: Arc<Vec<SelectEntry>>,
     pub selection: SelectSelection,
     pub multiple: bool,
     pub rows: Option<u16>,
@@ -68,7 +68,7 @@ pub struct SelectProps {
 impl Default for SelectProps {
     fn default() -> Self {
         Self {
-            entries: Rc::default(),
+            entries: Arc::default(),
             selection: SelectSelection::default(),
             multiple: false,
             rows: None,

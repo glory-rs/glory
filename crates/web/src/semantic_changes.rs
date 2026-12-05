@@ -479,7 +479,7 @@ mod tests {
             Mutation::Patch {
                 id: editor,
                 patch: Patch::RichDocument {
-                    document: Change::Set(std::rc::Rc::new(RichDocument {
+                    document: Change::Set(std::sync::Arc::new(RichDocument {
                         blocks: vec![RichBlock {
                             runs: vec![RichRun {
                                 text: "changed".into(),

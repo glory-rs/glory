@@ -1,7 +1,7 @@
 use super::*;
 use glory_render::{FocusMode, RichBlock, RichBlockKind, RichDocument, RichMarks, RichRun};
-fn document(ready: bool) -> std::rc::Rc<RichDocument> {
-    std::rc::Rc::new(
+fn document(ready: bool) -> std::sync::Arc<RichDocument> {
+    std::sync::Arc::new(
         RichDocument::new(vec![RichBlock {
             kind: if ready {
                 RichBlockKind::Heading(2)

@@ -1,6 +1,7 @@
 use std::any::{Any, TypeId};
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use glory_style::Style;
 
@@ -8,7 +9,7 @@ use crate::{Change, Error, normalize_text};
 mod live;
 pub use live::LiveDescriptor;
 mod view;
-pub use view::DescriptorView;
+pub use view::{DescriptorView, OptionsRef};
 
 fn normalize_input(props: &mut Props) -> Result<(), Error> {
     if let Props::Input(input) = props {
@@ -29,33 +30,99 @@ fn normalize_input(props: &mut Props) -> Result<(), Error> {
     Ok(())
 }
 
-/// Process-local, typed mapping metadata. It is deliberately not a wire format.
+/// Cross-thread immutable mapping metadata safe to retain inside [`crate::Plan`].
 #[derive(Clone, Default)]
-pub struct Options(HashMap<TypeId, Rc<dyn Any>>);
+pub struct SharedOptions(HashMap<TypeId, Arc<dyn Any + Send + Sync>>);
 
-impl Options {
-    pub fn insert<T: 'static>(&mut self, value: T) {
-        self.0.insert(TypeId::of::<T>(), Rc::new(value));
+impl SharedOptions {
+    pub fn insert<T: Send + Sync + 'static>(&mut self, value: T) {
+        self.0.insert(TypeId::of::<T>(), Arc::new(value));
     }
     pub fn get<T: 'static>(&self) -> Option<&T> {
         self.0.get(&TypeId::of::<T>())?.downcast_ref()
+    }
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+}
+
+impl std::fmt::Debug for SharedOptions {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SharedOptions")
+            .field("types", &self.0.len())
+            .finish()
+    }
+}
+
+impl PartialEq for SharedOptions {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.len() == other.0.len()
+            && self.0.iter().all(|(key, value)| {
+                other
+                    .0
+                    .get(key)
+                    .is_some_and(|other| Arc::ptr_eq(value, other))
+            })
+    }
+}
+
+/// Process-local, typed mapping metadata. `insert` stores `Send + Sync` values
+/// eligible for cross-thread [`crate::Plan`] sharing; `insert_local` stores
+/// thread-local host metadata valid only on owned instance descriptors.
+#[derive(Clone, Default)]
+pub struct Options {
+    pub(crate) shared: SharedOptions,
+    pub(crate) local: HashMap<TypeId, Rc<dyn Any>>,
+}
+
+impl Options {
+    pub fn insert<T: Send + Sync + 'static>(&mut self, value: T) {
+        let key = TypeId::of::<T>();
+        self.local.remove(&key);
+        self.shared.0.insert(key, Arc::new(value));
+    }
+    pub fn insert_local<T: 'static>(&mut self, value: T) {
+        let key = TypeId::of::<T>();
+        self.shared.0.remove(&key);
+        self.local.insert(key, Rc::new(value));
+    }
+    pub fn get<T: 'static>(&self) -> Option<&T> {
+        self.shared
+            .get::<T>()
+            .or_else(|| self.local.get(&TypeId::of::<T>())?.downcast_ref())
+    }
+    pub fn has_local(&self) -> bool {
+        !self.local.is_empty()
+    }
+    pub(crate) fn into_shared(self) -> Result<SharedOptions, Error> {
+        if self.has_local() {
+            return Err(Error::InvalidProps(
+                "plan cannot contain thread-local options",
+            ));
+        }
+        Ok(self.shared)
     }
 }
 
 impl std::fmt::Debug for Options {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Options")
-            .field("types", &self.0.len())
+            .field("shared", &self.shared.len())
+            .field("local", &self.local.len())
             .finish()
     }
 }
 
 impl PartialEq for Options {
     fn eq(&self, other: &Self) -> bool {
-        self.0.len() == other.0.len()
-            && self.0.iter().all(|(key, value)| {
+        self.shared == other.shared
+            && self.local.len() == other.local.len()
+            && self.local.iter().all(|(key, value)| {
                 other
-                    .0
+                    .local
                     .get(key)
                     .is_some_and(|other| Rc::ptr_eq(value, other))
             })
@@ -603,7 +670,7 @@ impl Descriptor {
                 if !matches!(document, Change::Keep) {
                     document.apply_or(
                         &mut p.document,
-                        std::rc::Rc::new(crate::RichDocument::default()),
+                        std::sync::Arc::new(crate::RichDocument::default()),
                     );
                     p.revision = revision;
                 }
@@ -694,7 +761,7 @@ pub enum Patch {
         revision: u64,
     },
     RichDocument {
-        document: Change<std::rc::Rc<crate::RichDocument>>,
+        document: Change<std::sync::Arc<crate::RichDocument>>,
         revision: u64,
     },
     SelectSelection {

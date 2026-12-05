@@ -1,6 +1,13 @@
 use glory_render::memory::Memory;
 use glory_render::*;
-use std::{cell::Cell, rc::Rc};
+use std::{
+    cell::Cell,
+    rc::Rc,
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    },
+};
 
 fn declaration() -> Plan {
     let mut root = Descriptor::new(Props::View);
@@ -44,7 +51,7 @@ fn memories_share_declaration_fields_but_never_editable_values_or_overrides() {
     assert!(std::ptr::eq(left.style, right.style));
     assert!(std::ptr::eq(left.style, &plan.nodes()[0].descriptor.style));
     assert!(std::ptr::eq(left.classes, right.classes));
-    assert!(std::ptr::eq(left.options, right.options));
+    assert!(left.options.same_storage(right.options));
     let input = |tree: &Memory| match tree.node(ids[1]).unwrap().descriptor.view().props {
         Props::Input(p) => (p.value.clone(), p.revision, p.value.as_ptr()),
         _ => panic!(),
@@ -76,7 +83,7 @@ fn memories_share_declaration_fields_but_never_editable_values_or_overrides() {
     assert_eq!(right.classes, &["static"]);
     assert!(!std::ptr::eq(left.classes, right.classes));
     assert!(std::ptr::eq(left.style, right.style));
-    assert!(std::ptr::eq(left.options, right.options));
+    assert!(left.options.same_storage(right.options));
 }
 
 #[test]
@@ -167,13 +174,13 @@ fn rejected_dropped_and_unwound_patches_rejoin_shared_fields_without_advancing_r
 
 #[test]
 fn declarations_release_options_after_the_last_memory_without_retaining_instance_values() {
-    struct DropCount(Rc<Cell<usize>>);
+    struct DropCount(Arc<AtomicUsize>);
     impl Drop for DropCount {
         fn drop(&mut self) {
-            self.0.set(self.0.get() + 1);
+            self.0.fetch_add(1, Ordering::SeqCst);
         }
     }
-    let drops = Rc::new(Cell::new(0));
+    let drops = Arc::new(AtomicUsize::new(0));
     let mut descriptor = Descriptor::new(Props::View);
     descriptor.options.insert(DropCount(drops.clone()));
     let plan = Plan::new(vec![PlanNode {
@@ -190,13 +197,78 @@ fn declarations_release_options_after_the_last_memory_without_retaining_instance
     create(&mut committed, &plan, &[id]);
     drop(plan);
     staged.apply(&[Mutation::Dispose { id }]).unwrap();
-    assert_eq!(drops.get(), 0);
+    assert_eq!(drops.load(Ordering::SeqCst), 0);
     assert!(weak.upgrade().is_some());
     committed.apply(&[Mutation::Dispose { id }]).unwrap();
-    assert_eq!(drops.get(), 1);
+    assert_eq!(drops.load(Ordering::SeqCst), 1);
     assert!(weak.upgrade().is_none());
     assert_eq!(staged.len(), 0);
     assert_eq!(committed.len(), 0);
+}
+
+#[test]
+fn plans_share_declarations_across_threads_and_reject_thread_local_options() {
+    let mut local_desc = Descriptor::new(Props::View);
+    local_desc.options.insert_local(Rc::new(Cell::new(7usize)));
+    assert_eq!(
+        local_desc.options.get::<Rc<Cell<usize>>>().unwrap().get(),
+        7
+    );
+    assert!(
+        Plan::new(vec![PlanNode {
+            parent: None,
+            descriptor: local_desc,
+        }])
+        .is_err()
+    );
+
+    let mut shared_desc = Descriptor::new(Props::View);
+    shared_desc.options.insert(42u64);
+    shared_desc.classes = vec!["ssr-card".into()];
+    let plan = Plan::new(vec![
+        PlanNode {
+            parent: None,
+            descriptor: shared_desc,
+        },
+        PlanNode {
+            parent: Some(0),
+            descriptor: Descriptor::new(Props::Text(TextProps {
+                content: "shared".into(),
+                ..Default::default()
+            })),
+        },
+    ])
+    .unwrap();
+    let base_style_ptr = &plan.nodes()[0].descriptor.style as *const _ as usize;
+
+    std::thread::scope(|scope| {
+        for worker in 0..4u32 {
+            let worker_plan = plan.clone();
+            scope.spawn(move || {
+                let runtime = RuntimeId::new();
+                let mut ids = NodeIds::new(runtime);
+                let allocated = [ids.allocate(), ids.allocate()];
+                let mut tree = Memory::new(runtime);
+                create(&mut tree, &worker_plan, &allocated);
+                let root_view = tree.node(allocated[0]).unwrap().descriptor.view();
+                assert_eq!(root_view.options.get::<u64>(), Some(&42));
+                assert_eq!(root_view.style as *const _ as usize, base_style_ptr);
+                tree.apply(&[Mutation::Patch {
+                    id: allocated[1],
+                    patch: Patch::Text(Change::Set(format!("worker-{worker}"))),
+                }])
+                .unwrap();
+                assert!(matches!(
+                    tree.node(allocated[1]).unwrap().descriptor.view().props,
+                    Props::Text(text) if text.content == format!("worker-{worker}")
+                ));
+            });
+        }
+    });
+    assert!(matches!(
+        &plan.nodes()[1].descriptor.props,
+        Props::Text(text) if text.content == "shared"
+    ));
 }
 
 #[test]

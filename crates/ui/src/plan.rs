@@ -2,18 +2,24 @@
 use crate::{Result, Scope, WeakScope, Widget};
 use glory_core::Vary;
 use glory_render::{Change, Event, EventKind, NodeId, Patch};
-use std::rc::Rc;
+use std::{rc::Rc, sync::Arc};
 
 #[derive(Clone, Debug)]
 pub struct Plan {
     pub(crate) semantic: glory_render::Plan,
-    marks: Rc<[(&'static str, usize)]>,
+    marks: Arc<[(&'static str, usize)]>,
 }
 #[derive(Clone, Debug)]
 pub struct PlanPart {
     plan: glory_render::Plan,
     index: usize,
 }
+
+const _: fn() = || {
+    fn assert_send_sync<T: Send + Sync>() {}
+    assert_send_sync::<Plan>();
+    assert_send_sync::<PlanPart>();
+};
 
 /// Compile declarations once, outside a row/data loop. Control flow, bindings,
 /// event captures and node_ref handles belong to instances, never this plan.
@@ -59,7 +65,7 @@ impl Plan {
                 .iter()
                 .map(|node| glory_render::PlanNode {
                     parent: Some(node.parent.map_or(parent, |p| p + offset)),
-                    descriptor: node.descriptor.clone(),
+                    descriptor: node.descriptor.view().to_owned(),
                 }),
         );
         marks.extend(

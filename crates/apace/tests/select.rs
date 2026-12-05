@@ -12,7 +12,7 @@ fn native_select_admission_selection_barriers_and_later_rejection_keep_prefix_an
     let mut renderer = Renderer::new(runtime);
     let key = SemanticId::new("a").unwrap();
     let descriptor = Descriptor::new(Props::Select(SelectProps {
-        entries: std::rc::Rc::new(vec![SelectEntry::Option(SelectOption {
+        entries: std::sync::Arc::new(vec![SelectEntry::Option(SelectOption {
             key: key.clone(),
             label: "中文".into(),
             value: "business-value".into(),
@@ -105,7 +105,7 @@ fn native_select_explicit_plan_instances_keep_independent_live_selection_and_res
     let one = ids.allocate();
     let two = ids.allocate();
     let key = SemanticId::new("option").unwrap();
-    let entries = std::rc::Rc::new(vec![SelectEntry::Option(SelectOption {
+    let entries = std::sync::Arc::new(vec![SelectEntry::Option(SelectOption {
         key: key.clone(),
         label: "中文".into(),
         value: "secret".into(),

@@ -31,7 +31,7 @@ struct Fields {
     semantics: Option<Option<Box<crate::Semantics>>>,
 }
 impl Instance {
-    fn declaration(&self) -> &Descriptor {
+    fn declaration(&self) -> &crate::DeclaredDescriptor {
         &self.plan.nodes()[self.index].descriptor
     }
     #[inline(always)]
@@ -49,7 +49,7 @@ impl Instance {
             semantics: f
                 .and_then(|f| f.semantics.as_ref())
                 .unwrap_or(&base.semantics),
-            options: &base.options,
+            options: OptionsRef::Shared(&base.options),
         }
     }
 }
@@ -302,7 +302,7 @@ impl Storage {
                     exchange(
                         document,
                         &mut p.document,
-                        std::rc::Rc::new(crate::RichDocument::default()),
+                        std::sync::Arc::new(crate::RichDocument::default()),
                     );
                     std::mem::swap(revision, &mut p.revision);
                 }

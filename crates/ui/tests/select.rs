@@ -83,7 +83,7 @@ fn initial_nonempty_binding_uses_a_new_selection_revision() {
     app.mount(
         select()
             .configuration(SelectProps {
-                entries: std::rc::Rc::new(vec![glory_render::SelectEntry::Option(
+                entries: std::sync::Arc::new(vec![glory_render::SelectEntry::Option(
                     glory_render::SelectOption {
                         key,
                         label: "A".into(),

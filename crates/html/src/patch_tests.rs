@@ -126,7 +126,7 @@ fn every_field_delta_matches_full_shape_difference_including_resets_and_normaliz
             ..Default::default()
         }),
         Props::Select(SelectProps {
-            entries: std::rc::Rc::new(vec![SelectEntry::Option(SelectOption {
+            entries: std::sync::Arc::new(vec![SelectEntry::Option(SelectOption {
                 key: SemanticId::new("one").unwrap(),
                 label: "One".into(),
                 value: "business".into(),
@@ -393,7 +393,7 @@ fn every_field_delta_matches_full_shape_difference_including_resets_and_normaliz
     bases.push(fieldset);
     let mut patches = vec![
         Patch::RichDocument {
-            document: Change::Set(std::rc::Rc::new(RichDocument::default())),
+            document: Change::Set(std::sync::Arc::new(RichDocument::default())),
             revision: 11,
         },
         Patch::RichDocument {

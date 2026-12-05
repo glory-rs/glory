@@ -179,7 +179,7 @@ pub enum Property {
     Text(String),
     Bool(bool),
     SelectedKeys(Vec<String>),
-    RichDocument(std::rc::Rc<glory_render::RichDocument>),
+    RichDocument(std::sync::Arc<glory_render::RichDocument>),
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -207,7 +207,7 @@ pub enum EditKind {
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SelectOptions {
-    pub entries: std::rc::Rc<Vec<glory_render::SelectEntry>>,
+    pub entries: std::sync::Arc<Vec<glory_render::SelectEntry>>,
     /// Single controls always own one private, disabled empty-selection option.
     pub placeholder: Option<String>,
 }
