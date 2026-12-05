@@ -39,6 +39,35 @@ fn request_resolution_distinguishes_not_found_bad_params_redirect_and_denial() {
         }
     });
     assert_eq!(redirected.status, 302);
+    let missing_redirect = request.resolve_with(&routes, |location, _| {
+        if location.path() == "/page/1" {
+            Ok(Decision::Redirect(
+                Location::parse("/no-such-route").unwrap(),
+            ))
+        } else {
+            Ok(Decision::Allow)
+        }
+    });
+    assert_eq!(missing_redirect.status, 404);
+    assert!(missing_redirect.redirect.is_none());
+    assert_eq!(missing_redirect.error, Some(Error::NoMatch));
+
+    let strict_limits = Routes::builder()
+        .limits(Limits {
+            query_pairs: 1,
+            ..Limits::default()
+        })
+        .root(RouteDef::new(PAGE, "page/:id"))
+        .finish()
+        .unwrap();
+    assert!(RequestLocation::parse_for("/page/1?a=1&b=2", &strict_limits).is_err());
+    assert_eq!(
+        RequestLocation::parse("/page/1?a=1&b=2")
+            .unwrap()
+            .resolve(&strict_limits)
+            .status,
+        414
+    );
     assert_eq!(
         request
             .resolve_with(&routes, |location, _| Ok(Decision::Redirect(

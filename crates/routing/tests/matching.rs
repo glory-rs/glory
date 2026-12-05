@@ -214,6 +214,16 @@ fn relative_targets_use_consumed_route_paths_and_cannot_escape_the_mount() {
             .to_string(),
         "/app/users/42?tab=b"
     );
+    let self_target = routes.resolve_relative(USER.id(), &current, ".").unwrap();
+    assert_eq!(self_target.to_string(), "/app/users/42");
+    assert!(routes.resolve(&self_target).is_ok());
+    assert_eq!(
+        routes
+            .resolve_relative(USER.id(), &current, ".?tab=c")
+            .unwrap()
+            .to_string(),
+        "/app/users/42?tab=c"
+    );
     assert_eq!(
         routes.resolve_relative(USER.id(), &current, "../../../../escape"),
         Err(Error::OutsideBase)
@@ -311,9 +321,23 @@ fn invalid_definitions_base_boundaries_slash_and_limits() {
             .to_string(),
         "/about?x=1#h"
     );
-    for bad in ["//external.test/a", "/bad%", "/bad%FF", "/a\\b", "/a\nb"] {
+    for bad in [
+        "//external.test/a",
+        "/bad%",
+        "/bad%FF",
+        "/a\\b",
+        "/a\nb",
+        "/a%0Ab",
+        "/a?x=%00",
+    ] {
         assert!(Location::parse(bad).is_err(), "{bad}");
     }
+    let multiline = Location::parse("/search?q=line1%0Aline2%09end#note%0A").unwrap();
+    assert_eq!(
+        multiline.query().values("q").next(),
+        Some("line1\nline2\tend")
+    );
+    assert_eq!(multiline.fragment(), Some("note\n"));
     let limits = Limits {
         url_bytes: 4,
         ..Limits::default()

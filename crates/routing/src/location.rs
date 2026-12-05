@@ -61,7 +61,10 @@ pub struct Location {
     query: Query,
     fragment: Option<String>,
 }
-pub(crate) fn decode(value: &str) -> Result<String> {
+fn disallowed_text_control(ch: char) -> bool {
+    ch.is_control() && !matches!(ch, '\t' | '\n' | '\r')
+}
+fn decode_with(value: &str, bad: fn(char) -> bool) -> Result<String> {
     let bytes = value.as_bytes();
     for index in 0..bytes.len() {
         if bytes[index] == b'%'
@@ -76,10 +79,16 @@ pub(crate) fn decode(value: &str) -> Result<String> {
         .decode_utf8()
         .map(|value| value.into_owned())
         .map_err(|_| Error::BadUrl("invalid UTF-8".into()))?;
-    if decoded.chars().any(char::is_control) {
+    if decoded.chars().any(bad) {
         return Err(Error::BadUrl("decoded control character".into()));
     }
     Ok(decoded)
+}
+pub(crate) fn decode(value: &str) -> Result<String> {
+    decode_with(value, char::is_control)
+}
+fn decode_text(value: &str) -> Result<String> {
+    decode_with(value, disallowed_text_control)
 }
 pub(crate) fn encode(value: &str) -> String {
     const SEGMENT: &percent_encoding::AsciiSet = &NON_ALPHANUMERIC
@@ -104,10 +113,11 @@ impl Location {
         {
             return Err(Error::BadUrl("expected root-relative URL".into()));
         }
-        decode(value)?;
+        decode_text(value)?;
         let url = url::Url::parse(&format!("https://glory.invalid{value}"))
             .map_err(|error| Error::BadUrl(error.to_string()))?;
         let path = url.path().to_owned();
+        decode(&path)?;
         if path.contains("//") {
             return Err(Error::BadUrl("empty path segment".into()));
         }
@@ -118,13 +128,20 @@ impl Location {
             .query_pairs()
             .map(|(key, value)| (key.into_owned(), value.into_owned()))
             .collect::<Vec<_>>();
+        if pairs
+            .iter()
+            .flat_map(|(key, value)| [key.as_str(), value.as_str()])
+            .any(|part| part.chars().any(disallowed_text_control))
+        {
+            return Err(Error::BadUrl("decoded control character".into()));
+        }
         if pairs.len() > limits.query_pairs {
             return Err(Error::OverLimit("query pairs"));
         }
         let location = Self {
             path,
             query: Query(pairs),
-            fragment: url.fragment().map(decode).transpose()?,
+            fragment: url.fragment().map(decode_text).transpose()?,
         };
         if location.to_string().len() > limits.url_bytes {
             return Err(Error::OverLimit("URL bytes"));
@@ -161,7 +178,7 @@ impl Location {
             .iter()
             .flat_map(|(k, v)| [k.as_str(), v.as_str()])
             .chain(self.fragment.as_deref())
-            .any(|s| s.chars().any(char::is_control))
+            .any(|s| s.chars().any(disallowed_text_control))
         {
             return Err(Error::BadUrl("decoded control character".into()));
         }

@@ -11,12 +11,18 @@ pub struct RequestResolution {
 }
 impl RequestLocation {
     pub fn parse(target: &str) -> Result<Self> {
+        Self::parse_with(target, crate::Limits::default())
+    }
+    pub fn parse_for(target: &str, routes: &Routes) -> Result<Self> {
+        Self::parse_with(target, routes.limits())
+    }
+    pub fn parse_with(target: &str, limits: crate::Limits) -> Result<Self> {
         if target.contains('#') {
             return Err(Error::BadUrl(
                 "HTTP request target cannot contain a fragment".into(),
             ));
         }
-        Location::parse(target).map(Self)
+        Location::parse_with(target, limits).map(Self)
     }
     pub fn resolve(&self, routes: &Routes) -> RequestResolution {
         self.resolve_with(routes, |_, _| Ok(Decision::Allow))
@@ -28,6 +34,9 @@ impl RequestLocation {
         routes: &Routes,
         mut guard: impl FnMut(&Location, &MatchPlan) -> Result<Decision>,
     ) -> RequestResolution {
+        if let Err(error) = self.0.validate_for(routes.limits()) {
+            return request_error(self.0.clone(), error);
+        }
         let mut location = self.0.clone();
         let mut visited = Vec::new();
         for _ in 0..16 {
@@ -47,11 +56,12 @@ impl RequestLocation {
                     continue;
                 }
                 Ok(Decision::Allow) => {
-                    let redirect = (location != self.0).then(|| location.clone());
-                    let status = if redirect.is_some() {
-                        if visited.len() == 1 { 308 } else { 302 }
-                    } else if error.is_some() {
+                    let redirect =
+                        (error.is_none() && location != self.0).then(|| location.clone());
+                    let status = if error.is_some() {
                         404
+                    } else if redirect.is_some() {
+                        if visited.len() == 1 { 308 } else { 302 }
                     } else {
                         200
                     };

@@ -246,7 +246,13 @@ impl Widget for RouteView {
             router
                 .snapshot()
                 .ok()
-                .and_then(|snapshot| branch(&snapshot, &views, depth).ok().flatten())
+                .and_then(|snapshot| match branch(&snapshot, &views, depth) {
+                    Ok(branch) => branch,
+                    Err(error) => (depth == 0).then(|| Branch {
+                        ids: Vec::new(),
+                        fallback: Some(error.to_string()),
+                    }),
+                })
                 .into_iter()
                 .collect::<Vec<_>>()
         });

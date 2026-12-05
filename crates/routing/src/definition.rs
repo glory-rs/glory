@@ -692,25 +692,31 @@ impl Routes {
         if node.trailing && prefix != "/" {
             prefix.push('/');
         }
-        let base = if relative.starts_with(['?', '#']) || relative.is_empty() {
-            let query = if relative.starts_with('#') || relative.is_empty() {
-                current.with_path(prefix).without_fragment().to_string()
-            } else {
-                prefix
-            };
-            format!("https://glory.invalid{query}")
+        let resolved_url = if let Some(suffix) = relative.strip_prefix('.')
+            && (suffix.is_empty() || suffix.starts_with(['?', '#']))
+        {
+            format!("{prefix}{suffix}")
         } else {
-            format!("https://glory.invalid{}/", prefix.trim_end_matches('/'))
+            let base = if relative.starts_with(['?', '#']) || relative.is_empty() {
+                let query = if relative.starts_with('#') || relative.is_empty() {
+                    current.with_path(prefix).without_fragment().to_string()
+                } else {
+                    prefix
+                };
+                format!("https://glory.invalid{query}")
+            } else {
+                format!("https://glory.invalid{}/", prefix.trim_end_matches('/'))
+            };
+            let url = url::Url::parse(&base)
+                .and_then(|base| base.join(relative))
+                .map_err(|error| Error::BadUrl(error.to_string()))?;
+            url.as_str()
+                .strip_prefix("https://glory.invalid")
+                .filter(|rest| rest.starts_with('/'))
+                .ok_or(Error::Unsupported("external relative target"))?
+                .to_owned()
         };
-        let url = url::Url::parse(&base)
-            .and_then(|base| base.join(relative))
-            .map_err(|error| Error::BadUrl(error.to_string()))?;
-        let url = url
-            .as_str()
-            .strip_prefix("https://glory.invalid")
-            .filter(|rest| rest.starts_with('/'))
-            .ok_or(Error::Unsupported("external relative target"))?;
-        let location = Location::parse_with(url, self.0.limits)?;
+        let location = Location::parse_with(&resolved_url, self.0.limits)?;
         if !location
             .path()
             .strip_prefix(&self.0.base)

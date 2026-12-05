@@ -30,6 +30,13 @@ pub struct StreamTimeouts {
     /// or a pending loader. Starts after the shell is prepared.
     pub idle: Option<Duration>,
 }
+impl StreamTimeouts {
+    /// Bounded production defaults: 60s total request lifetime and 15s per-frame idle limit.
+    pub const RECOMMENDED: Self = Self {
+        request: Some(Duration::from_secs(60)),
+        idle: Some(Duration::from_secs(15)),
+    };
+}
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 /// Which configured deadline expired. No application state crosses threads.
 pub enum StreamTimeout {
@@ -74,6 +81,10 @@ pub struct StreamRenderer {
 impl StreamRenderer {
     pub fn new(max_requests: usize) -> Result<Self, StreamError> {
         Self::with_timeouts(max_requests, StreamTimeouts::default())
+    }
+
+    pub fn recommended(max_requests: usize) -> Result<Self, StreamError> {
+        Self::with_timeouts(max_requests, StreamTimeouts::RECOMMENDED)
     }
 
     /// Set explicit request/idle limits shared by cloned renderers. Zero and
