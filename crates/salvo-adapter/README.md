@@ -23,6 +23,12 @@ Optional `css` forwards Sheet support to SSR. Optional `resources` exposes
 while its request App is alive, and place the escaped inert resource script
 outside the exclusively hydrated root before wrapping it in `html_response`.
 
+Optional `routing` provides `routing::render_response_with` for bare SSR markup,
+`routing::render_document_with` for complete hydrate-ready documents (emitting
+`<div id="{root_id}">` plus an inert `application/x-glory-route` bootstrap seed),
+and (with `resources`) `routing::render_resources_document_with` to export live
+request `Resources` before `Owner` cleanup alongside the route bootstrap seed.
+
 ## Progressive SSR
 
 Enable `stream`. Share a `StreamRenderer::new(max_requests)?` across routes,
