@@ -102,6 +102,21 @@ struct DisplayDeclaration {
     id: u64,
     references: usize,
 }
+const MAX_CACHED_PLANS: usize = 64;
+const MAX_CACHED_PLAN_NODES: usize = 4096;
+const MAX_CACHED_PLAN_BYTES: usize = 1024 * 1024;
+
+struct PlanDeclaration {
+    id: u64,
+    source: WeakPlan,
+    weight: (usize, usize),
+}
+#[derive(Default)]
+struct PlanState {
+    declarations: HashMap<usize, PlanDeclaration>,
+    next_declaration: u64,
+}
+
 #[derive(Default)]
 struct DisplayState {
     queue: Rc<glory_html::display::Queue>,
@@ -118,6 +133,7 @@ struct State {
     transport: Transport,
     nodes: NodeMap<Live>,
     display: DisplayState,
+    plans: PlanState,
     pending: BTreeMap<QueryToken, Pending>,
     inputs: Vec<Input>,
     input_bytes: usize,
@@ -127,6 +143,7 @@ struct Output<'a> {
     transport: &'a mut Transport,
     nodes: &'a mut NodeMap<Live>,
     display: &'a mut DisplayState,
+    plans: &'a mut PlanState,
     pending: &'a mut BTreeMap<QueryToken, Pending>,
     inputs: &'a mut Vec<Input>,
 }
@@ -236,6 +253,134 @@ impl Sink for Output<'_> {
         }
         Ok(())
     }
+
+    fn create_plan(
+        &mut self,
+        plan: &Plan,
+        ids: &[NodeId],
+        keys: &[u64],
+        shape: &glory_html::PlanShape,
+    ) -> Result<(), Error> {
+        shape.validate_instance(plan, ids, keys)?;
+        if shape.shapes.iter().any(|s| s.display.is_some()) {
+            for (index, node) in shape.shapes.iter().enumerate() {
+                self.apply(Op::Create {
+                    id: ids[index],
+                    key: keys[index],
+                    shape: node.clone(),
+                })?;
+                if let Some(parent) = shape.parents[index] {
+                    self.apply(Op::Place {
+                        id: ids[index],
+                        parent: Some(ids[parent]),
+                        before: None,
+                    })?;
+                }
+            }
+            return Ok(());
+        }
+        let mut seen = BTreeSet::new();
+        for (index, (id, node_shape)) in ids.iter().zip(&shape.shapes).enumerate() {
+            if self.nodes.get(id).is_some() || !seen.insert(*id) {
+                return Err(Error::DuplicateNode(*id));
+            }
+            if !node_shape.pieces.is_empty() {
+                node_shape.root_part()?;
+            }
+            if let Some(parent) = shape.parents[index] {
+                let parent_shape = &shape.shapes[parent];
+                if !parent_shape.pieces.is_empty() && parent_shape.children.is_none() {
+                    return Err(Error::InvalidProps("node has no HTML child slot"));
+                }
+            }
+        }
+        let mut dead: Vec<(usize, u64)> = self
+            .plans
+            .declarations
+            .iter()
+            .filter_map(|(&key, decl)| decl.source.upgrade().is_none().then_some((key, decl.id)))
+            .collect();
+        dead.sort_unstable_by_key(|&(_, id)| id);
+        let key = plan.identity();
+        let hit = self
+            .plans
+            .declarations
+            .get(&key)
+            .filter(|decl| decl.source.upgrade().is_some_and(|p| p.same(plan)))
+            .map(|decl| decl.id);
+        let (decl_id, wire_shapes, insert_new) = if let Some(existing_id) = hit {
+            (Some(existing_id), None, None)
+        } else {
+            let shapes = shape
+                .shapes
+                .iter()
+                .map(|node| protocol::shape(node, None))
+                .collect::<Result<Vec<_>, _>>()?;
+            let mut surviving_len = 0usize;
+            let mut surviving_nodes = 0usize;
+            let mut surviving_bytes = 0usize;
+            for decl in self.plans.declarations.values() {
+                if decl.source.upgrade().is_some() {
+                    surviving_len += 1;
+                    surviving_nodes += decl.weight.0;
+                    surviving_bytes += decl.weight.1;
+                }
+            }
+            let (w_nodes, w_bytes) = shape.weight();
+            if surviving_len < MAX_CACHED_PLANS
+                && surviving_nodes.saturating_add(w_nodes) <= MAX_CACHED_PLAN_NODES
+                && surviving_bytes.saturating_add(w_bytes) <= MAX_CACHED_PLAN_BYTES
+            {
+                let next = self
+                    .plans
+                    .next_declaration
+                    .checked_add(1)
+                    .ok_or(Error::InvalidProps("Wry plan declaration budget"))?;
+                (
+                    Some(next),
+                    Some(shapes),
+                    Some((
+                        key,
+                        PlanDeclaration {
+                            id: next,
+                            source: plan.downgrade(),
+                            weight: (w_nodes, w_bytes),
+                        },
+                    )),
+                )
+            } else {
+                (None, Some(shapes), None)
+            }
+        };
+        let mut command = json!({
+            "op": "create_plan",
+            "declaration": decl_id.map(|n| n.to_string()),
+            "ids": ids.iter().copied().map(protocol::id).collect::<Vec<_>>(),
+        });
+        if let Some(shapes) = wire_shapes {
+            command["shapes"] = Value::Array(shapes);
+            command["parents"] = json!(shape.parents);
+        }
+        if !dead.is_empty() {
+            command["retire"] = json!(
+                dead.iter()
+                    .map(|&(_, id)| id.to_string())
+                    .collect::<Vec<_>>()
+            );
+        }
+        self.transport.push(command)?;
+        for (dead_key, _) in dead {
+            self.plans.declarations.remove(&dead_key);
+        }
+        if let Some((insert_key, decl)) = insert_new {
+            self.plans.next_declaration = decl.id;
+            self.plans.declarations.insert(insert_key, decl);
+        }
+        for &id in ids {
+            self.nodes.insert(id, Live::default());
+        }
+        Ok(())
+    }
 }
 
 /// Cloneable handle to one native semantic document, confined to its UI thread.
@@ -264,6 +409,7 @@ impl Renderer {
             },
             nodes: NodeMap::default(),
             display: DisplayState::default(),
+            plans: PlanState::default(),
             pending: BTreeMap::new(),
             inputs: Vec::new(),
             input_bytes: 0,
@@ -857,6 +1003,25 @@ impl Render for Renderer {
                 Mutation::CreatePlan { plan, .. } => {
                     for node in plan.nodes() {
                         preflight(node.descriptor.view(), None)?;
+                        if let Some(glory_html::display::Placement::Outlet { frame, slot }) = node
+                            .descriptor
+                            .view()
+                            .options
+                            .get::<glory_html::display::Placement>()
+                        {
+                            if !state.display.owners.contains_key(&Rc::as_ptr(frame)) {
+                                return Err(Error::InvalidPlacement("missing Wry template owner"));
+                            }
+                            if !frame.compiled().slots.get(*slot as usize).is_some_and(|s| {
+                                matches!(
+                                    s.kind,
+                                    glory_html::template::Kind::Children
+                                        | glory_html::template::Kind::Range
+                                )
+                            }) {
+                                return Err(Error::InvalidPlacement("display outlet kind"));
+                            }
+                        }
                     }
                 }
                 Mutation::Patch { id, patch } => preflight(
@@ -888,6 +1053,7 @@ impl Render for Renderer {
                 transport,
                 nodes,
                 display,
+                plans,
                 pending,
                 inputs,
                 ..
@@ -898,6 +1064,7 @@ impl Render for Renderer {
                     transport,
                     nodes,
                     display,
+                    plans,
                     pending,
                     inputs,
                 },
