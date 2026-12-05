@@ -28,6 +28,7 @@ pub struct RowToken<K> {
     key: K,
     id: u64,
     source: (RuntimeId, Key),
+    local: PhantomData<Rc<()>>,
 }
 impl<K> RowToken<K> {
     pub fn key(&self) -> &K {
@@ -210,6 +211,7 @@ impl<K: Clone + Eq + Hash + 'static, T: 'static> KeyedList<K, T> {
                         key: key.clone(),
                         id: *id,
                         source: (self.values.handle.runtime, self.values.handle.key),
+                        local: PhantomData,
                     },
                     values: self.values,
                 }))
@@ -275,7 +277,12 @@ impl<K: Clone + Eq + Hash + 'static, T: 'static> KeyedList<K, T> {
                     arena.insert(value).packed()
                 };
                 keys.insert(k.clone(), id);
-                order.push(RowToken { key: k, id, source });
+                order.push(RowToken {
+                    key: k,
+                    id,
+                    source,
+                    local: PhantomData,
+                });
             }
             (order, keys, removed)
         })?;
@@ -304,7 +311,12 @@ impl<K: Clone + Eq + Hash + 'static, T: 'static> KeyedList<K, T> {
             let mut order = Vec::with_capacity(incoming.len());
             for (k, _, value) in incoming {
                 let id = arena.insert(value).packed();
-                order.push(RowToken { key: k, id, source });
+                order.push(RowToken {
+                    key: k,
+                    id,
+                    source,
+                    local: PhantomData,
+                });
             }
             order
         })?;

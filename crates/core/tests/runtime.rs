@@ -1388,3 +1388,126 @@ fn pure_owner_compute_is_untracked_without_graph_nodes_and_restores_context_afte
     );
     assert!(!called.get());
 }
+
+#[test]
+fn derived_value_drop_restores_effect_mode_and_stays_untracked() {
+    use std::{cell::Cell, rc::Rc};
+    let runtime = glory_core::Runtime::new();
+    let owner = runtime.owner();
+    let trigger = owner.cage(0);
+    let hidden = owner.cage(10);
+    let released = owner.cage(0);
+
+    struct Guard {
+        hidden: glory_core::Cage<i32>,
+        released: glory_core::Cage<i32>,
+    }
+    impl Drop for Guard {
+        fn drop(&mut self) {
+            let _ = self.hidden.get();
+            self.released.revise(|count| *count += 1);
+        }
+    }
+
+    let child = owner.child();
+    let derived = child.bond(move || {
+        let step = trigger.get();
+        (step, Rc::new(Guard { hidden, released }))
+    });
+    let effect_runs = Rc::new(Cell::new(0));
+    let runs = effect_runs.clone();
+    child.effect(move || {
+        let _ = derived.with(|(step, _)| *step);
+        runs.set(runs.get() + 1);
+    });
+    runtime.flush().unwrap();
+    assert_eq!((effect_runs.get(), released.get()), (1, 0));
+
+    trigger.revise(|n| *n += 1);
+    runtime.flush().unwrap();
+    assert_eq!((effect_runs.get(), released.get()), (2, 1));
+
+    // Mutating `hidden` must not re-run the outer effect via old-value Drop reads.
+    hidden.revise(|n| *n += 1);
+    runtime.flush().unwrap();
+    assert_eq!(effect_runs.get(), 2);
+
+    drop(child);
+    assert_eq!(released.get(), 2);
+}
+
+#[test]
+fn owner_cleanup_keeps_value_drops_untracked_and_cancels_remaining_tasks_on_panic() {
+    use std::{
+        cell::{Cell, RefCell},
+        rc::Rc,
+    };
+
+    struct PanicCancelHost(Rc<Cell<usize>>);
+    impl glory_core::Host for PanicCancelHost {
+        fn wake(&self) {}
+        fn now(&self) -> std::time::Duration {
+            std::time::Duration::ZERO
+        }
+        fn spawn(
+            &self,
+            _task: glory_core::LocalFuture,
+        ) -> Result<Box<dyn FnOnce()>, glory_core::HostError> {
+            let cancelled = self.0.clone();
+            Ok(Box::new(move || {
+                let next = cancelled.get() + 1;
+                cancelled.set(next);
+                assert!(next != 1, "first task cancel panicked");
+            }))
+        }
+    }
+
+    let cancelled = Rc::new(Cell::new(0));
+    let runtime = glory_core::Runtime::with_host(Rc::new(PanicCancelHost(cancelled.clone())));
+    let root = runtime.owner();
+    let task_owner = root.child();
+    let _t1 = task_owner.spawn(async {}).unwrap();
+    let _t2 = task_owner.spawn(async {}).unwrap();
+    assert!(
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            task_owner.dispose();
+        }))
+        .is_err()
+    );
+    assert_eq!(cancelled.get(), 2);
+
+    struct ReadOnDrop(glory_core::Cage<i32>);
+    impl Drop for ReadOnDrop {
+        fn drop(&mut self) {
+            let _ = self.0.get();
+        }
+    }
+
+    let hidden = root.cage(0);
+    let slot = Rc::new(RefCell::new(Some(root.child())));
+    if let Some(child) = slot.borrow().as_ref() {
+        let _ = child.cage(ReadOnDrop(hidden));
+    }
+    let gate = root.cage(false);
+    let runs = Rc::new(Cell::new(0));
+    let counter = runs.clone();
+    let slot_ref = slot.clone();
+    root.effect(move || {
+        if gate.get()
+            && let Some(child) = slot_ref.borrow_mut().take()
+        {
+            child.dispose();
+        }
+        counter.set(counter.get() + 1);
+    });
+    runtime.flush().unwrap();
+    assert_eq!(runs.get(), 1);
+
+    gate.revise(|v| *v = true);
+    runtime.flush().unwrap();
+    assert_eq!(runs.get(), 2);
+
+    hidden.revise(|n| *n += 1);
+    runtime.flush().unwrap();
+    assert_eq!(runs.get(), 2);
+}

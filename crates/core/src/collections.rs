@@ -67,10 +67,7 @@ fn mutate<C: 'static, P, R>(
             .nodes
             .get(cage.handle.key)
             .ok_or(AccessError::Disposed)?;
-        source
-            .version
-            .checked_add(1)
-            .expect("source version exhausted");
+        source.version.checked_add(1).ok_or(AccessError::Capacity)?;
         if matches!(parent, Parent::Root(_)) && !graph.fields.has_root(path.root) {
             Publish::Plain {
                 _guard: crate::runtime::Write {

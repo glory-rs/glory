@@ -536,12 +536,55 @@ impl Cleanup {
     fn run(self, runtime: RuntimeId) {
         // All identities and subscriptions have already been invalidated.
         // Destructors and callbacks execute with no graph borrow held.
-        for task in self.tasks {
-            if let Some(cancel) = task.cancel {
-                untracked(|| enter_owner(runtime, task.owner, cancel));
+        struct Deferred {
+            runtime: RuntimeId,
+            tasks: std::vec::IntoIter<TaskState>,
+            nodes: Option<Vec<Node>>,
+            fields: Option<Vec<fields::FieldData>>,
+        }
+        impl Deferred {
+            fn cancel_one(runtime: RuntimeId, task: TaskState) {
+                if let Some(cancel) = task.cancel {
+                    untracked(|| enter_owner(runtime, task.owner, cancel));
+                }
             }
         }
-        for (owner, callbacks) in self.callbacks.into_iter().rev() {
+        impl Drop for Deferred {
+            fn drop(&mut self) {
+                for task in self.tasks.by_ref() {
+                    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                        Self::cancel_one(self.runtime, task);
+                    }));
+                }
+                let nodes = self.nodes.take();
+                let fields = self.fields.take();
+                if nodes.is_some() || fields.is_some() {
+                    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                        untracked(|| {
+                            drop(nodes);
+                            drop(fields);
+                        });
+                    }));
+                }
+            }
+        }
+
+        let Cleanup {
+            nodes,
+            tasks,
+            callbacks,
+            fields,
+        } = self;
+        let mut deferred = Deferred {
+            runtime,
+            tasks: tasks.into_iter(),
+            nodes: Some(nodes),
+            fields: Some(fields),
+        };
+        for task in deferred.tasks.by_ref() {
+            Deferred::cancel_one(runtime, task);
+        }
+        for (owner, callbacks) in callbacks.into_iter().rev() {
             untracked(|| {
                 enter_owner(runtime, owner, || {
                     for callback in callbacks.into_iter().rev() {
@@ -550,8 +593,12 @@ impl Cleanup {
                 });
             });
         }
-        drop(self.nodes);
-        drop(self.fields);
+        let nodes = deferred.nodes.take();
+        let fields = deferred.fields.take();
+        untracked(|| {
+            drop(nodes);
+            drop(fields);
+        });
     }
 }
 
@@ -784,7 +831,8 @@ fn ensure(runtime: RuntimeId, state: &Shared, key: Key) -> Result<(), AccessErro
     }
     evaluation.complete = true;
     drop(state);
-    drop(discarded);
+    drop(evaluation);
+    untracked(|| drop(discarded));
     Ok(())
 }
 
@@ -1305,6 +1353,7 @@ fn make_owner(runtime: RuntimeId, state: &Shared, parent: Key) -> Result<Owner, 
 pub struct InstanceId {
     runtime: RuntimeId,
     key: Key,
+    local: PhantomData<Rc<()>>,
 }
 impl InstanceId {
     /// Create an owned child from a validated, non-owning parent identity.
@@ -1381,6 +1430,7 @@ impl Scope {
         Some(InstanceId {
             runtime: self.id.runtime,
             key: parent,
+            local: PhantomData,
         })
     }
     pub fn is_alive(&self) -> bool {
@@ -1423,6 +1473,7 @@ fn make_scope(owner: Owner, parent: Option<Key>) -> Result<Scope, AccessError> {
         id: InstanceId {
             runtime: owner.runtime,
             key,
+            local: PhantomData,
         },
         owner,
     })
@@ -1608,9 +1659,7 @@ impl<T> Cage<T> {
             if !matches!(node.compute, Compute::Source) {
                 return Err(AccessError::TypeMismatch);
             }
-            node.version
-                .checked_add(1)
-                .expect("source version exhausted");
+            node.version.checked_add(1).ok_or(AccessError::Capacity)?;
             if state.fields.has_root(self.handle.key) {
                 None
             } else {
