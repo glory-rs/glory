@@ -51,7 +51,7 @@ pub mod display {
     pub use crate::{field, template, view, widget};
     pub use glory_core::{Bond, Cage, KeyedEntry, KeyedList, ListError, Runtime, Scope, Vary};
     pub use glory_html::view::*;
-    pub use glory_ui::{Widget, defer, fragment};
+    pub use glory_ui::{Widget, defer, events, fragment};
     #[cfg(feature = "web")]
     pub use glory_web::view::{
         BoolValue, Content, Each, Error, Result, TextValue, View, computed, content, each, empty,
@@ -71,7 +71,7 @@ pub mod display {
             Click, Field, Outlet, Template, attr, bind_attr, button, children, class, div, element,
             field, on_click, outlet, span, text, toggle_class,
         };
-        pub use glory_ui::{Widget, defer, fragment};
+        pub use glory_ui::{Widget, defer, events, fragment};
         #[cfg(feature = "web")]
         pub use glory_web::view::{
             BoolValue, Content, Each, Error, Result, TextValue, View, computed, content, each,

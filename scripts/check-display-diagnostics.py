@@ -62,6 +62,10 @@ cases = [
     ("invalid_table_text", 'fn main(){let _=g::view!{<table>"bad"</table>};}', "cannot contain direct text"),
     ("whole_class_and_toggle", 'fn main(){let _=g::view!{<div class={value} class:active={true}/>};}', "cannot share a dynamic whole class"),
     ("non_boolean_toggle", 'fn main(){let _=g::view!{<div class:active={"yes"}/>};}', "BoolValue"),
+    ("widget_optional_and_vary", 'use g::display::*; #[g::widget(g)] fn Badge(label:Vary<String>,sub:Option<String>)->impl Widget {g::ui::button().label(label).name(sub.unwrap_or_default())} fn main(){accept_w(g::view!{<Badge label="ok" on:activate={|_|{}}/>});} fn accept_w(_:impl Widget){}', "no method named `on`"),
+    ("widget_optional_omitted_and_vary_str", 'use g::display::*; #[g::widget(g)] fn Badge(label:Vary<String>,sub:Option<String>)->impl Widget {g::ui::button().label(label).name(sub.unwrap_or_default())} fn main(){let _:Box<dyn Widget>=Box::new(g::view!{<Badge label="ok"/>});}', None),
+    ("semantic_widget_event", 'fn main(){let _:Box<dyn g::Widget>=Box::new(g::view!{<{g::ui::button()} label="ok" on:activate={|_|{}}/>});}', None),
+    ("semantic_widget_event_flag", 'fn main(){let _=g::view!{<{g::ui::button()} label="ok" on:activate/>};}', "widget event requires {handler}"),
 ]
 (project / "src/main.rs").write_text("fn main() {}\n", encoding="utf-8")
 metadata = subprocess.run(["cargo", "metadata", "--manifest-path", str(project / "Cargo.toml"),

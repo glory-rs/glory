@@ -1,6 +1,64 @@
 use proc_macro2::TokenStream;
 use quote::{format_ident, quote};
-use syn::{FnArg, ItemFn, Pat, Type, spanned::Spanned};
+use syn::{FnArg, ItemFn, Pat, PathArguments, Type, spanned::Spanned};
+
+fn peel_type(mut ty: &Type) -> &Type {
+    loop {
+        match ty {
+            Type::Group(group) => ty = &group.elem,
+            Type::Paren(paren) => ty = &paren.elem,
+            _ => return ty,
+        }
+    }
+}
+
+fn is_std_option_type(ty: &Type) -> bool {
+    let Type::Path(type_path) = peel_type(ty) else {
+        return false;
+    };
+    if type_path.qself.is_some() {
+        return false;
+    }
+    let segments: Vec<_> = type_path.path.segments.iter().collect();
+    let Some((last, prefix)) = segments.split_last() else {
+        return false;
+    };
+    if last.ident != "Option"
+        || !matches!(&last.arguments, PathArguments::AngleBracketed(args) if args.args.len() == 1)
+        || prefix
+            .iter()
+            .any(|seg| !matches!(seg.arguments, PathArguments::None))
+    {
+        return false;
+    }
+    let names: Vec<_> = prefix.iter().map(|seg| seg.ident.to_string()).collect();
+    matches!(
+        names
+            .iter()
+            .map(String::as_str)
+            .collect::<Vec<_>>()
+            .as_slice(),
+        [] | ["option"] | ["core", "option"] | ["std", "option"]
+    )
+}
+
+fn is_vary_type(ty: &Type) -> bool {
+    let Type::Path(type_path) = peel_type(ty) else {
+        return false;
+    };
+    if type_path.qself.is_some() {
+        return false;
+    }
+    let segments: Vec<_> = type_path.path.segments.iter().collect();
+    let Some((last, prefix)) = segments.split_last() else {
+        return false;
+    };
+    last.ident == "Vary"
+        && matches!(&last.arguments, PathArguments::AngleBracketed(args) if args.args.len() == 1)
+        && prefix
+            .iter()
+            .all(|seg| matches!(seg.arguments, PathArguments::None))
+}
 
 pub fn expand(args: TokenStream, item: TokenStream) -> syn::Result<TokenStream> {
     let facade: syn::Path = if args.is_empty() {
@@ -73,7 +131,18 @@ pub fn expand(args: TokenStream, item: TokenStream) -> syn::Result<TokenStream> 
     let generics: Vec<_> = (0..fields.len())
         .map(|n| format_ident!("__GloryP{n}"))
         .collect();
-    let defaults = generics.iter().map(|g| quote!(#g=#api::Missing));
+    let optional: Vec<_> = types.iter().map(|ty| is_std_option_type(ty)).collect();
+    let defaults = generics
+        .iter()
+        .zip(&types)
+        .zip(&optional)
+        .map(|((g, ty), &opt)| {
+            if opt {
+                quote!(#g=#ty)
+            } else {
+                quote!(#g=#api::Missing)
+            }
+        });
     let declaration = if generics.is_empty() {
         quote!()
     } else {
@@ -93,7 +162,13 @@ pub fn expand(args: TokenStream, item: TokenStream) -> syn::Result<TokenStream> 
         .iter()
         .zip(&generics)
         .map(|(f, g)| quote!(#f: ::core::option::Option<#g>));
-    let empty = fields.iter().map(|f| quote!(#f:None));
+    let empty = fields.iter().zip(&optional).map(|(f, &opt)| {
+        if opt {
+            quote!(#f: ::core::option::Option::Some(::core::option::Option::None))
+        } else {
+            quote!(#f: ::core::option::Option::None)
+        }
+    });
     let take = fields
         .iter()
         .map(|f| quote!(let #f=self.#f.take().ok_or(#api::Error::Gone)?;))
@@ -128,6 +203,11 @@ pub fn expand(args: TokenStream, item: TokenStream) -> syn::Result<TokenStream> 
                 (
                     quote!(value:impl #api::IntoChildren),
                     quote!(let value=#api::IntoChildren::into_children(value);),
+                )
+            } else if is_vary_type(ty) {
+                (
+                    quote!(value:impl ::core::convert::Into<#ty>),
+                    quote!(let value=::core::convert::Into::into(value);),
                 )
             } else {
                 (quote!(value:#ty), quote!())
