@@ -369,7 +369,8 @@ impl Stream {
         if let Some(shell) = self.shell.take() {
             return Poll::Ready(self.frame(FrameKind::Shell, shell));
         }
-        for _ in 0..self.config.polls_per_tick {
+        let mut polls = 0;
+        loop {
             let app = self.app.as_ref().expect("active stream");
             if self.executor.dirty() {
                 app.flush()?;
@@ -407,6 +408,10 @@ impl Stream {
                 self.cancel();
                 return Poll::Ready(frame);
             }
+            if polls >= self.config.polls_per_tick {
+                break;
+            }
+            polls += 1;
             if !self.executor.poll_one() {
                 return Poll::Pending;
             }

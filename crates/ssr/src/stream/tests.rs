@@ -765,5 +765,67 @@ fn standing_background_tasks_do_not_block_stream_end_and_clean_up_on_completion(
     );
 }
 
+#[test]
+fn background_tasks_parking_on_exact_poll_budget_still_emit_end() {
+    for (polls_per_tick, count) in [(1, 1), (1, 3), (2, 2)] {
+        let polled = Rc::new(Cell::new(0usize));
+        let counter = polled.clone();
+        let mut stream = stream_with(
+            Resources::default(),
+            Config {
+                polls_per_tick,
+                ..Config::default()
+            },
+            move |scope, _| {
+                for _ in 0..count {
+                    let counter = counter.clone();
+                    scope
+                        .spawn_background(async move {
+                            counter.set(counter.get() + 1);
+                            std::future::pending::<()>().await;
+                        })
+                        .unwrap();
+                }
+                text().content("budget")
+            },
+        )
+        .unwrap();
+
+        let shell = frame(&mut stream);
+        assert_eq!(shell.kind, FrameKind::Shell);
+
+        // Drive with a real wake flag so multi-tick budgets also verify wake_by_ref.
+        let woke = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
+        struct WakeFlag(std::sync::Arc<std::sync::atomic::AtomicBool>);
+        impl std::task::Wake for WakeFlag {
+            fn wake(self: std::sync::Arc<Self>) {
+                self.0.store(true, std::sync::atomic::Ordering::SeqCst);
+            }
+            fn wake_by_ref(self: &std::sync::Arc<Self>) {
+                self.0.store(true, std::sync::atomic::Ordering::SeqCst);
+            }
+        }
+        let waker = Waker::from(std::sync::Arc::new(WakeFlag(woke.clone())));
+        let mut cx = Context::from_waker(&waker);
+
+        let mut ticks = 0;
+        let end = loop {
+            assert!(
+                woke.swap(false, std::sync::atomic::Ordering::SeqCst),
+                "stream returned Pending without waking consumer at polls_per_tick={polls_per_tick}, count={count}"
+            );
+            ticks += 1;
+            assert!(ticks <= count + 2);
+            match Pin::new(&mut stream).poll_frame(&mut cx) {
+                Poll::Ready(Some(Ok(frame))) => break frame,
+                Poll::Ready(other) => panic!("unexpected stream frame: {other:?}"),
+                Poll::Pending => continue,
+            }
+        };
+        assert_eq!(end.kind, FrameKind::End);
+        assert_eq!(polled.get(), count);
+    }
+}
+
 #[path = "select_tests.rs"]
 mod select;
