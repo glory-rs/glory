@@ -326,6 +326,7 @@ function gloryWry(config, factories) {
     } else {player.src=value.path;main(e).appendChild(player);e.localMedia=player;}
   }
   function suspend(e) {
+    cancelPointerMove(p => contains(e, p.start));
     for(const child of mediaEntries) if(child.localMedia && contains(e,child.localMedia)) {stopMedia(child,true);child.mediaSuspended=true;}
     const focused=origin(document.activeElement);
     if(focused && contains(e,document.activeElement)) {
@@ -442,7 +443,11 @@ function gloryWry(config, factories) {
         }
         break;
       case "listen": {
-        if(command.enabled) e.interests.add(command.kind); else e.interests.delete(command.kind);
+        if(command.enabled) e.interests.add(command.kind); else {
+          e.interests.delete(command.kind);
+          if(command.kind==="Pointer" || command.kind==="PointerWithin")
+            cancelPointerMove(p => !(observed(p,"PointerWithin") || observed(p,"Pointer")));
+        }
         const element=main(e);
         if(command.kind==="Resize") { if(command.enabled) {observer.observe(element,{box:"border-box"});resize(e);} else observer.unobserve(element); }
         if(command.kind==="Scroll" && command.enabled) scroll(e);
@@ -455,7 +460,7 @@ function gloryWry(config, factories) {
         extract(e);
         for(const id of command.subtree) {
           const old=entries.get(id);
-          if(old) { layers.track(main(old),false); files.clear(old); if(drag?.e===old)finishDrag("cancel",drag.x,drag.y); stopMedia(old); if(main(old)) observer.unobserve(main(old)); entries.delete(id); mediaEntries.delete(old); editing.delete(old); old.proposal=null; old.dirty=false; old.park.replaceChildren(); }
+          if(old) { if(pendingPointerMove===old) cancelPointerMove(); layers.track(main(old),false); files.clear(old); if(drag?.e===old)finishDrag("cancel",drag.x,drag.y); stopMedia(old); if(main(old)) observer.unobserve(main(old)); entries.delete(id); mediaEntries.delete(old); editing.delete(old); old.proposal=null; old.dirty=false; old.park.replaceChildren(); }
         }
         break;
       default: throw Error("unknown operation");
@@ -529,11 +534,35 @@ function gloryWry(config, factories) {
     }
   }
 
+  function flushDragMove() {
+    if (!drag) return;
+    if (drag.moveFrame) {
+      cancelAnimationFrame(drag.moveFrame);
+      drag.moveFrame = 0;
+    }
+    if (!drag.started || !drag.movePending) return;
+    if (dragBlocked(drag.e)) {
+      finishDrag("cancel", drag.x, drag.y);
+      return;
+    }
+    drag.movePending = false;
+    if (entries.get(drag.e.id) === drag.e) {
+      event(drag.e, {kind:"drag",phase:"move",x:drag.x,y:drag.y});
+    }
+  }
   function finishDrag(phase,x,y) {
     const previous=drag;drag=null;
+    if (previous?.moveFrame) {
+      cancelAnimationFrame(previous.moveFrame);
+      previous.moveFrame = 0;
+    }
     if (!previous?.started) return;
     previous.preview?.remove();
     if (entries.get(previous.e.id) === previous.e) {
+      if (phase === "drop" && previous.movePending && !dragBlocked(previous.e)) {
+        previous.movePending = false;
+        event(previous.e, {kind:"drag",phase:"move",x:previous.x,y:previous.y});
+      }
       const targeted = phase === "drop" && previous.threshold;
       const target = targeted ? hitDragTarget(x, y) : previous.e;
       if (!target) event(previous.e, {kind:"drag",phase:"cancel",x,y});
@@ -559,7 +588,7 @@ function gloryWry(config, factories) {
         horizontal=element.scrollLeft!==old;changed||=horizontal;
       }
     }
-    if(changed)event(drag.e,{kind:"drag",phase:"move",x:drag.x,y:drag.y});
+    if(changed){drag.movePending=false;event(drag.e,{kind:"drag",phase:"move",x:drag.x,y:drag.y});}
     requestAnimationFrame(() => dragScroll(session));
   }
   function startDrag(raw, session) {
@@ -576,6 +605,9 @@ function gloryWry(config, factories) {
 
   function receiveDrag(raw) {
     if (raw.type === "pointerdown") {
+      flushDragMove();
+      flushPointerMove();
+      plots.flush();
       if (raw.button !== 0 || !raw.isPrimary || keyboard.pointer(raw)) return;
       // WebKit on macOS does not focus buttons on a mouse press. Give enabled
       // tab stops actual focus before the editor loses it, so focus-within forms
@@ -602,7 +634,8 @@ function gloryWry(config, factories) {
       const threshold = thresholdCapture(capture);
       if (!threshold && raw.target.closest?.("button,a")) return;
       drag = {e:entry,element,pointer:raw.pointerId,x:raw.clientX,y:raw.clientY,
-              threshold,focus:range || capture==="press-focus",showPreview:capture==="threshold-preview",started:false};
+              threshold,focus:range || capture==="press-focus",showPreview:capture==="threshold-preview",
+              started:false,moveFrame:0,movePending:false};
       if (!threshold) startDrag(raw,drag);
       return;
     }
@@ -615,8 +648,19 @@ function gloryWry(config, factories) {
     if (raw.type === "pointermove") {
       if (!drag.started && (Math.hypot(x-drag.x,y-drag.y) < 6 || !startDrag(raw,drag))) return;
       raw.preventDefault();
-      drag.x=x; drag.y=y;
-      event(drag.e,{kind:"drag",phase:"move",x,y});
+      drag.x=x; drag.y=y; drag.movePending=true;
+      placeDragPreview(drag);
+      if (!drag.moveFrame) {
+        const session = drag;
+        session.moveFrame = requestAnimationFrame(() => {
+          session.moveFrame = 0;
+          if (drag === session && session.started && session.movePending) {
+            if (dragBlocked(session.e)) { finishDrag("cancel", session.x, session.y); return; }
+            session.movePending = false;
+            event(session.e,{kind:"drag",phase:"move",x:session.x,y:session.y});
+          }
+        });
+      }
     } else if (raw.type === "pointerup") {
       if (drag.started) {
         raw.preventDefault();
@@ -644,15 +688,54 @@ function gloryWry(config, factories) {
     return true;
   }
 
+  let pointerFrame = 0, pendingPointerMove = null;
+  function cancelPointerMove(predicate) {
+    if (pendingPointerMove && (!predicate || predicate(pendingPointerMove))) {
+      pendingPointerMove = null;
+      if (pointerFrame) {
+        cancelAnimationFrame(pointerFrame);
+        pointerFrame = 0;
+      }
+    }
+  }
+  function flushPointerMove() {
+    if (pointerFrame) {
+      cancelAnimationFrame(pointerFrame);
+      pointerFrame = 0;
+    }
+    const entry = pendingPointerMove;
+    pendingPointerMove = null;
+    if (entry && entries.get(entry.id) === entry && alive(entry) &&
+        (observed(entry, "PointerWithin") || observed(entry, "Pointer"))) {
+      event(entry, {kind:"pointer", phase:"move", related:null});
+    }
+  }
   function receivePointer(raw) {
     if (raw.pointerType !== "mouse" && raw.pointerType !== "pen") return;
+    if (raw.type !== "pointermove") flushPointerMove();
     const entry = origin(raw.target);
     if (!entry || !alive(entry) || !(observed(entry, "PointerWithin") || observed(entry, "Pointer"))) return;
-    const phase = {pointerover:"enter", pointerout:"leave", pointermove:"move"}[raw.type];
-    const related = phase === "move" ? null : origin(raw.relatedTarget);
+    if (raw.type === "pointermove") {
+      if (pendingPointerMove && pendingPointerMove !== entry) flushPointerMove();
+      pendingPointerMove = entry;
+      if (!pointerFrame) {
+        pointerFrame = requestAnimationFrame(() => {
+          pointerFrame = 0;
+          flushPointerMove();
+        });
+      }
+      return;
+    }
+    const phase = {pointerover:"enter", pointerout:"leave"}[raw.type];
+    const related = origin(raw.relatedTarget);
     if (related !== entry) event(entry, {kind:"pointer", phase, related:related?.id});
   }
   function receive(domEvent) {
+    if (domEvent.type !== "scroll") {
+      flushDragMove();
+      flushPointerMove();
+      plots.flush();
+    }
     const e=origin(domEvent.target);
     if(!e || !alive(e)) return;
     if(rich.receive(e,domEvent)) return;

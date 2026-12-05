@@ -359,8 +359,21 @@ impl Document for WindowApp {
         clipboard_io::editor::before_input(&mut self.renderer.0.borrow_mut(), &event);
         editing::capture_before(&mut self.renderer.0.borrow_mut(), &event);
         editing::sanitize_ime(&self.renderer.0.borrow(), &mut event);
-        self.renderer.invalidate();
         let collector = Events::new(self.renderer.clone());
+        let previous_hover = collector.previous_hover;
+        let pointer_move_active = match &event {
+            UiEvent::PointerMove(pointer) => {
+                !pointer.buttons.is_empty() || {
+                    let state = self.renderer.0.borrow();
+                    state.drag.is_some() || state.swipe.is_some()
+                }
+            }
+            _ => {
+                self.renderer.invalidate();
+                false
+            }
+        };
+        let is_pointer_move = matches!(event, UiEvent::PointerMove(_));
         // The pinned engine's UiEvent Apple path runs the default directly,
         // bypassing EventHandler (and therefore readonly/inert/disabled guards).
         // Route that command through the same DOM dispatch as other text input.
@@ -376,6 +389,14 @@ impl Document for WindowApp {
             EventDriver::new(self, collector).handle_ui_event(event);
         }
         let mut state = self.renderer.0.borrow_mut();
+        if is_pointer_move
+            && (pointer_move_active
+                || state.drag.is_some()
+                || state.swipe.is_some()
+                || state.dom.doc.get_hover_node_id() != previous_hover)
+        {
+            state.dom.invalidate();
+        }
         plot_pointer::finish_ui(&mut state);
         if !apple_command {
             state.apple_input = None;
@@ -2022,7 +2043,12 @@ impl ApplicationHandler for Shell {
                 // Read queued scroll/resize inputs and commit the current
                 // virtual window before the shell paints this frame.
                 view.poll();
-            } else {
+            } else if !matches!(
+                event,
+                WindowEvent::PointerMoved { .. }
+                    | WindowEvent::ModifiersChanged(_)
+                    | WindowEvent::TouchpadPressure { .. }
+            ) {
                 view.downcast_doc_mut::<WindowApp>().renderer.invalidate();
             }
         }

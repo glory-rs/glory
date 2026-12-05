@@ -4,6 +4,8 @@ use glory_wry::shell::WindowApp;
 
 pub(super) fn mount(app: &WindowApp) -> glory_ui::Result {
     let observation = app.app().scope().cage(String::new());
+    let move_count = app.app().scope().cage(0usize);
+    let moves = move_count;
     app.mount(
         group().fill((
             view()
@@ -15,6 +17,9 @@ pub(super) fn mount(app: &WindowApp) -> glory_ui::Result {
                 )
                 .on(EventKind::PlotPointer, move |event| {
                     if let Event::PlotPointer { pointer, .. } = event {
+                        if pointer.phase == glory_render::PlotPointerPhase::Move {
+                            moves.revise(|count| *count += 1);
+                        }
                         observation.revise(|text| {
                             *text = format!("{:?}:{:.1}:{:.1}", pointer.phase, pointer.x, pointer.y)
                         });
@@ -34,6 +39,9 @@ pub(super) fn mount(app: &WindowApp) -> glory_ui::Result {
                     ..GraphicProps::default()
                 })),
             text().class("plot-observation").content(observation),
+            text()
+                .class("plot-move-count")
+                .content(move_count.map(|count| count.to_string())),
         )),
     )
 }

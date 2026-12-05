@@ -19,6 +19,17 @@ document.addEventListener("DOMContentLoaded",()=>{
       if (Math.abs(Number(x)-(raw.clientX-box.x))>.11 || Math.abs(Number(y)-(raw.clientY-box.y))>.11)
         throw Error("Incorrect local plot coordinates: "+last.textContent);
     }
+    const moveCount=document.querySelector(".plot-move-count");
+    path.dispatchEvent(new PointerEvent("pointerdown",{bubbles:true,pointerId:4,pointerType:"pen",button:0,clientX:box.x+2,clientY:box.y+2}));
+    for (let step=1;step<=10;step++) {
+      path.dispatchEvent(new PointerEvent("pointermove",{bubbles:true,pointerId:4,pointerType:"pen",button:0,clientX:box.x+2+step,clientY:box.y+3}));
+    }
+    await wait(()=>last.textContent.startsWith("Move:"));
+    const [,burstX]=last.textContent.split(":");
+    if (Math.abs(Number(burstX)-12)>.11 || Number(moveCount.textContent)>3)
+      throw Error("Plot pointermove burst was not coalesced: "+last.textContent+" moves="+moveCount.textContent);
+    path.dispatchEvent(new PointerEvent("pointerup",{bubbles:true,pointerId:4,pointerType:"pen",button:0,clientX:box.x+12,clientY:box.y+3}));
+    await wait(()=>last.textContent.startsWith("Up:"));
     const form=document.querySelector(".structured-form"), submitted=document.querySelector(".structured-form-state");
     const submit=form.querySelector(".structured-submit");
     submit.click();await wait(()=>submitted.textContent==="S");
