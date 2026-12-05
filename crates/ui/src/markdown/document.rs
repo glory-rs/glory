@@ -98,23 +98,37 @@ fn delimiter(value: &str, ch: char, minimum: usize) -> String {
     let longest = value.split(|c| c != ch).map(str::len).max().unwrap_or(0);
     ch.to_string().repeat(minimum.max(longest + 1))
 }
-fn has_unpaired_marker(inner: &str, marker: &str) -> bool {
-    if marker == "*" {
-        let mut run = 0usize;
-        for ch in inner.chars() {
-            if ch == '*' {
-                run += 1;
-            } else {
-                if run % 2 == 1 {
-                    return true;
+fn is_single_inline_span(content: &str, marker: &str) -> bool {
+    use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
+    let mut paragraphs = 0usize;
+    let mut matched = false;
+    for (event, range) in Parser::new_ext(content, Options::ENABLE_STRIKETHROUGH).into_offset_iter()
+    {
+        match event {
+            Event::Start(Tag::Paragraph) => {
+                paragraphs += 1;
+                if paragraphs > 1 || range != (0..content.len()) {
+                    return false;
                 }
-                run = 0;
             }
+            Event::End(TagEnd::Paragraph) => {}
+            Event::Start(tag) => {
+                let kind_matches = matches!(
+                    (marker, tag),
+                    ("*", Tag::Emphasis) | ("**", Tag::Strong) | ("~~", Tag::Strikethrough)
+                );
+                if kind_matches
+                    && range.start + range.end == content.len()
+                    && content[..range.start].bytes().all(|b| b == b'*')
+                    && content[range.end..].bytes().all(|b| b == b'*')
+                {
+                    matched = true;
+                }
+            }
+            _ => {}
         }
-        run % 2 == 1
-    } else {
-        inner.contains(marker)
     }
+    paragraphs == 1 && matched
 }
 
 fn wrap(source: &str, range: std::ops::Range<usize>, marker: &str) -> Result<Edit, Error> {
@@ -137,11 +151,12 @@ fn wrap(source: &str, range: std::ops::Range<usize>, marker: &str) -> Result<Edi
         );
     }
     let content = &source[range.clone()];
-    if content.len() >= marker.len() * 2 && active(content, content) {
+    if content.len() >= marker.len() * 2
+        && active(content, content)
+        && is_single_inline_span(content, marker)
+    {
         let inner = &content[marker.len()..content.len() - marker.len()];
-        if !has_unpaired_marker(inner, marker) {
-            return replace(source, range, inner, 0..inner.len());
-        }
+        return replace(source, range, inner, 0..inner.len());
     }
     replace(
         source,
@@ -566,6 +581,28 @@ mod tests {
                 .unwrap()
                 .value,
             "**word**"
+        );
+        assert_eq!(
+            edit("***word***", all("***word***"), &Command::Bold)
+                .unwrap()
+                .value,
+            "*word*"
+        );
+        assert_eq!(
+            edit("*a \\* b*", all("*a \\* b*"), &Command::Italic)
+                .unwrap()
+                .value,
+            "a \\* b"
+        );
+        assert_eq!(
+            edit(
+                "**use `**` here**",
+                all("**use `**` here**"),
+                &Command::Bold
+            )
+            .unwrap()
+            .value,
+            "use `**` here"
         );
     }
     #[test]
