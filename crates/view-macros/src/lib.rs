@@ -305,6 +305,24 @@ impl Emitter {
                 initial = quote!({let __glory_initial:#path=#value;__glory_initial});
                 continue;
             }
+            if let Some(event) = attr.name.strip_prefix("on:") {
+                if matches!(attr.value, Value::Flag | Value::Literal(_)) {
+                    return Err(syn::Error::new(
+                        attr.span,
+                        "widget event requires {handler}",
+                    ));
+                }
+                let mut ident = syn::parse_str::<Ident>(event).map_err(|_| {
+                    syn::Error::new(
+                        attr.span,
+                        "widget event must be a valid event descriptor name",
+                    )
+                })?;
+                ident.set_span(attr.span);
+                let value = Self::value(&attr.value)?;
+                setters.push(quote_spanned!(attr.span=>.on(#api::events::#ident, #value)));
+                continue;
+            }
             let method = if attr.name == "children" {
                 "fill"
             } else {

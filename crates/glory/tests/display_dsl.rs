@@ -253,3 +253,52 @@ fn class_flags_keep_static_class_data_and_typed_boolean_contracts() {
     );
     assert_eq!(rt.stats().nodes, 1);
 }
+
+#[renamed::widget(renamed)]
+fn Badge(label: Vary<String>, subtitle: Option<String>) -> impl Widget {
+    glory::ui::col().fill((
+        glory::ui::text().content(label),
+        glory::ui::text().content(subtitle.unwrap_or_else(|| "none".into())),
+    ))
+}
+
+#[test]
+fn widget_optional_and_vary_props_and_semantic_event_attributes_work_in_view() {
+    use std::{cell::Cell, rc::Rc};
+
+    let app = glory::App::memory();
+    let dynamic = app.scope().cage("live".to_owned());
+    let derived = dynamic.map(|value| format!("{value}!"));
+    let clicks = Rc::new(Cell::new(0usize));
+    let counter = clicks.clone();
+    app.mount(renamed::view! {
+        <>
+            <Badge label="static"/>
+            <Badge label={dynamic} subtitle={Some("sub".into())}/>
+            <Badge label={derived} subtitle={None}/>
+            <{glory::ui::button()} label="Fire" on:activate={move |_| counter.set(counter.get() + 1)}/>
+        </>
+    })
+    .unwrap();
+    let roots = app.tree().roots().to_vec();
+    assert_eq!(roots.len(), 4);
+    let button_id = roots[3];
+    assert!(
+        app.dispatch(button_id, glory::render::Event::Activate)
+            .unwrap()
+    );
+    assert_eq!(clicks.get(), 1);
+
+    dynamic.revise(|value| *value = "updated".into());
+    app.flush().unwrap();
+    let second_badge = app.tree().node(roots[1]).unwrap().children[0];
+    let third_badge = app.tree().node(roots[2]).unwrap().children[0];
+    assert!(matches!(
+        app.tree().node(second_badge).unwrap().descriptor.view().props,
+        glory::render::Props::Text(text) if text.content == "updated"
+    ));
+    assert!(matches!(
+        app.tree().node(third_badge).unwrap().descriptor.view().props,
+        glory::render::Props::Text(text) if text.content == "updated!"
+    ));
+}
