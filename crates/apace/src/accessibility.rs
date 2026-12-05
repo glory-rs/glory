@@ -22,12 +22,21 @@ enum Key {
 
 // Template elements have physical/AX identities only. Semantic outlet ranges
 // rejoin the same traversal in their physical order.
-type Pending = (NodeId, AxId, Option<AxId>, Option<EngineId>);
+type Pending = (
+    NodeId,
+    AxId,
+    Option<AxId>,
+    Option<EngineId>,
+    bool,
+    Option<Rc<str>>,
+);
 fn display_children(
     state: &State,
     owner: NodeId,
     parent: AxId,
     list: Option<AxId>,
+    in_tree: bool,
+    inherited_lang: &Option<Rc<str>>,
     physical: &[EngineId],
 ) -> Result<Vec<Pending>, Error> {
     let mut outlets = HashMap::new();
@@ -39,12 +48,19 @@ fn display_children(
     let mut index = 0;
     while let Some(node) = physical.get(index) {
         if let Some((child, last)) = outlets.get(node) {
-            result.push((*child, parent, list, None));
+            result.push((*child, parent, list, None, in_tree, inherited_lang.clone()));
             while physical.get(index).is_some_and(|id| id != last) {
                 index += 1;
             }
         } else {
-            result.push((owner, parent, list, Some(*node)));
+            result.push((
+                owner,
+                parent,
+                list,
+                Some(*node),
+                in_tree,
+                inherited_lang.clone(),
+            ));
         }
         index += 1;
     }
@@ -111,23 +127,46 @@ struct LastBuild {
     title: String,
 }
 
+struct CachedMainNode {
+    node_revision: u64,
+    bounds_bits: Option<[u64; 4]>,
+    flags: u8,
+    language: Option<Rc<str>>,
+    base_node: Node,
+    label_node: Option<(Key, Node)>,
+}
+
 #[derive(Default)]
 pub(super) struct Tree {
     next: u64,
     ids: HashMap<Key, AxId>,
     reverse: HashMap<AxId, Key>,
     previous: BTreeMap<AxId, Node>,
+    cached_main: HashMap<NodeId, CachedMainNode>,
     pending_reveals: Vec<NodeId>,
     last_build: Option<LastBuild>,
+    #[cfg(test)]
+    last_reused_nodes: usize,
+    #[cfg(test)]
+    last_rebuilt_nodes: usize,
 }
 impl Tree {
     pub(super) fn clear(&mut self) {
         self.ids.clear();
         self.reverse.clear();
         self.previous.clear();
+        self.cached_main.clear();
         self.pending_reveals.clear();
         self.last_build = None;
         // A late platform action must never address a new node after reactivation.
+    }
+    #[cfg(test)]
+    pub(super) fn cache_stats(&self) -> (usize, usize, usize) {
+        (
+            self.last_reused_nodes,
+            self.last_rebuilt_nodes,
+            self.cached_main.len(),
+        )
     }
     fn id(&mut self, key: Key) -> Result<AxId, Error> {
         if let Some(id) = self.ids.get(&key) {
@@ -162,6 +201,11 @@ impl Tree {
             && last.raw_focused == state.dom.doc.get_focussed_node_id()
             && last.title == title
         {
+            #[cfg(test)]
+            {
+                self.last_reused_nodes = 0;
+                self.last_rebuilt_nodes = 0;
+            }
             return Ok(TreeUpdate {
                 tree_id: TreeId::ROOT,
                 nodes: Vec::new(),
@@ -178,6 +222,9 @@ impl Tree {
             }
         }
         state.sync_focus();
+        #[cfg(test)]
+        let (mut reused_count, mut rebuilt_count) = (0usize, 0usize);
+        let mut unchanged_candidates: HashSet<AxId> = HashSet::new();
         let mut nodes = BTreeMap::new();
         let mut root = Node::new(AxRole::Window);
         root.set_label(title);
@@ -194,15 +241,15 @@ impl Tree {
         let mut totals: HashMap<AxId, (Option<usize>, bool)> = HashMap::new();
         let mut tree_items = Vec::new();
         let mut relation_owners = Vec::new();
-        let mut pending: Vec<_> = state
+        let mut pending: Vec<Pending> = state
             .mapper
             .tree()
             .roots()
             .iter()
             .rev()
-            .map(|id| (*id, ROOT, None, None))
+            .map(|id| (*id, ROOT, None, None, false, None))
             .collect();
-        while let Some((id, parent, list, raw)) = pending.pop() {
+        while let Some((id, parent, list, raw, in_tree, inherited_lang)) = pending.pop() {
             let semantic = state.mapper.tree().node(id)?;
             if semantic.suspended
                 || !state.layers.ax_branch(state.mapper.tree(), id)
@@ -216,6 +263,13 @@ impl Tree {
                 continue;
             }
             let d = semantic.descriptor.view();
+            let node_lang = d
+                .semantics
+                .as_ref()
+                .and_then(|s| s.environment.as_ref())
+                .map(|env| Rc::<str>::from(env.language.as_str()))
+                .or(inherited_lang);
+            let next_in_tree = in_tree || d.role == Some(Role::Tree);
             if let Some(physical) = raw {
                 let host = state
                     .dom
@@ -242,9 +296,17 @@ impl Tree {
                         .is_some_and(|s| s.clone_visibility() != Visibility::Visible)
                     {
                         pending.extend(
-                            display_children(state, id, parent, list, &children)?
-                                .into_iter()
-                                .rev(),
+                            display_children(
+                                state,
+                                id,
+                                parent,
+                                list,
+                                next_in_tree,
+                                &node_lang,
+                                &children,
+                            )?
+                            .into_iter()
+                            .rev(),
                         );
                         continue;
                     }
@@ -314,7 +376,7 @@ impl Tree {
                     .push_child(ax);
                 nodes.insert(ax, node);
                 pending.extend(
-                    display_children(state, id, ax, list, &children)?
+                    display_children(state, id, ax, list, next_in_tree, &node_lang, &children)?
                         .into_iter()
                         .rev(),
                 );
@@ -326,16 +388,24 @@ impl Tree {
                         .children
                         .iter()
                         .rev()
-                        .map(|child| (*child, parent, list, None)),
+                        .map(|child| (*child, parent, list, None, next_in_tree, node_lang.clone())),
                 );
                 continue;
             }
             if matches!(d.props, Props::Group) {
                 if state.dom.displays.contains_key(&id) {
                     pending.extend(
-                        display_children(state, id, parent, list, &state.dom.nodes(id)?)?
-                            .into_iter()
-                            .rev(),
+                        display_children(
+                            state,
+                            id,
+                            parent,
+                            list,
+                            next_in_tree,
+                            &node_lang,
+                            &state.dom.nodes(id)?,
+                        )?
+                        .into_iter()
+                        .rev(),
                     );
                     continue;
                 }
@@ -344,7 +414,7 @@ impl Tree {
                         .children
                         .iter()
                         .rev()
-                        .map(|child| (*child, parent, list, None)),
+                        .map(|child| (*child, parent, list, None, next_in_tree, node_lang.clone())),
                 );
                 continue;
             }
@@ -371,7 +441,7 @@ impl Tree {
                         .children
                         .iter()
                         .rev()
-                        .map(|child| (*child, parent, list, None)),
+                        .map(|child| (*child, parent, list, None, next_in_tree, node_lang.clone())),
                 );
                 continue;
             }
@@ -384,7 +454,106 @@ impl Tree {
             let key = Key::Main(id);
             let ax_id = self.id(key)?;
             alive.insert(key);
-            let mut node = Node::new(role(d));
+            let ax_role = role(d);
+            let bounds_rect = state
+                .dom
+                .doc
+                .get_client_bounding_rect(physical)
+                .map(|rect| {
+                    let own = *host.scroll_offset();
+                    ::accesskit::Rect::new(
+                        rect.x + own.x,
+                        rect.y + own.y,
+                        rect.x + own.x + rect.width,
+                        rect.y + own.y + rect.height,
+                    )
+                });
+            let bounds_bits = bounds_rect.map(|r| {
+                [
+                    r.x0.to_bits(),
+                    r.y0.to_bits(),
+                    r.x1.to_bits(),
+                    r.y1.to_bits(),
+                ]
+            });
+            let tree_enabled = state.mapper.tree().enabled(id);
+            let control = state.dom.control(id).ok();
+            let focus_visible = control.is_some_and(|control| state.dom.focus_visible(control));
+            let focus_allowed = tree_enabled && focus_visible && focus_scope::allowed(state, id);
+            let control_focussable = focus_allowed
+                && (d.focus != FocusMode::Auto
+                    || control.is_some_and(|control| {
+                        state
+                            .dom
+                            .doc
+                            .get_node(control)
+                            .is_some_and(|n| n.is_focussable())
+                    }));
+            let is_clickable = tree_enabled
+                && focus_visible
+                && d.activation_enabled()
+                && clickable(state, id)
+                && !d.readonly();
+            let is_revealable = tree_enabled && focus_visible && revealable(state, id);
+            let context_flags = u8::from(tree_enabled)
+                | (u8::from(focus_visible) << 1)
+                | (u8::from(control_focussable) << 2)
+                | (u8::from(is_clickable) << 3)
+                | (u8::from(is_revealable) << 4);
+            let node_revision = state.dom.ax_node_revision(id);
+            let cacheable = !next_in_tree
+                && ax_role != AxRole::List
+                && !matches!(
+                    d.props,
+                    Props::Input(_) | Props::Check(_) | Props::Select(_)
+                )
+                && d.semantics
+                    .as_ref()
+                    .is_none_or(|s| !needs_relation_pass(d, s) && s.tree_item.is_none());
+            if cacheable
+                && let Some(cached) = self.cached_main.get(&id)
+                && cached.node_revision == node_revision
+                && cached.bounds_bits == bounds_bits
+                && cached.flags == context_flags
+                && cached.language.as_deref() == node_lang.as_deref()
+            {
+                #[cfg(test)]
+                {
+                    reused_count += 1;
+                }
+                if let (Some(item), Some(list)) = (d.item, list) {
+                    let entry = totals.entry(list).or_insert((item.count, true));
+                    entry.1 &= entry.0 == item.count;
+                }
+                let mut node = cached.base_node.clone();
+                let cached_label = cached.label_node.clone();
+                if let Some((label_key, label_node)) = cached_label {
+                    let label_id = self.id(label_key)?;
+                    alive.insert(label_key);
+                    node.push_child(label_id);
+                    nodes.insert(label_id, label_node);
+                    unchanged_candidates.insert(label_id);
+                }
+                nodes
+                    .get_mut(&parent)
+                    .expect("live accessibility parent")
+                    .push_child(ax_id);
+                nodes.insert(ax_id, node);
+                unchanged_candidates.insert(ax_id);
+                if d.role != Some(Role::Slider) {
+                    pending.extend(
+                        semantic.children.iter().rev().map(|child| {
+                            (*child, ax_id, list, None, next_in_tree, node_lang.clone())
+                        }),
+                    );
+                }
+                continue;
+            }
+            #[cfg(test)]
+            {
+                rebuilt_count += 1;
+            }
+            let mut node = Node::new(ax_role);
             if d.role == Some(Role::Separator) {
                 node.set_orientation(
                     match d
@@ -401,7 +570,7 @@ impl Tree {
             if let Some(name) = &d.name {
                 node.set_label(normalize_text(name, true).into_owned());
             }
-            if !d.activation_enabled() || !state.mapper.tree().enabled(id) {
+            if !d.activation_enabled() || !tree_enabled {
                 node.set_disabled();
             }
             if let Some(s) = &d.semantics {
@@ -581,14 +750,8 @@ impl Tree {
             if let Some(Role::Heading(level)) = d.role {
                 node.set_level(usize::from(level - 1));
             }
-            if let Some(rect) = state.dom.doc.get_client_bounding_rect(physical) {
-                let own = *host.scroll_offset();
-                node.set_bounds(::accesskit::Rect::new(
-                    rect.x + own.x,
-                    rect.y + own.y,
-                    rect.x + own.x + rect.width,
-                    rect.y + own.y + rect.height,
-                ));
+            if let Some(rect) = bounds_rect {
+                node.set_bounds(rect);
             }
             if let Some(item) = d.item {
                 // UIA has a one-based i32 position. The pinned Windows adapter
@@ -689,26 +852,14 @@ impl Tree {
                 });
                 node.set_live_atomic();
             }
-            let control = state.dom.control(id).ok();
-            if let Some(environment) = state.mapper.tree().inherited_environment(id)? {
-                node.set_language(environment.language.as_str().to_owned());
+            if let Some(language) = node_lang.as_deref() {
+                node.set_language(language.to_owned());
             }
-            if state.mapper.tree().enabled(id)
-                && control.is_some_and(|control| state.dom.focus_visible(control))
-            {
-                if focus_scope::allowed(state, id)
-                    && (d.focus != FocusMode::Auto
-                        || control.is_some_and(|control| {
-                            state
-                                .dom
-                                .doc
-                                .get_node(control)
-                                .is_some_and(|n| n.is_focussable())
-                        }))
-                {
+            if tree_enabled && focus_visible {
+                if control_focussable {
                     node.add_action(AxAction::Focus);
                 }
-                if d.activation_enabled() && clickable(state, id) && !d.readonly() {
+                if is_clickable {
                     node.add_action(AxAction::Click);
                 }
                 if d.semantics
@@ -732,7 +883,7 @@ impl Tree {
                 if matches!(d.props, Props::Input(_)) && !d.readonly() {
                     node.add_action(AxAction::SetValue);
                 }
-                if revealable(state, id) {
+                if is_revealable {
                     node.add_action(AxAction::ScrollIntoView);
                 }
             }
@@ -857,6 +1008,7 @@ impl Tree {
                     }
                 }
             }
+            let base_for_cache = cacheable.then(|| node.clone());
             // Keep label text as a real child so names composed from label +
             // logical children use the platform's ordinary accessible-name rules.
             let label = match &d.props {
@@ -867,14 +1019,33 @@ impl Tree {
                 }
                 _ => None,
             };
+            let mut cached_label = None;
             if let Some(label) = label.filter(|label| !label.is_empty()) {
                 let key = Key::Label(id);
                 let label_id = self.id(key)?;
                 alive.insert(key);
                 let mut text = Node::new(AxRole::Label);
                 text.set_value(normalize_text(label, true).into_owned());
+                if cacheable {
+                    cached_label = Some((key, text.clone()));
+                }
                 node.push_child(label_id);
                 nodes.insert(label_id, text);
+            }
+            if let Some(base_node) = base_for_cache {
+                self.cached_main.insert(
+                    id,
+                    CachedMainNode {
+                        node_revision,
+                        bounds_bits,
+                        flags: context_flags,
+                        language: node_lang.clone(),
+                        base_node,
+                        label_node: cached_label,
+                    },
+                );
+            } else {
+                self.cached_main.remove(&id);
             }
             nodes
                 .get_mut(&parent)
@@ -889,7 +1060,7 @@ impl Tree {
                         .children
                         .iter()
                         .rev()
-                        .map(|child| (*child, ax_id, list, None)),
+                        .map(|child| (*child, ax_id, list, None, next_in_tree, node_lang.clone())),
                 );
             }
         }
@@ -1118,6 +1289,13 @@ impl Tree {
                 }
                 keep
             });
+            self.cached_main
+                .retain(|id, _| alive.contains(&Key::Main(*id)));
+        }
+        #[cfg(test)]
+        {
+            self.last_reused_nodes = reused_count;
+            self.last_rebuilt_nodes = rebuilt_count;
         }
         let focus = state
             .focused
@@ -1144,10 +1322,12 @@ impl Tree {
                 while previous.peek().is_some_and(|(prev_id, _)| *prev_id < id) {
                     previous.next();
                 }
-                if previous
-                    .peek()
-                    .is_some_and(|(prev_id, prev_node)| *prev_id == id && *prev_node == node)
-                {
+                if previous.peek().is_some_and(|(prev_id, prev_node)| {
+                    *prev_id == id
+                        && ((unchanged_candidates.contains(id)
+                            && prev_node.children() == node.children())
+                            || *prev_node == node)
+                }) {
                     previous.next();
                 } else {
                     changed.push((*id, node.clone()));

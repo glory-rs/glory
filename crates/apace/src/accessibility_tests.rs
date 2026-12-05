@@ -1320,3 +1320,119 @@ fn pixel_only_selection_updates_preserve_ax_revision_while_scroll_geometry_inval
     assert!(!scroll_update.nodes.is_empty());
     tree.update_and_process_changes(scroll_update, &mut Changes);
 }
+
+#[test]
+fn incremental_node_cache_reuses_unchanged_subtrees_and_invalidates_context_or_disposal() {
+    use glory_render::{
+        Change, Direction, Environment, FieldPart, LanguageTag, Patch, Semantics, style::Display,
+    };
+
+    let app = WindowApp::new();
+    let target_btn = app.app.scope().cage(None);
+    let fieldset_ref = app.app.scope().cage(None);
+    let removable_ref = app.app.scope().cage(None);
+
+    app.mount(
+        view().fill((
+            button()
+                .label("Action 0")
+                .style(Style::new().width(Length::Px(120.)).height(Length::Px(28.)))
+                .node_ref(target_btn),
+            view()
+                .semantics(Some(Box::new(Semantics {
+                    field_part: Some(FieldPart::Fieldset),
+                    environment: Some(Environment {
+                        direction: Direction::Ltr,
+                        language: LanguageTag::new("en-US").unwrap(),
+                    }),
+                    ..Default::default()
+                })))
+                .node_ref(fieldset_ref)
+                .fill((
+                    button()
+                        .label("Inside 1")
+                        .style(Style::new().width(Length::Px(100.)).height(Length::Px(24.))),
+                    button()
+                        .label("Inside 2")
+                        .style(Style::new().width(Length::Px(100.)).height(Length::Px(24.))),
+                    text().content("Static caption"),
+                )),
+            view()
+                .node_ref(removable_ref)
+                .fill((text().content("Branch A"), text().content("Branch B"))),
+        )),
+    )
+    .unwrap();
+
+    let mut tree = Consumer::new(build(&app, true), true);
+    let (reused_initial, rebuilt_initial, cached_initial) =
+        app.accessibility.borrow().cache_stats();
+    assert_eq!(reused_initial, 0);
+    assert!(rebuilt_initial >= 8);
+    assert_eq!(cached_initial, rebuilt_initial);
+
+    // Patching a single fixed-size button's label rebuilds only that button while
+    // reusing every untouched sibling and descendant node.
+    let btn_id = target_btn.get().unwrap();
+    app.app
+        .scope()
+        .patch(btn_id, Patch::Label(Change::Set("Action 1".into())))
+        .unwrap();
+    let label_update = build(&app, false);
+    let (reused_after_label, rebuilt_after_label, _) = app.accessibility.borrow().cache_stats();
+    assert_eq!(rebuilt_after_label, 1);
+    assert_eq!(reused_after_label, rebuilt_initial - 1);
+    assert_eq!(label_update.nodes.len(), 1, "only the label child changed");
+    tree.update_and_process_changes(label_update, &mut Changes);
+
+    // Ancestor fieldset disabling + language change invalidates descendants in that
+    // fieldset without patching the descendant nodes directly.
+    let fs_id = fieldset_ref.get().unwrap();
+    app.app
+        .scope()
+        .patch(
+            fs_id,
+            Patch::Semantics(Change::Set(Some(Box::new(Semantics {
+                field_part: Some(FieldPart::Fieldset),
+                disabled: true,
+                environment: Some(Environment {
+                    direction: Direction::Ltr,
+                    language: LanguageTag::new("zh-CN").unwrap(),
+                }),
+                ..Default::default()
+            })))),
+        )
+        .unwrap();
+    let context_update = build(&app, false);
+    let (_, rebuilt_after_context, _) = app.accessibility.borrow().cache_stats();
+    assert_eq!(
+        rebuilt_after_context, 4,
+        "fieldset and its 3 descendants rebuild"
+    );
+    tree.update_and_process_changes(context_update, &mut Changes);
+    let inside_buttons: Vec<_> = nodes(&tree)
+        .into_iter()
+        .filter(|n| {
+            n.role() == AxRole::Button && n.label().is_some_and(|l| l.starts_with("Inside"))
+        })
+        .collect();
+    assert_eq!(inside_buttons.len(), 2);
+    for inside in inside_buttons {
+        assert!(inside.is_disabled());
+        assert_eq!(inside.data().language(), Some("zh-CN"));
+    }
+
+    // Hiding a branch evicts its cached entries immediately alongside retired AX keys.
+    let rem_id = removable_ref.get().unwrap();
+    app.app
+        .scope()
+        .patch(
+            rem_id,
+            Patch::Style(Change::Set(Box::new(Style::new().display(Display::None)))),
+        )
+        .unwrap();
+    let hide_update = build(&app, false);
+    tree.update_and_process_changes(hide_update, &mut Changes);
+    let (_, _, cached_after_hide) = app.accessibility.borrow().cache_stats();
+    assert_eq!(cached_after_hide, cached_initial - 3);
+}
