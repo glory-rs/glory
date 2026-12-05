@@ -96,19 +96,7 @@ impl Submission<'_> {
                     .validate_placement(*id, *parent, *before, false)?;
                 preflight_place(self.tree.tree(), Subtree::Existing(*id), *parent)?;
                 self.tree.apply(mutation)?;
-                let siblings = if let Some(parent) = parent {
-                    &self.tree.tree().node(*parent)?.children
-                } else {
-                    self.tree.tree().roots()
-                };
-                let before = before
-                    .and_then(|before| siblings.iter().position(|id| *id == before))
-                    .and_then(|index| {
-                        siblings[index..]
-                            .iter()
-                            .copied()
-                            .find(|id| !self.tree.tree().node(*id).expect("sibling").suspended)
-                    });
+                let before = super::active_before(self.tree.tree(), *before);
                 (
                     PreparedOp::Op(Op::Place {
                         id: *id,
@@ -457,5 +445,107 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn wide_indexed_sibling_reordering_skips_suspended_ranges_and_matches_submission() {
+        #[derive(Default)]
+        struct Recorded(Vec<Option<NodeId>>);
+        impl Sink for Recorded {
+            fn apply(&mut self, op: Op) -> Result<(), Error> {
+                if let Op::Place { before, .. } = op {
+                    self.0.push(before);
+                }
+                Ok(())
+            }
+        }
+
+        let runtime = RuntimeId::new();
+        let mut ids = NodeIds::new(runtime);
+        let root = ids.allocate();
+        let children: Vec<_> = (0..2600).map(|_| ids.allocate()).collect();
+        let mut init = vec![
+            Mutation::Create {
+                id: root,
+                node: Box::new(Descriptor::new(Props::View)),
+            },
+            Mutation::Place {
+                id: root,
+                parent: None,
+                before: None,
+            },
+        ];
+        for &child in &children {
+            init.push(Mutation::Create {
+                id: child,
+                node: Box::new(Descriptor::new(Props::View)),
+            });
+            init.push(Mutation::Place {
+                id: child,
+                parent: Some(root),
+                before: None,
+            });
+        }
+        let mut mapper = Mapper::new(runtime);
+        mapper.apply(&init, &mut Null).unwrap();
+
+        // Suspend two consecutive middle siblings and the trailing sibling, then place before them.
+        mapper
+            .apply(
+                &[
+                    Mutation::Suspend { id: children[10] },
+                    Mutation::Suspend { id: children[11] },
+                    Mutation::Suspend { id: children[2599] },
+                ],
+                &mut Null,
+            )
+            .unwrap();
+        let mut recorded = Recorded::default();
+        mapper
+            .apply(
+                &[
+                    Mutation::Place {
+                        id: children[0],
+                        parent: Some(root),
+                        before: Some(children[10]),
+                    },
+                    Mutation::Place {
+                        id: children[1],
+                        parent: Some(root),
+                        before: Some(children[2599]),
+                    },
+                ],
+                &mut recorded,
+            )
+            .unwrap();
+        assert_eq!(recorded.0, vec![Some(children[12]), None]);
+
+        // Verify Submission::prepare produces identical active `before` targets on >2048 indexed siblings.
+        let mut sub_mapper = Mapper::new(runtime);
+        sub_mapper.apply(&init, &mut Null).unwrap();
+        for chunk in children[1..201].chunks(200) {
+            let mut batch = sub_mapper.submission().unwrap();
+            let mut head = children[0];
+            for &id in chunk {
+                let op = batch
+                    .prepare(&Mutation::Place {
+                        id,
+                        parent: Some(root),
+                        before: Some(head),
+                    })
+                    .unwrap();
+                assert!(matches!(
+                    op,
+                    PreparedOp::Op(Op::Place {
+                        before: Some(target),
+                        ..
+                    }) if target == head
+                ));
+                head = id;
+            }
+            let count = batch.len();
+            batch.finish(count);
+        }
+        assert_eq!(sub_mapper.tree.node(root).unwrap().children.len(), 2600);
     }
 }

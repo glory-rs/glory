@@ -375,6 +375,16 @@ pub struct Mapper {
 }
 mod submission;
 pub use submission::{PreparedOp, Submission};
+fn active_before(tree: &Memory, mut cursor: Option<NodeId>) -> Option<NodeId> {
+    while let Some(id) = cursor {
+        if !tree.node(id).expect("sibling").suspended {
+            return Some(id);
+        }
+        cursor = tree.next_sibling(id).expect("sibling");
+    }
+    None
+}
+
 impl Mapper {
     pub fn new(runtime: RuntimeId) -> Self {
         Self {
@@ -525,19 +535,7 @@ impl Mapper {
                     )?;
                     preflight_place(&self.tree, Subtree::Existing(*id), *parent)?;
                     receipt = self.tree.apply(std::slice::from_ref(mutation))?;
-                    let siblings = if let Some(parent) = parent {
-                        &self.tree.node(*parent)?.children
-                    } else {
-                        self.tree.roots()
-                    };
-                    let before = before
-                        .and_then(|before| siblings.iter().position(|id| *id == before))
-                        .and_then(|index| {
-                            siblings[index..]
-                                .iter()
-                                .copied()
-                                .find(|id| !self.tree.node(*id).expect("sibling").suspended)
-                        });
+                    let before = active_before(&self.tree, *before);
                     Op::Place {
                         id: *id,
                         parent: *parent,
