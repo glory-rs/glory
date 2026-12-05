@@ -1,7 +1,7 @@
 use glory_render::{memory::Memory, *};
-use std::rc::Rc;
-fn document(text: &str) -> Rc<RichDocument> {
-    Rc::new(
+use std::sync::Arc;
+fn document(text: &str) -> Arc<RichDocument> {
+    Arc::new(
         RichDocument::new(vec![RichBlock {
             kind: RichBlockKind::Paragraph,
             runs: vec![RichRun {

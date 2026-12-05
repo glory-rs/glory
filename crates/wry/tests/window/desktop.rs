@@ -128,7 +128,7 @@ pub fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
             select()
                 .name("Refresh interval")
                 .configuration(SelectProps {
-                    entries: Rc::new(vec![
+                    entries: std::sync::Arc::new(vec![
                         SelectEntry::Option(option("auto", "Follow application")),
                         SelectEntry::Group(SelectGroup {
                             label: "Intervals".into(),

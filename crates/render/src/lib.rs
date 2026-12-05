@@ -60,7 +60,7 @@ mod text;
 
 pub use glory_style as style;
 pub use id::{NodeId, NodeIds, RuntimeId};
-pub use plan::{MAX_PLAN_NODES, Plan, PlanNode, WeakPlan};
+pub use plan::{DeclaredDescriptor, DeclaredNode, MAX_PLAN_NODES, Plan, PlanNode, WeakPlan};
 pub use props::*;
 pub use semantics::{
     Current, Direction, DismissReason, FieldPart, FormAction, FormControl, Layer, LayerFocus,
@@ -68,6 +68,14 @@ pub use semantics::{
     Semantics,
 };
 pub use text::normalize_text;
+
+const _: fn() = || {
+    fn assert_send_sync<T: Send + Sync>() {}
+    assert_send_sync::<Plan>();
+    assert_send_sync::<WeakPlan>();
+    assert_send_sync::<DeclaredNode>();
+    assert_send_sync::<DeclaredDescriptor>();
+};
 mod clipboard;
 mod files;
 pub use clipboard::{ClipboardOutcome, ClipboardText, MAX_CLIPBOARD_BYTES};

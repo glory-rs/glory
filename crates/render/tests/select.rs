@@ -1,5 +1,5 @@
 use glory_render::*;
-use std::rc::Rc;
+use std::sync::Arc;
 
 fn key(value: &str) -> SemanticId {
     SemanticId::new(value).unwrap()
@@ -14,7 +14,7 @@ fn option(value: &str) -> SelectOption {
 }
 fn select() -> SelectProps {
     SelectProps {
-        entries: Rc::new(vec![
+        entries: Arc::new(vec![
             SelectEntry::Option(option("a")),
             SelectEntry::Divider,
             SelectEntry::Group(SelectGroup {
@@ -41,7 +41,7 @@ fn finite_configuration_and_keys_are_independent_from_business_values() {
     ] {
         assert!(config.validate_selection(&keys).is_err());
     }
-    config.entries = Rc::new(vec![
+    config.entries = Arc::new(vec![
         SelectEntry::Option(option("a"));
         MAX_SELECT_OPTIONS + 1
     ]);
@@ -92,7 +92,7 @@ fn selection_guard_rolls_back_and_keeps_immutable_declaration_shared() {
         panic!()
     };
     assert!(current.selection.keys.is_empty());
-    assert!(Rc::ptr_eq(&entries, &current.entries));
+    assert!(Arc::ptr_eq(&entries, &current.entries));
     memory
         .apply(&[Mutation::Patch {
             id,
@@ -117,7 +117,7 @@ fn selection_guard_rolls_back_and_keeps_immutable_declaration_shared() {
         panic!()
     };
     assert_eq!(current.selection.keys, vec![key("a")]);
-    assert!(Rc::ptr_eq(&entries, &current.entries));
+    assert!(Arc::ptr_eq(&entries, &current.entries));
     memory
         .apply(&[Mutation::Patch {
             id,

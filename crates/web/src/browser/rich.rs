@@ -8,7 +8,7 @@ use glory_render::{
     Error, Event, NodeId, RichBlock, RichBlockKind, RichDocument, RichMarks, RichPoint, RichRun,
     RichSelection, RichSnapshot,
 };
-use std::rc::Rc;
+use std::{rc::Rc, sync::Arc};
 use wasm_bindgen::JsCast;
 use web_sys::{Element, Node};
 
@@ -17,7 +17,7 @@ pub(super) struct Editing {
     pub dirty: bool,
     pub selected: bool,
     pub ending: bool,
-    pub pending: Option<Rc<RichDocument>>,
+    pub pending: Option<Arc<RichDocument>>,
     pub last_selection: Option<RichSelection>,
     pub insertion: Option<String>,
     pub rejected: bool,
@@ -136,7 +136,7 @@ impl Read {
 }
 /// Does not mutate the existing subtree. All counters are checked while walking,
 /// before collecting additional host text or metadata.
-pub(super) fn read(root: &Element) -> Result<(Rc<RichDocument>, Vec<Node>), Error> {
+pub(super) fn read(root: &Element) -> Result<(Arc<RichDocument>, Vec<Node>), Error> {
     let mut reader = Read {
         nodes: 0,
         text: 0,
@@ -177,9 +177,9 @@ pub(super) fn read(root: &Element) -> Result<(Rc<RichDocument>, Vec<Node>), Erro
         roots.push(node);
     }
     if blocks.is_empty() {
-        return Ok((Rc::new(RichDocument::default()), roots));
+        return Ok((Arc::new(RichDocument::default()), roots));
     }
-    Ok((Rc::new(RichDocument::new(blocks)?), roots))
+    Ok((Arc::new(RichDocument::new(blocks)?), roots))
 }
 fn length(node: &Node) -> usize {
     if node.node_type() == Node::TEXT_NODE {
@@ -357,7 +357,7 @@ pub(super) fn write(root: &Element, document: &RichDocument) -> Result<(), Error
     root.append_child(&fragment).map_err(backend)?;
     Ok(())
 }
-pub(super) fn property(entry: &Entry, document: Rc<RichDocument>) -> Result<(), Error> {
+pub(super) fn property(entry: &Entry, document: Arc<RichDocument>) -> Result<(), Error> {
     let root = entry.control()?;
     let current = read(&root).ok();
     if entry.editing.borrow().composing
@@ -662,7 +662,7 @@ pub(super) fn receive(
 }
 pub(super) struct Write {
     entry: Rc<Entry>,
-    document: Rc<RichDocument>,
+    document: Arc<RichDocument>,
     selection: Option<RichSelection>,
     acknowledge: bool,
 }
@@ -773,7 +773,7 @@ pub(super) fn observe(dom: &Dom, tree: &glory_render::memory::Memory) -> Result<
                     continue;
                 }
             };
-            document = Rc::new(next);
+            document = Arc::new(next);
             selection = caret;
             writes.push(Write {
                 entry: entry.clone(),

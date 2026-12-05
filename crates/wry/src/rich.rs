@@ -85,7 +85,7 @@ impl Snapshot {
             })
             .collect::<Result<Vec<_>, Error>>()?;
         let snapshot = Box::new(RichSnapshot {
-            document: Rc::new(RichDocument::new(blocks)?),
+            document: std::sync::Arc::new(RichDocument::new(blocks)?),
             selection: RichSelection {
                 anchor: self.selection.anchor.into(),
                 focus: self.selection.focus.into(),

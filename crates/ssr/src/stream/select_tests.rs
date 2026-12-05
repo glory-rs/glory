@@ -19,7 +19,7 @@ fn select_stream_uses_v4_shape_v2_envelope_and_preserves_native_selection_throug
                 )
                 .unwrap();
             let ready = resource.map(|state| matches!(state, ResourceState::Ready { .. }));
-            let entries = std::rc::Rc::new(
+            let entries = std::sync::Arc::new(
                 [("a", "Alpha", "business-a"), ("b", "Beta", "business-b")]
                     .into_iter()
                     .map(|(key, label, value)| {

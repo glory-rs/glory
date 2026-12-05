@@ -219,7 +219,7 @@ pub fn controller_probe(command: u8) -> Result<String> {
             15 => patch(
                 probe.editor,
                 Patch::RichDocument {
-                    document: Change::Set(Rc::new(RichDocument {
+                    document: Change::Set(std::sync::Arc::new(RichDocument {
                         blocks: vec![RichBlock {
                             runs: vec![RichRun {
                                 text: "program 😀".into(),

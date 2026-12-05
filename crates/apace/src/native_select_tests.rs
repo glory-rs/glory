@@ -18,7 +18,7 @@ pub(super) fn config(multiple: bool) -> SelectProps {
     SelectProps {
         multiple,
         placeholder: "请选择".into(),
-        entries: Rc::new(vec![
+        entries: std::sync::Arc::new(vec![
             SelectEntry::Option(option("alpha", "Alpha", false)),
             SelectEntry::Option(option("disabled", "Disabled", true)),
             SelectEntry::Group(SelectGroup {
@@ -213,7 +213,7 @@ fn native_select_pointer_group_disabled_and_equal_rejection_preserve_options_and
     assert_eq!(f.events.borrow().len(), 2);
     let state = f.host.renderer.0.borrow();
     let c = state.dom.range(f.id).unwrap().select.as_ref().unwrap();
-    assert!(Rc::ptr_eq(&declaration, &c.options.entries));
+    assert!(std::sync::Arc::ptr_eq(&declaration, &c.options.entries));
     assert_eq!(
         physical,
         c.rows.iter().map(|r| r.physical).collect::<Vec<_>>()
@@ -426,7 +426,7 @@ fn native_select_touch_pan_and_wheel_stay_in_popup_without_accidental_selection(
         .mount(
             select()
                 .configuration(SelectProps {
-                    entries: Rc::new(entries),
+                    entries: std::sync::Arc::new(entries),
                     ..Default::default()
                 })
                 .selected(selected),

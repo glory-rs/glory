@@ -64,7 +64,7 @@ struct Plan {
     select_repairs: Vec<(Element, Vec<String>)>,
     collapse_revisions: Vec<(Element, String, String)>,
     file_adoptions: Vec<NodeId>,
-    rich_repairs: Vec<(Element, Rc<glory_render::RichDocument>)>,
+    rich_repairs: Vec<(Element, std::sync::Arc<glory_render::RichDocument>)>,
 }
 struct Validator<'a> {
     dom: &'a dom::Dom,
