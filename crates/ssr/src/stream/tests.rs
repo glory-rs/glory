@@ -656,5 +656,176 @@ fn html_escaping_expansion_obeys_the_transport_frame_limit() {
     ));
 }
 
+#[test]
+fn standing_background_tasks_do_not_block_stream_end_and_clean_up_on_completion() {
+    use std::rc::Rc;
+
+    let fg_gate = Rc::new(Cell::new(false));
+    let fg_waker: Rc<std::cell::RefCell<Option<Waker>>> = Rc::default();
+    let bg_started = Rc::new(Cell::new(false));
+    let bg_dropped = Rc::new(Cell::new(false));
+    let bg_cancelled = Rc::new(Cell::new(false));
+
+    let gate = fg_gate.clone();
+    let waker_slot = fg_waker.clone();
+    let started = bg_started.clone();
+    let dropped = bg_dropped.clone();
+    let cancelled = bg_cancelled.clone();
+
+    let mut stream = stream_with(Resources::default(), Config::default(), move |scope, _| {
+        let status = scope.cage(String::from("shell"));
+        let data = scope.cage(String::from("loading"));
+
+        // Foreground data task: must block `End` until it completes.
+        let data_writer = data;
+        scope
+            .spawn(async move {
+                std::future::poll_fn(|cx| {
+                    if gate.get() {
+                        Poll::Ready(())
+                    } else {
+                        *waker_slot.borrow_mut() = Some(cx.waker().clone());
+                        Poll::Pending
+                    }
+                })
+                .await;
+                data_writer.revise(|value| *value = "loaded".into());
+            })
+            .unwrap();
+
+        // Standing background future: runs initial setup, then parks forever.
+        struct DropGuard(Rc<Cell<bool>>);
+        impl Drop for DropGuard {
+            fn drop(&mut self) {
+                self.0.set(true);
+            }
+        }
+        let status_writer = status;
+        scope
+            .spawn_background(async move {
+                let _guard = DropGuard(dropped);
+                started.set(true);
+                status_writer.revise(|value| *value = "listening".into());
+                std::future::pending::<()>().await;
+            })
+            .unwrap();
+
+        // Standing manual background task handle: must cancel on stream close.
+        let manual = scope.background_task();
+        manual
+            .on_cancel(move || {
+                cancelled.set(true);
+            })
+            .unwrap();
+        manual.detach();
+
+        group().fill((text().content(status), text().content(data)))
+    })
+    .unwrap();
+
+    // 1. Initial shell frame.
+    let shell = frame(&mut stream);
+    assert_eq!(shell.kind, FrameKind::Shell);
+    assert!(shell.body().contains("shell") && shell.body().contains("loading"));
+
+    // 2. Background task's initial poll publishes "listening", producing a Patch,
+    //    while the pending foreground task keeps the stream open (`Poll::Pending`).
+    let bg_patch = frame(&mut stream);
+    assert_eq!(bg_patch.kind, FrameKind::Patch);
+    assert!(bg_patch.body().contains("listening"));
+    assert!(bg_started.get());
+    assert!(!bg_dropped.get() && !bg_cancelled.get());
+
+    let waker = Waker::noop();
+    let mut cx = Context::from_waker(waker);
+    assert!(matches!(
+        Pin::new(&mut stream).poll_frame(&mut cx),
+        Poll::Pending
+    ));
+
+    // 3. Complete the foreground task: its Patch flushes, and then `End` arrives
+    //    immediately without waiting for the parked background tasks, dropping and
+    //    cancelling them cleanly.
+    fg_gate.set(true);
+    fg_waker.borrow_mut().take().unwrap().wake();
+
+    let fg_patch = frame(&mut stream);
+    assert_eq!(fg_patch.kind, FrameKind::Patch);
+    assert!(fg_patch.body().contains("loaded"));
+
+    let end = frame(&mut stream);
+    assert_eq!(end.kind, FrameKind::End);
+    assert!(
+        bg_dropped.get(),
+        "parked background future must be dropped on End"
+    );
+    assert!(
+        bg_cancelled.get(),
+        "detached background_task must cancel on End"
+    );
+}
+
+#[test]
+fn background_tasks_parking_on_exact_poll_budget_still_emit_end() {
+    for (polls_per_tick, count) in [(1, 1), (1, 3), (2, 2)] {
+        let polled = Rc::new(Cell::new(0usize));
+        let counter = polled.clone();
+        let mut stream = stream_with(
+            Resources::default(),
+            Config {
+                polls_per_tick,
+                ..Config::default()
+            },
+            move |scope, _| {
+                for _ in 0..count {
+                    let counter = counter.clone();
+                    scope
+                        .spawn_background(async move {
+                            counter.set(counter.get() + 1);
+                            std::future::pending::<()>().await;
+                        })
+                        .unwrap();
+                }
+                text().content("budget")
+            },
+        )
+        .unwrap();
+
+        let shell = frame(&mut stream);
+        assert_eq!(shell.kind, FrameKind::Shell);
+
+        // Drive with a real wake flag so multi-tick budgets also verify wake_by_ref.
+        let woke = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
+        struct WakeFlag(std::sync::Arc<std::sync::atomic::AtomicBool>);
+        impl std::task::Wake for WakeFlag {
+            fn wake(self: std::sync::Arc<Self>) {
+                self.0.store(true, std::sync::atomic::Ordering::SeqCst);
+            }
+            fn wake_by_ref(self: &std::sync::Arc<Self>) {
+                self.0.store(true, std::sync::atomic::Ordering::SeqCst);
+            }
+        }
+        let waker = Waker::from(std::sync::Arc::new(WakeFlag(woke.clone())));
+        let mut cx = Context::from_waker(&waker);
+
+        let mut ticks = 0;
+        let end = loop {
+            assert!(
+                woke.swap(false, std::sync::atomic::Ordering::SeqCst),
+                "stream returned Pending without waking consumer at polls_per_tick={polls_per_tick}, count={count}"
+            );
+            ticks += 1;
+            assert!(ticks <= count + 2);
+            match Pin::new(&mut stream).poll_frame(&mut cx) {
+                Poll::Ready(Some(Ok(frame))) => break frame,
+                Poll::Ready(other) => panic!("unexpected stream frame: {other:?}"),
+                Poll::Pending => continue,
+            }
+        };
+        assert_eq!(end.kind, FrameKind::End);
+        assert_eq!(polled.get(), count);
+    }
+}
+
 #[path = "select_tests.rs"]
 mod select;

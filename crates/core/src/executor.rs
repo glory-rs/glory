@@ -1,4 +1,4 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
@@ -90,14 +90,19 @@ impl Wake for TaskWake {
         self.notify.task(self.id);
     }
 }
-type Tasks = Rc<RefCell<BTreeMap<usize, Rc<RefCell<Option<LocalFuture>>>>>>;
+struct TaskEntry {
+    future: Rc<RefCell<Option<LocalFuture>>>,
+    background: bool,
+}
+type Tasks = Rc<RefCell<BTreeMap<usize, TaskEntry>>>;
 
 /// Local futures stay local. Only ids/ready bits/wakers cross threads, allowing
 /// network/timer wakers without unsafe Send wrappers around Rust UI state.
 pub struct Executor {
     tasks: Tasks,
+    background: Rc<Cell<usize>>,
     notify: Arc<Notify>,
-    next: std::cell::Cell<usize>,
+    next: Cell<usize>,
     started: Instant,
     limit: usize,
 }
@@ -105,8 +110,9 @@ impl Executor {
     pub fn new(limit: usize) -> Self {
         Self {
             tasks: Rc::default(),
+            background: Rc::default(),
             notify: Arc::default(),
-            next: std::cell::Cell::new(0),
+            next: Cell::new(0),
             started: Instant::now(),
             limit,
         }
@@ -134,6 +140,9 @@ impl Executor {
     pub fn len(&self) -> usize {
         self.tasks.borrow().len()
     }
+    pub fn blocking_len(&self) -> usize {
+        self.len().saturating_sub(self.background.get())
+    }
     pub fn is_empty(&self) -> bool {
         self.len() == 0
     }
@@ -143,7 +152,11 @@ impl Executor {
             queue.pop()
         };
         let Some(id) = id else { return false };
-        let entry = self.tasks.borrow().get(&id).cloned();
+        let entry = self
+            .tasks
+            .borrow()
+            .get(&id)
+            .map(|entry| entry.future.clone());
         let Some(entry) = entry else { return true };
         let future = entry.borrow_mut().take();
         let Some(mut future) = future else {
@@ -157,6 +170,9 @@ impl Executor {
         match future.as_mut().poll(&mut context) {
             Poll::Ready(()) => {
                 let removed = self.tasks.borrow_mut().remove(&id);
+                if removed.as_ref().is_some_and(|entry| entry.background) {
+                    self.background.set(self.background.get().saturating_sub(1));
+                }
                 self.notify.remove(id);
                 drop(removed);
             }
@@ -179,13 +195,16 @@ impl Executor {
             queue.queued.clear();
             queue.waker.take()
         };
+        self.background.set(0);
         let tasks = std::mem::take(&mut *self.tasks.borrow_mut());
         drop(waker);
         drop(tasks);
     }
-}
-impl Host for Executor {
-    fn spawn(&self, future: LocalFuture) -> Result<Box<dyn FnOnce()>, HostError> {
+    fn spawn_with_kind(
+        &self,
+        future: LocalFuture,
+        background: bool,
+    ) -> Result<Box<dyn FnOnce()>, HostError> {
         if self.notify.0.lock().expect("local task queue").closed {
             return Err(HostError("local executor closed".into()));
         }
@@ -197,9 +216,16 @@ impl Host for Executor {
             id.checked_add(1)
                 .ok_or_else(|| HostError("local task ids exhausted".into()))?,
         );
-        self.tasks
-            .borrow_mut()
-            .insert(id, Rc::new(RefCell::new(Some(future))));
+        self.tasks.borrow_mut().insert(
+            id,
+            TaskEntry {
+                future: Rc::new(RefCell::new(Some(future))),
+                background,
+            },
+        );
+        if background {
+            self.background.set(self.background.get() + 1);
+        }
         self.notify
             .0
             .lock()
@@ -208,14 +234,28 @@ impl Host for Executor {
             .insert(id);
         self.notify.task(id);
         let tasks = Rc::downgrade(&self.tasks);
+        let background_count = Rc::downgrade(&self.background);
         let notify = self.notify.clone();
         Ok(Box::new(move || {
             notify.remove(id);
             let removed = tasks
                 .upgrade()
                 .and_then(|tasks| tasks.borrow_mut().remove(&id));
+            if removed.as_ref().is_some_and(|entry| entry.background)
+                && let Some(count) = background_count.upgrade()
+            {
+                count.set(count.get().saturating_sub(1));
+            }
             drop(removed); // Drop arbitrary user futures outside every borrow.
         }))
+    }
+}
+impl Host for Executor {
+    fn spawn(&self, future: LocalFuture) -> Result<Box<dyn FnOnce()>, HostError> {
+        self.spawn_with_kind(future, false)
+    }
+    fn spawn_background(&self, future: LocalFuture) -> Result<Box<dyn FnOnce()>, HostError> {
+        self.spawn_with_kind(future, true)
     }
     fn wake(&self) {
         let waker = {

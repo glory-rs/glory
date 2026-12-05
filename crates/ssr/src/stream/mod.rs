@@ -364,6 +364,38 @@ impl Stream {
             limit: self.config.chunk_bytes,
         })
     }
+    fn finish_end(&mut self) -> Poll<Result<Frame, Error>> {
+        let resources = match self.resources.snapshot().and_then(|s| s.to_json()) {
+            Ok(resources) => resources,
+            Err(error) => return Poll::Ready(Err(error.into())),
+        };
+        let pairs = match self
+            .mapper
+            .as_ref()
+            .expect("mapper")
+            .borrow_mut()
+            .canonicalize()
+        {
+            Ok(pairs) => pairs,
+            Err(error) => return Poll::Ready(Err(error.into())),
+        };
+        let pairs: Vec<_> = pairs
+            .into_iter()
+            .map(|(old, new)| [old.to_string(), new.to_string()])
+            .collect();
+        let serialized = match serde_json::to_string(&pairs) {
+            Ok(serialized) => serialized,
+            Err(error) => return Poll::Ready(Err(error.into())),
+        };
+        let body = format!(
+            "{{\"version\":2,\"kind\":\"end\",\"sequence\":{},\"html_version\":{},\"rekey\":{serialized},\"resources\":{resources}}}",
+            self.sequence,
+            glory_html::FORMAT_VERSION,
+        );
+        let frame = self.frame(FrameKind::End, body);
+        self.cancel();
+        Poll::Ready(frame)
+    }
     fn advance(&mut self, context: &mut Context<'_>) -> Poll<Result<Frame, Error>> {
         self.executor.observe(context.waker());
         if let Some(shell) = self.shell.take() {
@@ -382,27 +414,11 @@ impl Stream {
                 );
                 return Poll::Ready(self.frame(FrameKind::Patch, body));
             }
-            if app.runtime_stats().tasks == 0 && self.executor.is_empty() {
-                let resources = self.resources.snapshot()?.to_json()?;
-                let pairs = self
-                    .mapper
-                    .as_ref()
-                    .expect("mapper")
-                    .borrow_mut()
-                    .canonicalize()?;
-                let pairs: Vec<_> = pairs
-                    .into_iter()
-                    .map(|(old, new)| [old.to_string(), new.to_string()])
-                    .collect();
-                let body = format!(
-                    "{{\"version\":2,\"kind\":\"end\",\"sequence\":{},\"html_version\":{},\"rekey\":{},\"resources\":{resources}}}",
-                    self.sequence,
-                    glory_html::FORMAT_VERSION,
-                    serde_json::to_string(&pairs)?
-                );
-                let frame = self.frame(FrameKind::End, body);
-                self.cancel();
-                return Poll::Ready(frame);
+            if app.runtime_stats().blocking_tasks() == 0
+                && self.executor.blocking_len() == 0
+                && !self.executor.work()
+            {
+                return self.finish_end();
             }
             if !self.executor.poll_one() {
                 return Poll::Pending;
@@ -412,6 +428,18 @@ impl Stream {
         // consumer is waiting for a network write or otherwise not demanding.
         if self.executor.work() {
             context.waker().wake_by_ref();
+            return Poll::Pending;
+        }
+        if self
+            .app
+            .as_ref()
+            .expect("active stream")
+            .runtime_stats()
+            .blocking_tasks()
+            == 0
+            && self.executor.blocking_len() == 0
+        {
+            return self.finish_end();
         }
         Poll::Pending
     }
