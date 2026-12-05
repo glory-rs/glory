@@ -365,11 +365,15 @@ fn respond(
         }
     };
     let canonical_root = root.canonicalize().map_err(|e| e.to_string())?;
+    let mut spa_fallback = false;
     let file = match root.join(&relative).canonicalize() {
         Ok(file) if file.starts_with(&canonical_root) && file.is_file() => file,
         _ if accepts_spa_fallback(request, &relative) => {
             match canonical_root.join("index.html").canonicalize() {
-                Ok(index) if index.starts_with(&canonical_root) && index.is_file() => index,
+                Ok(index) if index.starts_with(&canonical_root) && index.is_file() => {
+                    spa_fallback = true;
+                    index
+                }
                 _ => return reply(stream, "404 Not Found", "text/plain", b"not found", head),
             }
         }
@@ -389,7 +393,9 @@ fn respond(
     let compressed = Path::new(&compressed_name)
         .canonicalize()
         .ok()
-        .filter(|path| !reload && path.starts_with(&canonical_root) && path.is_file());
+        .filter(|path| {
+            !reload && !spa_fallback && path.starts_with(&canonical_root) && path.is_file()
+        });
     let gzip = match crate::compression::negotiate(&accept_encoding, compressed.is_some()) {
         Ok(gzip) => gzip,
         Err(_) => {
@@ -426,17 +432,25 @@ fn respond(
         "woff2" => "font/woff2",
         _ => "application/octet-stream",
     };
-    if reload
+    if (reload || spa_fallback)
         && file
             .extension()
             .is_some_and(|extension| extension == "html")
         && let Ok(html) = std::str::from_utf8(&body)
     {
-        let script = format!(
-            "<script type=\"module\" src=\"/__glory_dev/reload.js?revision={revision}\"></script>"
-        );
-        let position = html.rfind("</body>").unwrap_or(html.len());
-        body = format!("{}{script}{}", &html[..position], &html[position..]).into_bytes();
+        let mut rewritten = if spa_fallback {
+            inject_root_base(html)
+        } else {
+            html.to_owned()
+        };
+        if reload {
+            let script = format!(
+                "<script type=\"module\" src=\"/__glory_dev/reload.js?revision={revision}\"></script>"
+            );
+            let position = rewritten.rfind("</body>").unwrap_or(rewritten.len());
+            rewritten.insert_str(position, &script);
+        }
+        body = rewritten.into_bytes();
     }
     reply_encoded(stream, "200 OK", kind, &body, head, gzip)
 }
@@ -552,6 +566,22 @@ fn reply_encoded(
         stream.write_all(body).map_err(|e| e.to_string())?;
     }
     Ok(())
+}
+
+fn inject_root_base(html: &str) -> String {
+    let lower = html.to_ascii_lowercase();
+    if lower.contains("<base ") || lower.contains("<base>") {
+        return html.to_owned();
+    }
+    let position = lower
+        .find("<head")
+        .and_then(|start| html[start..].find('>').map(|end| start + end + 1))
+        .unwrap_or(0);
+    format!(
+        "{}<base href=\"/\">{}",
+        &html[..position],
+        &html[position..]
+    )
 }
 
 fn accepts_spa_fallback(request: &str, relative: &Path) -> bool {
@@ -1003,8 +1033,9 @@ mod tests {
     #[test]
     fn spa_routes_fall_back_to_index_html_while_missing_assets_and_api_accepts_stay_404() {
         let root = crate::test_support::Scratch::new();
-        let html = "<html><body>spa-shell</body></html>";
+        let html = "<html><head><link rel=\"stylesheet\" href=\"./theme.css\"></head><body>spa-shell<script type=\"module\">import init from './app.js';init();</script></body></html>";
         root.write("index.html", html);
+        root.write("app.js", "export default function init() {}");
         root.write("app.wasm", "wasm-bytes");
 
         for headers in ["", "Accept: text/html,application/xhtml+xml,*/*;q=0.8\r\n"] {
@@ -1018,9 +1049,22 @@ mod tests {
             ))
             .unwrap();
             assert!(response.starts_with("HTTP/1.1 200 OK\r\n"));
+            assert!(response.contains("<head><base href=\"/\"><link rel=\"stylesheet\""));
             assert!(response.contains("spa-shell"));
             assert!(response.contains("/__glory_dev/reload.js"));
         }
+        assert_eq!(
+            std::fs::read_to_string(root.0.join("index.html")).unwrap(),
+            html
+        );
+        let bootstrap = String::from_utf8(request(
+            &root.0,
+            b"GET /app.js HTTP/1.1\r\nHost: localhost:{port}\r\n\r\n",
+            true,
+        ))
+        .unwrap();
+        assert!(bootstrap.starts_with("HTTP/1.1 200 OK\r\n"));
+        assert!(bootstrap.contains("export default function init() {}"));
 
         for req in [
             "GET /missing.wasm HTTP/1.1\r\nHost: localhost:{port}\r\nAccept: */*\r\n\r\n",
