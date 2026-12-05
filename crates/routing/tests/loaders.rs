@@ -1,3 +1,5 @@
+#![cfg(not(target_arch = "wasm32"))]
+
 use glory_core::Runtime;
 use glory_core::executor::Executor;
 use glory_routing::{
