@@ -260,7 +260,7 @@ async fn dropping_a_pending_body_cancels_io_and_releases_request_admission() {
     let renderer = StreamRenderer::new(1).unwrap();
     let (mut send, gate) = gate();
     let metrics = gate.1.clone();
-    let mut response = renderer
+    let response = renderer
         .render(page(), move || {
             pending_stream(vec![gate], Default::default())
         })
@@ -939,6 +939,65 @@ async fn sequential_requests_reuse_the_pooled_worker_thread_and_recover_after_pa
         renderer.render(page(), || panic!("pooled panic")).await,
         Err(StreamError::WorkerStopped)
     ));
+    assert_reusable(&renderer).await;
+
+    let (entered_tx, entered_rx) = std::sync::mpsc::channel();
+    let (release_tx, release_rx) = std::sync::mpsc::channel();
+    let mut response = renderer
+        .render(page(), move || {
+            ssr::stream_with(
+                Resources::default(),
+                Default::default(),
+                move |scope, resources| {
+                    let entered_tx = RefCell::new(Some(entered_tx));
+                    let release_rx = RefCell::new(Some(release_rx));
+                    let data = resources
+                        .bind(
+                            scope.owner(),
+                            "blocking",
+                            "v1",
+                            || 0usize,
+                            move |_| {
+                                let entered = entered_tx.borrow_mut().take().unwrap();
+                                let release = release_rx.borrow_mut().take().unwrap();
+                                async move {
+                                    tokio::task::spawn_blocking(move || {
+                                        let _ = entered.send(());
+                                        let _ = release.recv();
+                                    })
+                                    .await
+                                    .map(|()| "ok".to_owned())
+                                    .map_err(|e| e.to_string())
+                                }
+                            },
+                        )
+                        .unwrap();
+                    text().content(data.map(|_| "shell".to_owned()))
+                },
+            )
+        })
+        .await
+        .unwrap();
+    let mut body = response.take_body();
+    let first_chunk = chunk(&mut body).await;
+    assert!(first_chunk.contains("\"kind\":\"start\""));
+    let second_frame = tokio::spawn(async move { body.frame().await });
+    timeout(
+        Duration::from_secs(5),
+        tokio::task::spawn_blocking(move || entered_rx.recv().unwrap()),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    second_frame.abort();
+    let _ = second_frame.await;
+    assert!(matches!(
+        renderer
+            .render(page(), || pending_stream(vec![], Default::default()))
+            .await,
+        Err(StreamError::Busy)
+    ));
+    let _ = release_tx.send(());
     assert_reusable(&renderer).await;
 }
 

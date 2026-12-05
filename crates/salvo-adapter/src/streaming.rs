@@ -233,7 +233,7 @@ impl StreamRenderer {
                 timing,
                 worker_terminal,
             ));
-            runtime.shutdown_background();
+            drop(runtime);
             Some(permit)
         });
         self.pool.dispatch(job).map_err(StreamError::Io)?;
