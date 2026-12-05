@@ -13,7 +13,9 @@ pub(super) struct Http {
 }
 impl Http {
     pub fn new(config: &LoadConfig, runtime: &tokio::runtime::Runtime) -> io::Result<Self> {
-        // An explicit provider avoids changing Rustls's process-global default.
+        // An explicit provider avoids changing Rustls's process-global default;
+        // `ring` stays selected for CMake/NASM-free cross-platform portability.
+        #[allow(deprecated)]
         let provider = Arc::new(rustls::crypto::ring::default_provider());
         let verifier =
             rustls_platform_verifier::Verifier::new(provider.clone()).map_err(io::Error::other)?;

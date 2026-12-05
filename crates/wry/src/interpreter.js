@@ -534,6 +534,22 @@ function gloryWry(config, factories) {
     }
   }
 
+  function flushDragMove() {
+    if (!drag) return;
+    if (drag.moveFrame) {
+      cancelAnimationFrame(drag.moveFrame);
+      drag.moveFrame = 0;
+    }
+    if (!drag.started || !drag.movePending) return;
+    if (dragBlocked(drag.e)) {
+      finishDrag("cancel", drag.x, drag.y);
+      return;
+    }
+    drag.movePending = false;
+    if (entries.get(drag.e.id) === drag.e) {
+      event(drag.e, {kind:"drag",phase:"move",x:drag.x,y:drag.y});
+    }
+  }
   function finishDrag(phase,x,y) {
     const previous=drag;drag=null;
     if (previous?.moveFrame) {
@@ -589,6 +605,7 @@ function gloryWry(config, factories) {
 
   function receiveDrag(raw) {
     if (raw.type === "pointerdown") {
+      flushDragMove();
       flushPointerMove();
       plots.flush();
       if (raw.button !== 0 || !raw.isPrimary || keyboard.pointer(raw)) return;
@@ -715,6 +732,7 @@ function gloryWry(config, factories) {
   }
   function receive(domEvent) {
     if (domEvent.type !== "scroll") {
+      flushDragMove();
       flushPointerMove();
       plots.flush();
     }
