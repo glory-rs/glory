@@ -13,8 +13,23 @@ use web_sys::{Element, Event, EventTarget, Window};
 
 const STATE: &str = "__glory_routing_v1";
 const ATTACHED: &str = "__glory_routing_attached_v1";
+
+/// Non-executable `<script type="...">` MIME type carrying serialized [`glory_routing::Bootstrap`] payloads.
+pub const ROUTE_SCRIPT_TYPE: &str = crate::routing_queue::ROUTE_SCRIPT_TYPE;
+
 fn failure(value: JsValue) -> Error {
     Error::History(format!("{value:?}"))
+}
+
+fn check_window_available(window: &Window) -> Result {
+    if js_sys::Reflect::get(window, &ATTACHED.into())
+        .map_err(failure)?
+        .as_bool()
+        == Some(true)
+    {
+        return Err(Error::History("browser routing already attached".into()));
+    }
+    Ok(())
 }
 fn url_location(window: &Window, href: &str) -> Result<Location> {
     let url = web_sys::Url::new_with_base(href, &window.location().href().map_err(failure)?)
@@ -143,13 +158,7 @@ impl BrowserHistory {
         if !owner.is_alive() {
             return Err(Error::Gone);
         }
-        if js_sys::Reflect::get(&self.window, &ATTACHED.into())
-            .map_err(failure)?
-            .as_bool()
-            == Some(true)
-        {
-            return Err(Error::History("browser routing already attached".into()));
-        }
+        check_window_available(&self.window)?;
         if router.runtime()? != owner.runtime() {
             return Err(Error::WrongRuntime);
         }
@@ -612,6 +621,108 @@ impl History for AdoptingHistory {
     }
 }
 
+/// Read a serialized [`glory_routing::Bootstrap`] from an inert
+/// `<script type="application/x-glory-route">` element without modifying or
+/// removing the element so failed hydration preserves the seed for diagnostics or retry.
+pub fn read_bootstrap(element: &Element) -> Result<glory_routing::Bootstrap> {
+    let namespace = element.namespace_uri();
+    let local_name = element.local_name();
+    let script_type = element.get_attribute("type");
+    let text = element.text_content();
+    let payload = crate::routing_queue::extract_route_script_payload(
+        namespace.as_deref(),
+        &local_name,
+        script_type.as_deref(),
+        text.as_deref(),
+    )
+    .ok_or(Error::HydrationMismatch)?;
+    glory_routing::Bootstrap::from_payload(payload)
+}
+
+#[cfg(feature = "hydrate")]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RoutingHydrationError {
+    Routing(Error),
+    Hydration(crate::HydrationError),
+    #[cfg(feature = "resources")]
+    Resources(glory_resource::Error),
+}
+#[cfg(feature = "hydrate")]
+impl From<Error> for RoutingHydrationError {
+    fn from(error: Error) -> Self {
+        Self::Routing(error)
+    }
+}
+#[cfg(feature = "hydrate")]
+impl From<crate::HydrationError> for RoutingHydrationError {
+    fn from(error: crate::HydrationError) -> Self {
+        Self::Hydration(error)
+    }
+}
+#[cfg(all(feature = "hydrate", feature = "resources"))]
+impl From<glory_resource::Error> for RoutingHydrationError {
+    fn from(error: glory_resource::Error) -> Self {
+        Self::Resources(error)
+    }
+}
+#[cfg(feature = "hydrate")]
+impl std::fmt::Display for RoutingHydrationError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{self:?}")
+    }
+}
+#[cfg(feature = "hydrate")]
+impl std::error::Error for RoutingHydrationError {}
+
+fn mount_window(root: &Element) -> Result<Window> {
+    let window = root
+        .owner_document()
+        .and_then(|document| document.default_view())
+        .ok_or_else(|| Error::History("missing window".into()))?;
+    check_window_available(&window)?;
+    Ok(window)
+}
+
+fn build_routed_widget<W: glory_ui::Widget>(
+    routes: glory_routing::Routes,
+    history: Rc<AdoptingHistory>,
+    captured: Rc<RefCell<Option<RouterHandle>>>,
+    factory: impl FnOnce(&glory_ui::Scope, RouterHandle) -> W + 'static,
+) -> impl glory_ui::Widget {
+    let mut factory = Some(factory);
+    glory_ui::widget(move |scope| {
+        let router = glory_routing::Router::new(scope, routes.clone(), history.clone())
+            .map_err(|error| glory_render::Error::Backend(error.to_string()))?;
+        let handle = router.handle();
+        *captured.borrow_mut() = Some(handle.clone());
+        factory.take().ok_or(glory_ui::Error::Gone)?(scope, handle).show_in(scope)
+    })
+}
+
+fn finish_mount(
+    app: crate::WebApp,
+    root: Element,
+    provider: Rc<BrowserHistory>,
+    adopting: Rc<AdoptingHistory>,
+    captured: Rc<RefCell<Option<RouterHandle>>>,
+    is_hydration: bool,
+    on_error: impl Fn(Error) + 'static,
+) -> Result<RoutingApp> {
+    adopting.initial.borrow_mut().take();
+    let router = captured.borrow_mut().take().ok_or(Error::Gone)?;
+    let lease = provider.attach(app.app().scope(), root, router.clone(), on_error)?;
+    let snapshot = router.current()?;
+    if provider.current()? != snapshot.entry {
+        lease.notify_location();
+    } else if !is_hydration && snapshot.location().fragment().is_some() {
+        // CSR may create the anchor after the browser's initial fragment lookup.
+        // Hydration keeps the document's existing scroll position instead.
+        lease.driver.start_restore(snapshot.revision);
+    }
+    app.app().scope().on_cleanup(move || drop(lease))?;
+    Ok(RoutingApp { app, router })
+}
+
 /// Launch the same RouteViews Widget used by SSR/native. Scoped raw links can
 /// opt in with data-glory-route; semantic links use normal Widget handlers.
 pub fn launch_with<W: glory_ui::Widget>(
@@ -620,8 +731,65 @@ pub fn launch_with<W: glory_ui::Widget>(
     factory: impl FnOnce(&glory_ui::Scope, RouterHandle) -> W + 'static,
     on_error: impl Fn(Error) + 'static,
 ) -> Result<RoutingApp> {
-    mount(root, routes, None, factory, on_error)
+    let window = mount_window(&root)?;
+    let provider = Rc::new(BrowserHistory::new(window)?);
+    let adopting = Rc::new(AdoptingHistory {
+        provider: provider.clone(),
+        initial: RefCell::new(None),
+    });
+    let captured = Rc::new(RefCell::new(None));
+    let widget = build_routed_widget(routes, adopting.clone(), captured.clone(), factory);
+    let app =
+        crate::launch(root.clone(), widget).map_err(|error| Error::History(error.to_string()))?;
+    finish_mount(app, root, provider, adopting, captured, false, on_error)
 }
+
+/// Launch a client-rendered routed application with an explicit [`glory_resource::Resources`]
+/// context (freshly created or restored via [`crate::read_resources`] after a hydration fallback).
+#[cfg(feature = "resources")]
+pub fn launch_resources_with<W: glory_ui::Widget>(
+    root: Element,
+    resources: glory_resource::Resources,
+    routes: glory_routing::Routes,
+    factory: impl FnOnce(&glory_ui::Scope, RouterHandle, &glory_resource::Resources) -> W + 'static,
+    on_error: impl Fn(Error) + 'static,
+) -> Result<(RoutingApp, glory_resource::Resources)> {
+    let widget_resources = resources.clone();
+    let app = launch_with(
+        root,
+        routes,
+        move |scope, router| factory(scope, router, &widget_resources),
+        on_error,
+    )?;
+    Ok((app, resources))
+}
+
+#[cfg(feature = "hydrate")]
+fn hydrate_routed_with_window<W: glory_ui::Widget>(
+    window: Window,
+    root: Element,
+    routes: glory_routing::Routes,
+    initial: Location,
+    factory: impl FnOnce(&glory_ui::Scope, RouterHandle) -> W + 'static,
+    on_error: impl Fn(Error) + 'static,
+) -> std::result::Result<RoutingApp, RoutingHydrationError> {
+    let provider = Rc::new(BrowserHistory::new(window)?);
+    let entry = provider.current()?;
+    let adopting = Rc::new(AdoptingHistory {
+        provider: provider.clone(),
+        initial: RefCell::new(Some(Entry {
+            location: initial,
+            key: entry.key,
+        })),
+    });
+    let captured = Rc::new(RefCell::new(None));
+    let widget = build_routed_widget(routes, adopting.clone(), captured.clone(), factory);
+    let app = crate::hydrate(root.clone(), widget)?;
+    Ok(finish_mount(
+        app, root, provider, adopting, captured, true, on_error,
+    )?)
+}
+
 #[cfg(feature = "hydrate")]
 pub fn hydrate_with<W: glory_ui::Widget>(
     root: Element,
@@ -632,62 +800,49 @@ pub fn hydrate_with<W: glory_ui::Widget>(
     on_error: impl Fn(Error) + 'static,
 ) -> Result<RoutingApp> {
     let initial = bootstrap.validate(&routes, codec_schema)?;
-    mount(root, routes, Some(initial), factory, on_error)
+    let window = mount_window(&root)?;
+    hydrate_routed_with_window(window, root, routes, initial, factory, on_error).map_err(|error| {
+        match error {
+            RoutingHydrationError::Routing(error) => error,
+            RoutingHydrationError::Hydration(_) => Error::HydrationMismatch,
+            #[cfg(feature = "resources")]
+            RoutingHydrationError::Resources(_) => Error::HydrationMismatch,
+        }
+    })
 }
-fn mount<W: glory_ui::Widget>(
+
+/// Restore explicit [`glory_resource::Resources`] and adopt the server-rendered routed view.
+/// Any validation, resource, DOM adoption or history error preserves the resource `<script>`
+/// block untouched for CSR fallback; successful adoption removes `data` from the DOM.
+#[cfg(all(feature = "hydrate", feature = "resources"))]
+pub fn hydrate_resources_with<W: glory_ui::Widget>(
     root: Element,
+    data: &Element,
+    limits: glory_resource::Limits,
     routes: glory_routing::Routes,
-    initial: Option<Location>,
-    factory: impl FnOnce(&glory_ui::Scope, RouterHandle) -> W + 'static,
+    bootstrap: &glory_routing::Bootstrap,
+    codec_schema: &str,
+    factory: impl FnOnce(&glory_ui::Scope, RouterHandle, &glory_resource::Resources) -> W + 'static,
     on_error: impl Fn(Error) + 'static,
-) -> Result<RoutingApp> {
-    let window = root
-        .owner_document()
-        .and_then(|document| document.default_view())
-        .ok_or_else(|| Error::History("missing window".into()))?;
-    let provider = Rc::new(BrowserHistory::new(window)?);
-    let entry = provider.current()?;
-    let adopting = Rc::new(AdoptingHistory {
-        provider: provider.clone(),
-        initial: RefCell::new(initial.as_ref().map(|location| Entry {
-            location: location.clone(),
-            key: entry.key,
-        })),
-    });
-    let captured = Rc::new(RefCell::new(None));
-    let capture = captured.clone();
-    let history = adopting.clone();
-    let mut factory = Some(factory);
-    let widget = glory_ui::widget(move |scope| {
-        let router = glory_routing::Router::new(scope, routes.clone(), history.clone())
-            .map_err(|error| glory_render::Error::Backend(error.to_string()))?;
-        let handle = router.handle();
-        *capture.borrow_mut() = Some(handle.clone());
-        factory.take().ok_or(glory_ui::Error::Gone)?(scope, handle).show_in(scope)
-    });
-    let app = if initial.is_some() {
-        #[cfg(feature = "hydrate")]
-        {
-            crate::hydrate(root.clone(), widget).map_err(|_| Error::HydrationMismatch)?
-        }
-        #[cfg(not(feature = "hydrate"))]
-        {
-            return Err(Error::Unsupported("hydrate feature"));
-        }
-    } else {
-        crate::launch(root.clone(), widget).map_err(|error| Error::History(error.to_string()))?
-    };
-    adopting.initial.borrow_mut().take();
-    let router = captured.borrow_mut().take().ok_or(Error::Gone)?;
-    let lease = provider.attach(app.app().scope(), root, router.clone(), on_error)?;
-    let snapshot = router.current()?;
-    if provider.current()? != snapshot.entry {
-        lease.notify_location();
-    } else if initial.is_none() && snapshot.location().fragment().is_some() {
-        // CSR may create the anchor after the browser's initial fragment lookup.
-        // Hydration keeps the document's existing scroll position instead.
-        lease.driver.start_restore(snapshot.revision);
+) -> std::result::Result<(RoutingApp, glory_resource::Resources), RoutingHydrationError> {
+    if root.contains(Some(data.as_ref())) {
+        return Err(
+            glory_resource::Error::Payload("resource block must be outside the mount").into(),
+        );
     }
-    app.app().scope().on_cleanup(move || drop(lease))?;
-    Ok(RoutingApp { app, router })
+    let initial = bootstrap.validate(&routes, codec_schema)?;
+    let window = mount_window(&root)?;
+    let snapshot = crate::read_resources(data, limits)?;
+    let resources = glory_resource::Resources::restore(snapshot)?;
+    let widget_resources = resources.clone();
+    let app = hydrate_routed_with_window(
+        window,
+        root,
+        routes,
+        initial,
+        move |scope, router| factory(scope, router, &widget_resources),
+        on_error,
+    )?;
+    data.remove();
+    Ok((app, resources))
 }

@@ -1,6 +1,23 @@
 use std::collections::VecDeque;
 
 pub(crate) const MAX_ROUTING_QUEUE: usize = 32;
+pub(crate) const XHTML_NAMESPACE: &str = "http://www.w3.org/1999/xhtml";
+pub(crate) const ROUTE_SCRIPT_TYPE: &str = "application/x-glory-route";
+
+pub(crate) fn extract_route_script_payload<'a>(
+    namespace: Option<&str>,
+    local_name: &str,
+    script_type: Option<&str>,
+    text_content: Option<&'a str>,
+) -> Option<&'a str> {
+    if namespace != Some(XHTML_NAMESPACE)
+        || local_name != "script"
+        || script_type != Some(ROUTE_SCRIPT_TYPE)
+    {
+        return None;
+    }
+    text_content
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum RoutingInput<L> {
@@ -97,5 +114,54 @@ mod tests {
             EnqueueOutcome::Busy
         );
         assert_eq!(queue.len(), MAX_ROUTING_QUEUE);
+    }
+
+    #[test]
+    fn route_script_payload_requires_xhtml_script_with_glory_route_mime() {
+        assert_eq!(
+            extract_route_script_payload(
+                Some(XHTML_NAMESPACE),
+                "script",
+                Some(ROUTE_SCRIPT_TYPE),
+                Some("glory-routing/2\n0123456789abcdef\n/"),
+            ),
+            Some("glory-routing/2\n0123456789abcdef\n/")
+        );
+        assert_eq!(
+            extract_route_script_payload(
+                Some("http://www.w3.org/2000/svg"),
+                "script",
+                Some(ROUTE_SCRIPT_TYPE),
+                Some("payload"),
+            ),
+            None
+        );
+        assert_eq!(
+            extract_route_script_payload(
+                Some(XHTML_NAMESPACE),
+                "div",
+                Some(ROUTE_SCRIPT_TYPE),
+                Some("payload"),
+            ),
+            None
+        );
+        assert_eq!(
+            extract_route_script_payload(
+                Some(XHTML_NAMESPACE),
+                "script",
+                Some("application/json"),
+                Some("payload"),
+            ),
+            None
+        );
+        assert_eq!(
+            extract_route_script_payload(
+                Some(XHTML_NAMESPACE),
+                "script",
+                Some(ROUTE_SCRIPT_TYPE),
+                None,
+            ),
+            None
+        );
     }
 }
