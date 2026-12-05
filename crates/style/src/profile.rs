@@ -6,6 +6,42 @@ use crate::{
     PointerEvents, Position, Style, TextOverflow, WhiteSpace,
 };
 
+const PROPERTY_WORDS: usize = 2;
+const VALUE_WORDS: usize = 2;
+
+const fn mask_all<const N: usize>(count: usize) -> [u64; N] {
+    assert!(count <= N * 64);
+    let mut words = [0u64; N];
+    let mut i = 0;
+    while i < N {
+        let start = i * 64;
+        if count > start {
+            let rem = count - start;
+            words[i] = if rem >= 64 {
+                u64::MAX
+            } else {
+                (1u64 << rem) - 1
+            };
+        }
+        i += 1;
+    }
+    words
+}
+const fn has_bit<const N: usize>(words: [u64; N], bit: u8) -> bool {
+    let idx = (bit >> 6) as usize;
+    (words[idx] & (1u64 << (bit & 63))) != 0
+}
+const fn set_bit<const N: usize>(mut words: [u64; N], bit: u8) -> [u64; N] {
+    let idx = (bit >> 6) as usize;
+    words[idx] |= 1u64 << (bit & 63);
+    words
+}
+const fn clear_bit<const N: usize>(mut words: [u64; N], bit: u8) -> [u64; N] {
+    let idx = (bit >> 6) as usize;
+    words[idx] &= !(1u64 << (bit & 63));
+    words
+}
+
 macro_rules! properties {
     ($($variant:ident => $field:ident => $css:literal),+ $(,)?) => {
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -22,9 +58,14 @@ macro_rules! properties {
                 let Style { $($field),+ } = self;
                 [$($field.as_ref().map(|_| Property::$variant)),+].into_iter().flatten()
             }
-            fn property_mask(&self) -> u64 {
+            fn property_mask(&self) -> [u64; PROPERTY_WORDS] {
                 let Style { $($field),+ } = self;
-                0u64 $(| (u64::from($field.is_some()) << (Property::$variant as u8)))+
+                let mut words = [0u64; PROPERTY_WORDS];
+                $(
+                    words[(Property::$variant as usize) >> 6] |=
+                        u64::from($field.is_some()) << ((Property::$variant as u8) & 63);
+                )+
+                words
             }
         }
     };
@@ -179,67 +220,98 @@ pub struct Unsupported {
 /// valid numeric domain; finite enum/unit restrictions can be declared separately.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Support {
-    properties: u64,
-    values: u64,
+    properties: [u64; PROPERTY_WORDS],
+    values: [u64; VALUE_WORDS],
 }
 const _: () = {
-    assert!(Property::ALL.len() <= 64);
-    assert!(Value::ALL.len() <= 64);
+    assert!(Property::ALL.len() <= PROPERTY_WORDS * 64);
+    assert!(Value::ALL.len() <= VALUE_WORDS * 64);
 };
 impl Support {
     pub const NONE: Self = Self {
-        properties: 0,
-        values: 0,
+        properties: [0; PROPERTY_WORDS],
+        values: [0; VALUE_WORDS],
     };
     pub const ALL: Self = Self {
-        properties: u64::MAX >> (64 - Property::ALL.len()),
-        values: u64::MAX >> (64 - Value::ALL.len()),
+        properties: mask_all(Property::ALL.len()),
+        values: mask_all(Value::ALL.len()),
     };
     pub const fn supports_property(self, property: Property) -> bool {
-        self.properties & (1u64 << property as u8) != 0
+        has_bit(self.properties, property as u8)
     }
     pub const fn supports_value(self, value: Value) -> bool {
-        self.values & (1u64 << value as u8) != 0
+        has_bit(self.values, value as u8)
     }
     pub const fn with_property(self, property: Property) -> Self {
         Self {
-            properties: self.properties | (1u64 << property as u8),
+            properties: set_bit(self.properties, property as u8),
             ..self
         }
     }
     pub const fn without_property(self, property: Property) -> Self {
         Self {
-            properties: self.properties & !(1u64 << property as u8),
+            properties: clear_bit(self.properties, property as u8),
             ..self
         }
     }
     pub const fn with_value(self, value: Value) -> Self {
         Self {
-            values: self.values | (1u64 << value as u8),
+            values: set_bit(self.values, value as u8),
             ..self
         }
     }
     pub const fn without_value(self, value: Value) -> Self {
         Self {
-            values: self.values & !(1u64 << value as u8),
+            values: clear_bit(self.values, value as u8),
             ..self
         }
     }
     pub const fn union(self, other: Self) -> Self {
-        Self {
-            properties: self.properties | other.properties,
-            values: self.values | other.values,
+        let mut properties = [0; PROPERTY_WORDS];
+        let mut i = 0;
+        while i < PROPERTY_WORDS {
+            properties[i] = self.properties[i] | other.properties[i];
+            i += 1;
         }
+        let mut values = [0; VALUE_WORDS];
+        let mut j = 0;
+        while j < VALUE_WORDS {
+            values[j] = self.values[j] | other.values[j];
+            j += 1;
+        }
+        Self { properties, values }
     }
     pub const fn intersection(self, other: Self) -> Self {
-        Self {
-            properties: self.properties & other.properties,
-            values: self.values & other.values,
+        let mut properties = [0; PROPERTY_WORDS];
+        let mut i = 0;
+        while i < PROPERTY_WORDS {
+            properties[i] = self.properties[i] & other.properties[i];
+            i += 1;
         }
+        let mut values = [0; VALUE_WORDS];
+        let mut j = 0;
+        while j < VALUE_WORDS {
+            values[j] = self.values[j] & other.values[j];
+            j += 1;
+        }
+        Self { properties, values }
     }
     pub const fn contains(self, other: Self) -> bool {
-        (self.properties & other.properties) == other.properties
-            && (self.values & other.values) == other.values
+        let mut i = 0;
+        while i < PROPERTY_WORDS {
+            if (self.properties[i] & other.properties[i]) != other.properties[i] {
+                return false;
+            }
+            i += 1;
+        }
+        let mut j = 0;
+        while j < VALUE_WORDS {
+            if (self.values[j] & other.values[j]) != other.values[j] {
+                return false;
+            }
+            j += 1;
+        }
+        true
     }
 
     /// Check support, not numeric validity; call Style::validate for the latter.
@@ -248,12 +320,18 @@ impl Support {
             return Ok(());
         }
         if self.properties != Self::ALL.properties {
-            let disallowed = style.property_mask() & !self.properties;
-            if disallowed != 0 {
-                return Err(Unsupported {
-                    property: Property::ALL[disallowed.trailing_zeros() as usize],
-                    value: None,
-                });
+            let present = style.property_mask();
+            for (word_index, (&present_word, &allowed_word)) in
+                present.iter().zip(&self.properties).enumerate()
+            {
+                let disallowed = present_word & !allowed_word;
+                if disallowed != 0 {
+                    return Err(Unsupported {
+                        property: Property::ALL
+                            [word_index * 64 + disallowed.trailing_zeros() as usize],
+                        value: None,
+                    });
+                }
             }
         }
         if self.values == Self::ALL.values {
@@ -612,13 +690,20 @@ mod tests {
     }
 
     #[test]
-    fn canonical_css_keywords_use_u64_masks_and_set_algebra() {
+    fn canonical_css_keywords_use_word_array_masks_with_headroom_and_set_algebra() {
         assert_eq!(
             std::mem::size_of::<Support>(),
-            2 * std::mem::size_of::<u64>()
+            (PROPERTY_WORDS + VALUE_WORDS) * std::mem::size_of::<u64>()
         );
-        assert!(Property::ALL.len() <= 64);
-        assert_eq!(Value::ALL.len(), 64);
+        assert!(Property::ALL.len() <= PROPERTY_WORDS * 64);
+        assert!(Value::ALL.len() >= 64 && Value::ALL.len() <= VALUE_WORDS * 64);
+        // Verify cross-word indexing helper across both 64-bit words.
+        assert_eq!(mask_all::<2>(0), [0, 0]);
+        assert_eq!(mask_all::<2>(64), [u64::MAX, 0]);
+        assert_eq!(mask_all::<2>(65), [u64::MAX, 1]);
+        assert_eq!(mask_all::<2>(128), [u64::MAX, u64::MAX]);
+        assert!(has_bit(set_bit([0u64; 2], 64), 64));
+        assert!(!has_bit(clear_bit(set_bit([0u64; 2], 127), 127), 127));
         let a = Support::NONE
             .with_property(Property::Width)
             .with_value(Value::Px);

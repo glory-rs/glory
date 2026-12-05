@@ -14,9 +14,9 @@ fn declarations(v: f64) -> [(Property, Style); 8] {
     ]
 }
 #[test]
-fn ch_uses_the_last_value_bit_and_each_property_is_independently_rejectable() {
-    assert_eq!(Value::Ch as u8, 63);
-    assert_eq!(Value::ALL.len(), 64);
+fn ch_has_independent_value_and_property_rejection_within_word_array_support() {
+    assert!((Value::Ch as usize) < Value::ALL.len());
+    assert!(Value::ALL.len() <= 128);
     assert_eq!((Profile::HTML.version, Profile::RECORD.version), (14, 14));
     for (property, style) in declarations(6.) {
         style.validate().unwrap();
