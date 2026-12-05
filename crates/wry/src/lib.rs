@@ -27,7 +27,7 @@ use protocol::{Payload, WireEvent};
 use serde_json::{Value, json};
 use std::{
     cell::RefCell,
-    collections::{BTreeMap, BTreeSet},
+    collections::{BTreeMap, BTreeSet, HashMap},
     rc::Rc,
     sync::atomic::{AtomicU64, Ordering},
 };
@@ -98,6 +98,18 @@ impl Transport {
         Ok(())
     }
 }
+struct DisplayDeclaration {
+    id: u64,
+    references: usize,
+}
+#[derive(Default)]
+struct DisplayState {
+    queue: Rc<glory_html::display::Queue>,
+    frames: NodeMap<Rc<glory_html::display::Frame>>,
+    owners: HashMap<*const glory_html::display::Frame, NodeId>,
+    declarations: HashMap<usize, DisplayDeclaration>,
+    next_declaration: u64,
+}
 struct State {
     files: Option<FileDocumentId>,
     local_media: bool,
@@ -105,6 +117,7 @@ struct State {
     mapper: Mapper,
     transport: Transport,
     nodes: NodeMap<Live>,
+    display: DisplayState,
     pending: BTreeMap<QueryToken, Pending>,
     inputs: Vec<Input>,
     input_bytes: usize,
@@ -113,34 +126,114 @@ struct State {
 struct Output<'a> {
     transport: &'a mut Transport,
     nodes: &'a mut NodeMap<Live>,
+    display: &'a mut DisplayState,
     pending: &'a mut BTreeMap<QueryToken, Pending>,
     inputs: &'a mut Vec<Input>,
 }
 impl Sink for Output<'_> {
     fn apply(&mut self, op: Op) -> Result<(), Error> {
-        match &op {
-            Op::Create { id, .. } => {
-                self.nodes.insert(*id, Live::default());
+        let mut root_frame: Option<(NodeId, Rc<glory_html::display::Frame>, usize, Option<u64>)> =
+            None;
+        let display = if let Op::Create { id, shape, .. } = &op {
+            match &shape.display {
+                Some(glory_html::display::Placement::Root(frame)) => {
+                    let key = frame.compiled() as *const _ as usize;
+                    let (decl_id, wire, assigned) =
+                        if let Some(existing) = self.display.declarations.get(&key) {
+                            (existing.id, None, None)
+                        } else {
+                            let next = self
+                                .display
+                                .next_declaration
+                                .checked_add(1)
+                                .ok_or(Error::InvalidProps("Wry display declaration budget"))?;
+                            (next, Some(frame.compiled().wire.as_str()), Some(next))
+                        };
+                    let values = (0..frame.compiled().slots.len())
+                        .map(|slot| frame.value(slot as u16).map(protocol::display_value))
+                        .collect::<Result<Vec<_>, _>>()?;
+                    root_frame = Some((*id, frame.clone(), key, assigned));
+                    Some(json!({
+                        "kind": "root",
+                        "declaration": decl_id.to_string(),
+                        "wire": wire,
+                        "values": values,
+                    }))
+                }
+                Some(glory_html::display::Placement::Outlet { frame, slot }) => {
+                    let owner = *self
+                        .display
+                        .owners
+                        .get(&Rc::as_ptr(frame))
+                        .ok_or(Error::InvalidPlacement("missing Wry template owner"))?;
+                    Some(json!({
+                        "kind": "outlet",
+                        "owner": protocol::id(owner),
+                        "slot": slot,
+                    }))
+                }
+                None => None,
             }
-            Op::Dispose { subtree, .. } => {
-                for &id in subtree {
-                    if let Some(live) = self.nodes.remove(&id) {
-                        for token in live.queries {
-                            if let Some(pending) = self.pending.remove(&token) {
-                                self.inputs.push(Input::Response {
-                                    token,
-                                    applied: pending.applied,
-                                    result: Err(Error::NodeGone(id)),
-                                });
-                            }
+        } else {
+            None
+        };
+        let created = if let Op::Create { id, .. } = &op {
+            Some(*id)
+        } else {
+            None
+        };
+        let disposed = if let Op::Dispose { subtree, .. } = &op {
+            Some(subtree.clone())
+        } else {
+            None
+        };
+        let command = protocol::op(op, display)?;
+        self.transport.push(command)?;
+        if let Some(id) = created {
+            self.nodes.insert(id, Live::default());
+        }
+        if let Some((id, frame, key, assigned)) = root_frame {
+            if let Some(decl_id) = assigned {
+                self.display.next_declaration = decl_id;
+                self.display.declarations.insert(
+                    key,
+                    DisplayDeclaration {
+                        id: decl_id,
+                        references: 1,
+                    },
+                );
+            } else if let Some(existing) = self.display.declarations.get_mut(&key) {
+                existing.references += 1;
+            }
+            self.display.owners.insert(Rc::as_ptr(&frame), id);
+            frame.bind(&self.display.queue, id);
+            self.display.frames.insert(id, frame);
+        }
+        if let Some(subtree) = disposed {
+            for &id in &subtree {
+                if let Some(frame) = self.display.frames.remove(&id) {
+                    self.display.owners.remove(&Rc::as_ptr(&frame));
+                    let key = frame.compiled() as *const _ as usize;
+                    if let Some(decl) = self.display.declarations.get_mut(&key) {
+                        decl.references = decl.references.saturating_sub(1);
+                        if decl.references == 0 {
+                            self.display.declarations.remove(&key);
+                        }
+                    }
+                }
+                if let Some(live) = self.nodes.remove(&id) {
+                    for token in live.queries {
+                        if let Some(pending) = self.pending.remove(&token) {
+                            self.inputs.push(Input::Response {
+                                token,
+                                applied: pending.applied,
+                                result: Err(Error::NodeGone(id)),
+                            });
                         }
                     }
                 }
             }
-            _ => {}
         }
-        let command = protocol::op(op)?;
-        self.transport.push(command)?;
         Ok(())
     }
 }
@@ -170,6 +263,7 @@ impl Renderer {
                 closed: false,
             },
             nodes: NodeMap::default(),
+            display: DisplayState::default(),
             pending: BTreeMap::new(),
             inputs: Vec::new(),
             input_bytes: 0,
@@ -267,6 +361,10 @@ impl Renderer {
         state.edit_receipts.clear();
         state.transport.bytes = 0;
         state.transport.flight = None;
+        let _ = state.display.queue.take();
+        state.display.frames = NodeMap::default();
+        state.display.owners.clear();
+        state.display.declarations.clear();
         let pending = std::mem::take(&mut state.pending);
         for (token, pending) in pending {
             if let Some(live) = state.nodes.get_mut(&pending.query.node()) {
@@ -585,12 +683,20 @@ impl Renderer {
 // Refuse host behavior that has not been implemented, before staged UI changes.
 fn preflight(node: DescriptorView<'_>, patch: Option<&Patch>) -> Result<(), Error> {
     glory_html::preflight(node, patch)?;
-    if node
-        .options
-        .get::<glory_html::display::Placement>()
-        .is_some()
-    {
-        return Err(Error::Unsupported("Wry sparse display templates"));
+    if let Some(placement) = node.options.get::<glory_html::display::Placement>() {
+        if !matches!(node.props, Props::Group) {
+            return Err(Error::InvalidProps("display placement requires a Group"));
+        }
+        if let glory_html::display::Placement::Outlet { frame, slot } = placement
+            && !frame.compiled().slots.get(*slot as usize).is_some_and(|s| {
+                matches!(
+                    s.kind,
+                    glory_html::template::Kind::Children | glory_html::template::Kind::Range
+                )
+            })
+        {
+            return Err(Error::InvalidPlacement("display outlet kind"));
+        }
     }
     Ok(())
 }
@@ -598,6 +704,7 @@ fn supported_event(kind: EventKind) -> bool {
     matches!(
         kind,
         EventKind::Activate
+            | EventKind::DisplayClick
             | EventKind::Submit
             | EventKind::Reset
             | EventKind::ValueChanged
@@ -647,6 +754,28 @@ fn supported_event(kind: EventKind) -> bool {
     )
 }
 impl Render for Renderer {
+    fn flush_display(&mut self) -> Result<(), Error> {
+        let mut state = self.0.borrow_mut();
+        state.transport.check()?;
+        for id in state.display.queue.take() {
+            let Some(frame) = state.display.frames.get(&id).cloned() else {
+                continue;
+            };
+            let changes = frame.take_changes();
+            if !changes.is_empty() {
+                let values: Vec<_> = changes
+                    .into_iter()
+                    .map(|(slot, value)| json!([slot, protocol::display_value(value)]))
+                    .collect();
+                state.transport.push(json!({
+                    "op": "display",
+                    "id": protocol::id(id),
+                    "values": values,
+                }))?;
+            }
+        }
+        Ok(())
+    }
     fn preflight(&self, node: DescriptorView<'_>, patch: Option<&Patch>) -> Result<(), Error> {
         preflight(node, patch)
     }
@@ -706,7 +835,25 @@ impl Render for Renderer {
         state.transport.check()?;
         for mutation in mutations {
             match mutation {
-                Mutation::Create { node, .. } => preflight(node.view(), None)?,
+                Mutation::Create { node, .. } => {
+                    preflight(node.view(), None)?;
+                    if let Some(glory_html::display::Placement::Outlet { frame, slot }) =
+                        node.view().options.get::<glory_html::display::Placement>()
+                    {
+                        if !state.display.owners.contains_key(&Rc::as_ptr(frame)) {
+                            return Err(Error::InvalidPlacement("missing Wry template owner"));
+                        }
+                        if !frame.compiled().slots.get(*slot as usize).is_some_and(|s| {
+                            matches!(
+                                s.kind,
+                                glory_html::template::Kind::Children
+                                    | glory_html::template::Kind::Range
+                            )
+                        }) {
+                            return Err(Error::InvalidPlacement("display outlet kind"));
+                        }
+                    }
+                }
                 Mutation::CreatePlan { plan, .. } => {
                     for node in plan.nodes() {
                         preflight(node.descriptor.view(), None)?;
@@ -716,12 +863,31 @@ impl Render for Renderer {
                     state.mapper.tree().node(*id)?.descriptor.view(),
                     Some(patch),
                 )?,
+                Mutation::Place { id, parent, .. } | Mutation::Resume { id, parent, .. } => {
+                    if let Some(glory_html::display::Placement::Outlet { frame, .. }) = state
+                        .mapper
+                        .tree()
+                        .node(*id)?
+                        .descriptor
+                        .view()
+                        .options
+                        .get::<glory_html::display::Placement>()
+                        && parent.is_none_or(|p| {
+                            state.display.owners.get(&Rc::as_ptr(frame)) != Some(&p)
+                        })
+                    {
+                        return Err(Error::InvalidPlacement(
+                            "display outlet must be placed inside its template root",
+                        ));
+                    }
+                }
                 _ => {}
             }
             let State {
                 mapper,
                 transport,
                 nodes,
+                display,
                 pending,
                 inputs,
                 ..
@@ -731,6 +897,7 @@ impl Render for Renderer {
                 &mut Output {
                     transport,
                     nodes,
+                    display,
                     pending,
                     inputs,
                 },
@@ -977,6 +1144,7 @@ impl WireEvent {
                 },
             },
             Self::Activate => Event::Activate,
+            Self::DisplayClick { slot } => Event::DisplayClick(slot),
             Self::FormSubmit { submitter } => Event::Submit {
                 submitter: submitter.map(|_| drag_source),
             },
