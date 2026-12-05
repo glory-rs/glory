@@ -1,6 +1,6 @@
 use std::any::Any;
 use std::cell::RefCell;
-use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::future::Future;
 use std::marker::PhantomData;
 use std::pin::Pin;
@@ -12,6 +12,9 @@ use crate::arena::{Arena, Key};
 #[path = "dependencies.rs"]
 mod dependencies;
 use dependencies::Dependencies;
+#[path = "scheduler.rs"]
+mod scheduler;
+use scheduler::{QueuePhase, Scheduler};
 #[path = "subscribers.rs"]
 mod subscribers;
 use glory_render::profile::{Phase, Profile};
@@ -24,6 +27,10 @@ pub use keyed::{KeyedEntry, KeyedList, ListError, RowToken};
 #[path = "selector.rs"]
 mod selector;
 pub use selector::{Selected, Selector, SelectorStats};
+#[path = "tasks.rs"]
+mod tasks;
+use tasks::TaskState;
+pub use tasks::{Task, TaskToken};
 
 pub type LocalFuture = Pin<Box<dyn Future<Output = ()>>>;
 type Cancel = Box<dyn FnOnce()>;
@@ -32,7 +39,6 @@ type Mapper = Rc<dyn Fn() -> Box<dyn Any>>;
 type Equal = Rc<dyn Fn(&dyn Any, &dyn Any) -> bool>;
 type Callback = Rc<RefCell<dyn FnMut()>>;
 type Shared = Rc<RefCell<State>>;
-const QUEUE_SLACK: usize = 64;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HostError(pub String);
@@ -191,11 +197,6 @@ struct Instance {
     owner: Key,
     parent: Option<Key>,
 }
-struct TaskState {
-    owner: Key,
-    background: bool,
-    cancel: Option<Cancel>,
-}
 
 struct State {
     pending_invalidations: Vec<Key>,
@@ -205,11 +206,7 @@ struct State {
     instances: Arena<Instance>,
     tasks: Arena<TaskState>,
     background_tasks: usize,
-    bindings: VecDeque<Key>,
-    structures: VecDeque<Key>,
-    effects: VecDeque<Key>,
-    queued: usize,
-    queue_retired: usize,
+    scheduler: Scheduler,
     flushing: bool,
     batch_depth: usize,
     batch_wake_pending: bool,
@@ -321,11 +318,7 @@ impl State {
             instances: Arena::default(),
             tasks: Arena::default(),
             background_tasks: 0,
-            bindings: VecDeque::new(),
-            structures: VecDeque::new(),
-            effects: VecDeque::new(),
-            queued: 0,
-            queue_retired: 0,
+            scheduler: Scheduler::default(),
             flushing: false,
             batch_depth: 0,
             batch_wake_pending: false,
@@ -342,70 +335,20 @@ impl State {
             return;
         };
         let phase = match node.compute {
-            Compute::Structure(_) => 0,
-            Compute::Binding(_) => 1,
-            Compute::Effect(_) => 2,
+            Compute::Structure(_) => QueuePhase::Structure,
+            Compute::Binding(_) => QueuePhase::Binding,
+            Compute::Effect(_) => QueuePhase::Effect,
             _ => return,
         };
         if !node.queued {
             node.queued = true;
-            self.queued += 1;
-            match phase {
-                0 => self.structures.push_back(key),
-                1 => self.bindings.push_back(key),
-                _ => self.effects.push_back(key),
-            }
+            self.scheduler.push(phase, key);
         }
-    }
-
-    fn queue_entries(&self) -> usize {
-        self.structures.len() + self.bindings.len() + self.effects.len()
-    }
-
-    fn compact_queues(&mut self) {
-        debug_assert_eq!(self.queue_entries(), self.queued + self.queue_retired);
-        if self.queue_retired == 0 {
-            return;
-        }
-        let live = self.queued;
-        if live == 0 {
-            // Keys own no data. Clearing lengths needs no per-key destruction.
-            self.structures.clear();
-            self.bindings.clear();
-            self.effects.clear();
-        } else if self.queue_retired > live.saturating_add(QUEUE_SLACK) {
-            // Only node retirement leaves tombstones, so generation-checked
-            // arena lookup is sufficient. No callback, value or graph traversal.
-            self.stats.queue_compaction_visits += self.queue_entries() as u64;
-            self.structures.retain(|key| self.nodes.get(*key).is_some());
-            self.bindings.retain(|key| self.nodes.get(*key).is_some());
-            self.effects.retain(|key| self.nodes.get(*key).is_some());
-        } else {
-            return;
-        }
-        self.queue_retired = 0;
-        self.stats.queue_compactions += 1;
     }
 
     fn next_observer(&mut self) -> Option<Key> {
-        loop {
-            let key = self
-                .structures
-                .pop_front()
-                .or_else(|| self.bindings.pop_front())
-                .or_else(|| self.effects.pop_front())?;
-            if let Some(node) = self.nodes.get_mut(key)
-                && node.queued
-            {
-                node.queued = false;
-                self.queued -= 1;
-                // Draining live work can also change the live/tombstone ratio.
-                // Compact before callbacks so the bound holds during reentry.
-                self.compact_queues();
-                return Some(key);
-            }
-            self.queue_retired -= 1;
-        }
+        self.scheduler
+            .next_observer(&mut self.nodes, &mut self.stats)
     }
 
     // Drain before returning to user callbacks, including callbacks that publish again.
@@ -478,11 +421,7 @@ impl State {
             }
         }
         if node.queued {
-            self.queued -= 1;
-            // Cancel membership immediately. A small retirement must not scan
-            // unrelated ready work. Only numeric stale keys wait for compaction.
-            self.queue_retired += 1;
-            self.compact_queues();
+            self.scheduler.retire_one(&self.nodes, &mut self.stats);
         }
         self.pending_invalidations
             .extend(node.subscribers.iter().copied());
@@ -497,17 +436,6 @@ impl State {
         for alias in removal.aliases {
             self.remove_node(alias, cleanup);
         }
-    }
-
-    fn remove_task(&mut self, key: Key) -> Option<TaskState> {
-        let task = self.tasks.remove(key)?;
-        if task.background {
-            self.background_tasks = self.background_tasks.saturating_sub(1);
-        }
-        if let Some(owner) = self.owners.get_mut(task.owner) {
-            owner.tasks.remove(&key);
-        }
-        Some(task)
     }
 
     fn dispose_owner(&mut self, key: Key) -> Cleanup {
@@ -1072,11 +1000,9 @@ impl Runtime {
                 .values()
                 .map(|node| node.dependencies.len())
                 .sum(),
-            queued: state.queued,
-            queue_entries: state.queue_entries(),
-            queue_capacity: state.structures.capacity()
-                + state.bindings.capacity()
-                + state.effects.capacity(),
+            queued: state.scheduler.queued(),
+            queue_entries: state.scheduler.entries(),
+            queue_capacity: state.scheduler.capacity(),
             fields: state.fields.len(),
             field_slots: state.fields.capacity(),
             entry_keys,
@@ -1294,97 +1220,6 @@ fn make_cage<T: 'static>(runtime: RuntimeId, owner: Key, value: T) -> Result<Cag
     Ok(Cage {
         handle: Handle::new(runtime, key),
     })
-}
-impl OwnerHandle {
-    fn task_with_kind(self, background: bool) -> Task {
-        allow_creation().expect("task creation is not allowed in a pure computation");
-        let state = lookup(self.runtime).expect("live runtime");
-        let mut state = state.borrow_mut();
-        assert!(state.owners.get(self.key).is_some(), "live owner");
-        let key = state.tasks.insert(TaskState {
-            owner: self.key,
-            background,
-            cancel: None,
-        });
-        if background {
-            state.background_tasks += 1;
-        }
-        state
-            .owners
-            .get_mut(self.key)
-            .expect("live owner")
-            .tasks
-            .insert(key);
-        Task {
-            token: TaskToken {
-                runtime: self.runtime,
-                key,
-                local: PhantomData,
-            },
-            detached: false,
-        }
-    }
-
-    pub(crate) fn spawn(
-        self,
-        future: impl Future<Output = ()> + 'static,
-    ) -> Result<TaskToken, AccessError> {
-        self.spawn_with_kind(future, false)
-    }
-
-    pub(crate) fn spawn_with_kind(
-        self,
-        future: impl Future<Output = ()> + 'static,
-        background: bool,
-    ) -> Result<TaskToken, AccessError> {
-        allow_creation()?;
-        let state = lookup(self.runtime)?;
-        if state.borrow().owners.get(self.key).is_none() {
-            return Err(AccessError::Disposed);
-        }
-        let host = state.borrow().host.clone().ok_or(AccessError::NoHost)?;
-        let task = self.task_with_kind(background);
-        let token = task.token();
-        struct Completion(TaskToken);
-        impl Drop for Completion {
-            fn drop(&mut self) {
-                finish_task(self.0, false);
-            }
-        }
-        let boxed: LocalFuture = Box::pin(async move {
-            let _completion = Completion(token);
-            if token.is_current() {
-                let mut future = Box::pin(future);
-                std::future::poll_fn(move |context| {
-                    let Ok(state) = lookup(token.runtime) else {
-                        return std::task::Poll::Ready(());
-                    };
-                    let owner = state.borrow().tasks.get(token.key).map(|task| task.owner);
-                    let Some(owner) = owner else {
-                        return std::task::Poll::Ready(());
-                    };
-                    let profile = state.borrow().profile.clone();
-                    let _span = profile.map(|profile| profile.span(Phase::Task));
-                    enter_owner(token.runtime, owner, || future.as_mut().poll(context))
-                })
-                .await;
-            }
-        });
-        let cancel = if background {
-            host.spawn_background(boxed)
-        } else {
-            host.spawn(boxed)
-        }
-        .map_err(AccessError::Host)?;
-        let mut cancel = Some(cancel);
-        if let Some(task) = state.borrow_mut().tasks.get_mut(token.key) {
-            task.cancel = cancel.take();
-        }
-        if let Some(cancel) = cancel {
-            cancel();
-        }
-        Ok(task.detach())
-    }
 }
 impl Drop for Owner {
     fn drop(&mut self) {
@@ -1894,83 +1729,6 @@ impl<T> From<Bond<T>> for Vary<T> {
 impl From<&str> for Vary<String> {
     fn from(value: &str) -> Self {
         Self::Value(value.to_owned())
-    }
-}
-
-#[derive(Clone, Copy, Debug)]
-pub struct TaskToken {
-    runtime: RuntimeId,
-    key: Key,
-    local: PhantomData<Rc<()>>,
-}
-impl TaskToken {
-    pub fn is_current(self) -> bool {
-        lookup(self.runtime).is_ok_and(|state| state.borrow().tasks.get(self.key).is_some())
-    }
-    pub fn commit<R>(self, f: impl FnOnce() -> R) -> Result<R, AccessError> {
-        let state = lookup(self.runtime)?;
-        let owner = state
-            .borrow()
-            .tasks
-            .get(self.key)
-            .ok_or(AccessError::Disposed)?
-            .owner;
-        Ok(enter_owner(self.runtime, owner, f))
-    }
-    pub fn cancel(self) {
-        finish_task(self, true);
-    }
-}
-
-pub struct Task {
-    token: TaskToken,
-    detached: bool,
-}
-impl Task {
-    pub fn token(&self) -> TaskToken {
-        self.token
-    }
-    pub fn on_cancel(&self, cancel: impl FnOnce() + 'static) -> Result<(), AccessError> {
-        let state = lookup(self.token.runtime)?;
-        let mut state = state.borrow_mut();
-        let task = state
-            .tasks
-            .get_mut(self.token.key)
-            .ok_or(AccessError::Disposed)?;
-        let previous = task.cancel.take();
-        task.cancel = Some(Box::new(move || {
-            if let Some(previous) = previous {
-                previous();
-            }
-            cancel();
-        }));
-        Ok(())
-    }
-    pub fn detach(mut self) -> TaskToken {
-        self.detached = true;
-        self.token
-    }
-    pub fn complete(mut self) {
-        finish_task(self.token, false);
-        self.detached = true;
-    }
-}
-impl Drop for Task {
-    fn drop(&mut self) {
-        if !self.detached {
-            finish_task(self.token, true);
-        }
-    }
-}
-fn finish_task(token: TaskToken, cancel: bool) {
-    if let Ok(state) = lookup(token.runtime) {
-        let task = state.borrow_mut().remove_task(token.key);
-        if cancel
-            && let Some(task) = task
-            && let Some(cancel) = task.cancel
-        {
-            untracked(|| enter_owner(token.runtime, task.owner, cancel));
-        }
     }
 }
 
