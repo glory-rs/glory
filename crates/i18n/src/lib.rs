@@ -10,13 +10,15 @@
 
 #![doc = include_str!("../README.md")]
 
-use fluent_bundle::{FluentBundle, FluentResource};
+use fluent_bundle::FluentResource;
+use fluent_bundle::concurrent::FluentBundle;
 use fluent_syntax::ast;
 use glory_core::{AccessError, Bond, Owner, Vary};
 use std::{
     collections::{BTreeMap, BTreeSet},
     fmt,
     rc::Rc,
+    sync::Arc,
 };
 
 pub use fluent_bundle::{FluentArgs as Args, FluentValue as Value};
@@ -87,13 +89,17 @@ struct Language {
     signature: Signature,
 }
 
-/// A finite collection of parsed Fluent resources. Construction is transactional:
-/// invalid resources or duplicate definitions never produce a usable catalog.
-pub struct Catalog {
+struct CatalogInner {
     fallback: Locale,
     languages: Vec<Language>,
     by_locale: BTreeMap<Locale, usize>,
 }
+
+/// A finite collection of parsed Fluent resources. Construction is transactional:
+/// invalid resources or duplicate definitions never produce a usable catalog.
+/// Cloning shares the parsed resources cheaply across threads (`Send + Sync`).
+#[derive(Clone)]
+pub struct Catalog(Arc<CatalogInner>);
 
 impl Catalog {
     /// Each locale has one source; callers can join several embedded `.ftl`
@@ -119,7 +125,7 @@ impl Catalog {
                     errors: errors.iter().map(ToString::to_string).collect(),
                 })?;
             let signature = signature(&resource);
-            let mut bundle = FluentBundle::new(vec![id.clone()]);
+            let mut bundle = FluentBundle::new_concurrent(vec![id.clone()]);
             bundle
                 .add_resource(resource)
                 .map_err(|errors| Error::DuplicateEntry {
@@ -145,18 +151,18 @@ impl Catalog {
             .enumerate()
             .map(|(index, language)| (language.id.clone(), index))
             .collect();
-        Ok(Self {
+        Ok(Self(Arc::new(CatalogInner {
             fallback,
             languages,
             by_locale,
-        })
+        })))
     }
 
     pub fn fallback(&self) -> &Locale {
-        &self.fallback
+        &self.0.fallback
     }
     pub fn locales(&self) -> impl Iterator<Item = &Locale> {
-        self.languages.iter().map(|language| &language.id)
+        self.0.languages.iter().map(|language| &language.id)
     }
 
     /// Format in the requested language, then the configured fallback only if
@@ -170,9 +176,9 @@ impl Catalog {
     ) -> Result<String, Error> {
         match self.format_exact(locale, key, args) {
             Err(Error::UnknownLocale(_) | Error::MissingMessage { .. })
-                if locale != &self.fallback =>
+                if locale != &self.0.fallback =>
             {
-                self.format_exact(&self.fallback, key, args)
+                self.format_exact(&self.0.fallback, key, args)
             }
             result => result,
         }
@@ -187,10 +193,11 @@ impl Catalog {
         args: Option<&Args<'_>>,
     ) -> Result<String, Error> {
         let index = self
+            .0
             .by_locale
             .get(locale)
             .ok_or_else(|| Error::UnknownLocale(locale.to_string()))?;
-        let language = &self.languages[*index];
+        let language = &self.0.languages[*index];
         let (id, attribute) = key
             .split_once('.')
             .map_or((key, None), |(id, attr)| (id, Some(attr)));
@@ -224,9 +231,9 @@ impl Catalog {
     /// This is a schema check, not a proof that all possible arguments resolve;
     /// `format_exact` still reports missing references, cycles and bad arguments.
     pub fn validate_complete(&self) -> Vec<TranslationIssue> {
-        let reference = &self.languages[self.by_locale[&self.fallback]].signature;
+        let reference = &self.0.languages[self.0.by_locale[&self.0.fallback]].signature;
         let mut issues = Vec::new();
-        for language in &self.languages {
+        for language in &self.0.languages {
             let locale = &language.id;
             for (key, expected) in reference {
                 match language.signature.get(key) {

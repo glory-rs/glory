@@ -1,7 +1,8 @@
 use std::future::Future;
 use std::io;
 use std::pin::Pin;
-use std::sync::{Arc, Mutex};
+use std::sync::mpsc as std_mpsc;
+use std::sync::{Arc, Mutex, Weak};
 use std::task::{Context, Poll, ready};
 use std::time::{Duration, Instant};
 
@@ -9,7 +10,7 @@ use futures_core::Stream;
 use glory_ssr::stream::{Bootstrap, FrameKind, Stream as SsrStream};
 use salvo::Response;
 use salvo::http::{HeaderValue, header};
-use tokio::sync::{Semaphore, mpsc, oneshot};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore, mpsc, oneshot};
 
 /// Document and bootstrap configuration. Serve `glory_web::STREAM_SCRIPT` at
 /// `bootstrap.script_url` under the application's CSP. Hydration is optional.
@@ -66,9 +67,85 @@ impl std::fmt::Display for StreamError {
 }
 impl std::error::Error for StreamError {}
 
+const MAX_IDLE_WORKERS: usize = 64;
+type WorkerJob = Box<dyn FnOnce() -> Option<OwnedSemaphorePermit> + Send>;
+
+struct WorkerPool {
+    max_idle: usize,
+    idle: Mutex<IdleWorkers>,
+}
+struct IdleWorkers {
+    closed: bool,
+    senders: Vec<std_mpsc::SyncSender<WorkerJob>>,
+}
+impl WorkerPool {
+    fn new(max_requests: usize) -> Arc<Self> {
+        Arc::new(Self {
+            max_idle: max_requests.min(MAX_IDLE_WORKERS),
+            idle: Mutex::new(IdleWorkers {
+                closed: false,
+                senders: Vec::new(),
+            }),
+        })
+    }
+
+    fn dispatch(self: &Arc<Self>, mut job: WorkerJob) -> Result<(), io::Error> {
+        loop {
+            let sender = self.idle.lock().expect("stream worker pool").senders.pop();
+            let Some(sender) = sender else {
+                break;
+            };
+            match sender.send(job) {
+                Ok(()) => return Ok(()),
+                Err(disconnected) => job = disconnected.0,
+            }
+        }
+        let pool = Arc::downgrade(self);
+        std::thread::Builder::new()
+            .name("glory-salvo-ssr".into())
+            .spawn(move || run_worker(pool, job))
+            .map(|_| ())
+    }
+}
+impl Drop for WorkerPool {
+    fn drop(&mut self) {
+        let mut idle = self.idle.lock().expect("stream worker pool");
+        idle.closed = true;
+        idle.senders.clear();
+    }
+}
+
+fn run_worker(pool: Weak<WorkerPool>, first: WorkerJob) {
+    let mut current = Some(first);
+    while let Some(job) = current.take() {
+        let permit = job();
+        let Some(pool_strong) = pool.upgrade() else {
+            drop(permit);
+            return;
+        };
+        let (tx, rx) = std_mpsc::sync_channel(1);
+        let parked = {
+            let mut idle = pool_strong.idle.lock().expect("stream worker pool");
+            if !idle.closed && idle.senders.len() < pool_strong.max_idle {
+                idle.senders.push(tx);
+                true
+            } else {
+                false
+            }
+        };
+        drop(pool_strong);
+        drop(permit);
+        if !parked {
+            return;
+        }
+        current = rx.recv().ok();
+    }
+}
+
 /// Share one renderer across routes. At most `max_requests` native worker
-/// threads exist at once; each owns a current-thread Tokio runtime and one
-/// request's !Send UI. Only owned HTML and errors cross the thread boundary.
+/// threads run requests concurrently; idle worker threads are pooled for reuse
+/// while each request owns a fresh current-thread Tokio runtime and !Send UI
+/// that are dropped before the admission slot returns.
 ///
 /// The network body requests exactly one frame per poll cycle. There is no
 /// eager producer or queued frame backlog. Dropping it cancels idle workers
@@ -76,6 +153,7 @@ impl std::error::Error for StreamError {}
 #[derive(Clone)]
 pub struct StreamRenderer {
     slots: Arc<Semaphore>,
+    pool: Arc<WorkerPool>,
     timeouts: StreamTimeouts,
 }
 impl StreamRenderer {
@@ -104,6 +182,7 @@ impl StreamRenderer {
         }
         Ok(Self {
             slots: Arc::new(Semaphore::new(max_requests)),
+            pool: WorkerPool::new(max_requests),
             timeouts,
         })
     }
@@ -133,32 +212,31 @@ impl StreamRenderer {
         let timing = Timing::new(self.timeouts)?;
         let terminal = Arc::new(Mutex::new(None));
         let worker_terminal = terminal.clone();
-        std::thread::Builder::new()
-            .name("glory-salvo-ssr".into())
-            .spawn(move || {
-                // Release admission only after the UI, futures and runtime drop.
-                let _permit = permit;
-                let runtime = match tokio::runtime::Builder::new_current_thread()
-                    .enable_all()
-                    .build()
-                {
-                    Ok(runtime) => runtime,
-                    Err(error) => {
-                        let _ = started.send(Err(StreamError::Io(error)));
-                        return;
-                    }
-                };
-                runtime.block_on(serve(
-                    page.bootstrap,
-                    opening,
-                    factory,
-                    started,
-                    requests,
-                    timing,
-                    worker_terminal,
-                ));
-            })
-            .map_err(StreamError::Io)?;
+        let job: WorkerJob = Box::new(move || {
+            // Release admission only after the UI, futures and runtime drop.
+            let runtime = match tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+            {
+                Ok(runtime) => runtime,
+                Err(error) => {
+                    let _ = started.send(Err(StreamError::Io(error)));
+                    return Some(permit);
+                }
+            };
+            runtime.block_on(serve(
+                page.bootstrap,
+                opening,
+                factory,
+                started,
+                requests,
+                timing,
+                worker_terminal,
+            ));
+            runtime.shutdown_background();
+            Some(permit)
+        });
+        self.pool.dispatch(job).map_err(StreamError::Io)?;
         let first = initial.await.map_err(|_| StreamError::WorkerStopped)??;
         let mut response = super::html_headers();
         response

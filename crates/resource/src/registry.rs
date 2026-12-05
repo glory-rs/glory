@@ -30,8 +30,8 @@ impl Default for Resources {
     }
 }
 impl Resources {
-    pub fn restore(snapshot: Snapshot) -> Result<Self, Error> {
-        snapshot.to_json()?;
+    pub fn restore(mut snapshot: Snapshot) -> Result<Self, Error> {
+        snapshot.validate_wire_size()?;
         Ok(Self(Rc::new(RefCell::new(Store {
             runtime: None,
             seeds: snapshot
@@ -187,7 +187,7 @@ impl Resources {
                     snapshot.records.push(record);
                 }
             }
-            snapshot.to_json()?;
+            snapshot.validate_wire_size()?;
             Ok(snapshot)
         })
     }

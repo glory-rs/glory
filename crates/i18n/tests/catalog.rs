@@ -282,3 +282,37 @@ fn locale_enumeration_uses_canonical_tag_order() {
         "Latin"
     );
 }
+
+#[test]
+fn catalog_is_send_sync_and_formats_concurrently_across_worker_threads() {
+    fn assert_send_sync<T: Send + Sync + Clone>() {}
+    assert_send_sync::<Catalog>();
+
+    let shared = Catalog::new(
+        "en",
+        [
+            ("en", "count = { $n } items"),
+            ("zh-CN", "count = { $n } 项"),
+        ],
+    )
+    .unwrap();
+    let handles = (0..4)
+        .map(|worker| {
+            let catalog = shared.clone();
+            std::thread::spawn(move || {
+                let mut args = Args::new();
+                args.set("n", worker);
+                let lang = if worker % 2 == 0 { "en" } else { "zh-CN" };
+                catalog.format(&locale(lang), "count", Some(&args)).unwrap()
+            })
+        })
+        .collect::<Vec<_>>();
+    for (worker, handle) in handles.into_iter().enumerate() {
+        let formatted = plain(handle.join().unwrap());
+        if worker % 2 == 0 {
+            assert_eq!(formatted, format!("{worker} items"));
+        } else {
+            assert_eq!(formatted, format!("{worker} 项"));
+        }
+    }
+}

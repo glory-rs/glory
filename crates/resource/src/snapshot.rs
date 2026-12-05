@@ -46,6 +46,39 @@ struct Wire {
     records: Vec<Record>,
 }
 
+#[derive(Serialize)]
+struct RefWire<'a> {
+    version: u32,
+    records: &'a [Record],
+}
+
+struct ByteCounter {
+    bytes: usize,
+    limit: usize,
+    overflowed: bool,
+}
+impl std::io::Write for ByteCounter {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        match self
+            .bytes
+            .checked_add(buf.len())
+            .filter(|total| *total <= self.limit)
+        {
+            Some(total) => {
+                self.bytes = total;
+                Ok(buf.len())
+            }
+            None => {
+                self.overflowed = true;
+                Err(std::io::Error::other("snapshot byte limit exceeded"))
+            }
+        }
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
 /// JSON values are decoded only when a resource explicitly binds its name and
 /// schema. Keys are application data, never RuntimeId/NodeId or DOM paths.
 #[derive(Clone, Debug)]
@@ -94,19 +127,47 @@ impl Snapshot {
     }
     pub fn to_json(&self) -> Result<String, Error> {
         self.validate()?;
-        #[derive(Serialize)]
-        struct RefWire<'a> {
-            version: u32,
-            records: &'a [Record],
-        }
-        let json = serde_json::to_string(&RefWire {
-            version: VERSION,
-            records: &self.records,
-        })?;
-        if json.len() > self.limits.bytes {
+        let capacity = self.seeded_bytes.unwrap_or(32).min(self.limits.bytes);
+        let mut buf = Vec::with_capacity(capacity);
+        serde_json::to_writer(
+            &mut buf,
+            &RefWire {
+                version: VERSION,
+                records: &self.records,
+            },
+        )?;
+        if buf.len() > self.limits.bytes {
             return Err(Error::Limit("snapshot bytes"));
         }
-        Ok(json)
+        Ok(String::from_utf8(buf).expect("serde_json emits valid UTF-8"))
+    }
+    pub(crate) fn validate_wire_size(&mut self) -> Result<usize, Error> {
+        self.validate()?;
+        if let Some(bytes) = self.seeded_bytes {
+            if bytes > self.limits.bytes {
+                return Err(Error::Limit("snapshot bytes"));
+            }
+            return Ok(bytes);
+        }
+        let mut counter = ByteCounter {
+            bytes: 0,
+            limit: self.limits.bytes,
+            overflowed: false,
+        };
+        if let Err(error) = serde_json::to_writer(
+            &mut counter,
+            &RefWire {
+                version: VERSION,
+                records: &self.records,
+            },
+        ) {
+            if counter.overflowed {
+                return Err(Error::Limit("snapshot bytes"));
+            }
+            return Err(error.into());
+        }
+        self.seeded_bytes = Some(counter.bytes);
+        Ok(counter.bytes)
     }
     /// Encode prefetched request data. Serializing is explicit: arbitrary Cages
     /// and resources that were not registered never enter the payload.
@@ -127,14 +188,21 @@ impl Snapshot {
         let record = encode(name, schema, key, result)?;
         // Imported and registry-built snapshots can start with existing records.
         // Measure their canonical wire representation once, on the first seed.
-        let previous = match self.seeded_bytes {
-            Some(bytes) => bytes,
-            None => self.to_json()?.len(),
+        let previous = self.validate_wire_size()?;
+        let mut record_counter = ByteCounter {
+            bytes: 0,
+            limit: self.limits.bytes,
+            overflowed: false,
         };
-        let record_bytes = serde_json::to_vec(&record)?.len();
+        if let Err(error) = serde_json::to_writer(&mut record_counter, &record) {
+            if record_counter.overflowed {
+                return Err(Error::Limit("snapshot bytes"));
+            }
+            return Err(error.into());
+        }
         let bytes = previous
             .checked_add(usize::from(!self.records.is_empty()))
-            .and_then(|base| base.checked_add(record_bytes))
+            .and_then(|base| base.checked_add(record_counter.bytes))
             .filter(|bytes| *bytes <= self.limits.bytes)
             .ok_or(Error::Limit("snapshot bytes"))?;
         self.records.push(record);

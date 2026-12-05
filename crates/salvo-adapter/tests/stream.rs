@@ -914,5 +914,33 @@ async fn a_paused_tcp_reader_stops_rendering_then_disconnect_cancels_the_produce
     task.await.unwrap().unwrap();
 }
 
+#[tokio::test]
+async fn sequential_requests_reuse_the_pooled_worker_thread_and_recover_after_panic() {
+    let renderer = StreamRenderer::new(1).unwrap();
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    for _ in 0..3 {
+        let seen = seen.clone();
+        let mut response = renderer
+            .render(page(), move || {
+                seen.lock().unwrap().push(std::thread::current().id());
+                pending_stream(vec![], Default::default())
+            })
+            .await
+            .unwrap();
+        let body = response.take_body().collect().await.unwrap().to_bytes();
+        assert!(String::from_utf8_lossy(&body).contains("\"kind\":\"end\""));
+    }
+    let threads = seen.lock().unwrap().clone();
+    assert_eq!(threads.len(), 3);
+    assert_eq!(threads[0], threads[1]);
+    assert_eq!(threads[1], threads[2]);
+
+    assert!(matches!(
+        renderer.render(page(), || panic!("pooled panic")).await,
+        Err(StreamError::WorkerStopped)
+    ));
+    assert_reusable(&renderer).await;
+}
+
 #[path = "stream/concurrency.rs"]
 mod concurrency;
