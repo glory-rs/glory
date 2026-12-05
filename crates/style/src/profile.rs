@@ -22,9 +22,9 @@ macro_rules! properties {
                 let Style { $($field),+ } = self;
                 [$($field.as_ref().map(|_| Property::$variant)),+].into_iter().flatten()
             }
-            fn property_mask(&self) -> u128 {
+            fn property_mask(&self) -> u64 {
                 let Style { $($field),+ } = self;
-                0u128 $(| (u128::from($field.is_some()) << (Property::$variant as u8)))+
+                0u64 $(| (u64::from($field.is_some()) << (Property::$variant as u8)))+
             }
         }
     };
@@ -179,12 +179,12 @@ pub struct Unsupported {
 /// valid numeric domain; finite enum/unit restrictions can be declared separately.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Support {
-    properties: u128,
-    values: u128,
+    properties: u64,
+    values: u64,
 }
 const _: () = {
-    assert!(Property::ALL.len() <= 128);
-    assert!(Value::ALL.len() <= 128);
+    assert!(Property::ALL.len() <= 64);
+    assert!(Value::ALL.len() <= 64);
 };
 impl Support {
     pub const NONE: Self = Self {
@@ -192,36 +192,36 @@ impl Support {
         values: 0,
     };
     pub const ALL: Self = Self {
-        properties: u128::MAX >> (128 - Property::ALL.len()),
-        values: u128::MAX >> (128 - Value::ALL.len()),
+        properties: u64::MAX >> (64 - Property::ALL.len()),
+        values: u64::MAX >> (64 - Value::ALL.len()),
     };
     pub const fn supports_property(self, property: Property) -> bool {
-        self.properties & (1u128 << property as u8) != 0
+        self.properties & (1u64 << property as u8) != 0
     }
     pub const fn supports_value(self, value: Value) -> bool {
-        self.values & (1u128 << value as u8) != 0
+        self.values & (1u64 << value as u8) != 0
     }
     pub const fn with_property(self, property: Property) -> Self {
         Self {
-            properties: self.properties | (1u128 << property as u8),
+            properties: self.properties | (1u64 << property as u8),
             ..self
         }
     }
     pub const fn without_property(self, property: Property) -> Self {
         Self {
-            properties: self.properties & !(1u128 << property as u8),
+            properties: self.properties & !(1u64 << property as u8),
             ..self
         }
     }
     pub const fn with_value(self, value: Value) -> Self {
         Self {
-            values: self.values | (1u128 << value as u8),
+            values: self.values | (1u64 << value as u8),
             ..self
         }
     }
     pub const fn without_value(self, value: Value) -> Self {
         Self {
-            values: self.values & !(1u128 << value as u8),
+            values: self.values & !(1u64 << value as u8),
             ..self
         }
     }
@@ -612,13 +612,13 @@ mod tests {
     }
 
     #[test]
-    fn canonical_css_keywords_use_u128_masks_with_headroom_and_set_algebra() {
+    fn canonical_css_keywords_use_u64_masks_and_set_algebra() {
         assert_eq!(
             std::mem::size_of::<Support>(),
-            2 * std::mem::size_of::<u128>()
+            2 * std::mem::size_of::<u64>()
         );
-        assert!(Property::ALL.len() <= 128);
-        assert!(Value::ALL.len() >= 64 && Value::ALL.len() <= 128);
+        assert!(Property::ALL.len() <= 64);
+        assert_eq!(Value::ALL.len(), 64);
         let a = Support::NONE
             .with_property(Property::Width)
             .with_value(Value::Px);
