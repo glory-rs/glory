@@ -320,6 +320,11 @@ struct Dom {
     time: f64,
     revision: u64,
     ax_revision: u64,
+    #[cfg(all(
+        feature = "accesskit-base",
+        any(target_os = "windows", target_os = "linux", target_os = "macos")
+    ))]
+    ax_node_revisions: HashMap<NodeId, u64>,
     layouts: u64,
     property_writes: u64,
     resource_wake: Arc<resource_wake::ResourceWake>,
@@ -431,6 +436,11 @@ impl Dom {
             time: 0.0,
             revision: 1,
             ax_revision: 1,
+            #[cfg(all(
+                feature = "accesskit-base",
+                any(target_os = "windows", target_os = "linux", target_os = "macos")
+            ))]
+            ax_node_revisions: HashMap::new(),
             layouts: 0,
             property_writes: 0,
             resource_wake,
@@ -767,6 +777,11 @@ impl Dom {
             }
             #[cfg(feature = "paint")]
             self.motion.remove(child);
+            #[cfg(all(
+                feature = "accesskit-base",
+                any(target_os = "windows", target_os = "linux", target_os = "macos")
+            ))]
+            self.ax_node_revisions.remove(&child);
             if let Some(range) = self.ranges.remove(&child) {
                 if let Some(ready) = range.image.and_then(|image| image.ready) {
                     self.image_ready.remove(&ready);
@@ -851,6 +866,23 @@ impl Dom {
             .revision
             .checked_add(1)
             .expect("Apace visual revision exhausted");
+    }
+    #[cfg(all(
+        feature = "accesskit-base",
+        any(target_os = "windows", target_os = "linux", target_os = "macos")
+    ))]
+    fn ax_node_revision(&self, id: NodeId) -> u64 {
+        self.ax_node_revisions.get(&id).copied().unwrap_or(0)
+    }
+    #[cfg(all(
+        feature = "accesskit-base",
+        any(target_os = "windows", target_os = "linux", target_os = "macos")
+    ))]
+    fn bump_ax_node(&mut self, id: NodeId) {
+        let entry = self.ax_node_revisions.entry(id).or_insert(0);
+        *entry = entry
+            .checked_add(1)
+            .expect("Apace node accessibility revision exhausted");
     }
     fn main(&self, id: NodeId) -> Result<EngineId, Error> {
         self.range(id)?
@@ -1678,6 +1710,13 @@ impl Render for Renderer {
                     None
                 };
                 mapper.apply(std::slice::from_ref(mutation), dom)?;
+                #[cfg(all(
+                    feature = "accesskit-base",
+                    any(target_os = "windows", target_os = "linux", target_os = "macos")
+                ))]
+                if let Mutation::Patch { id, .. } = mutation {
+                    dom.bump_ax_node(*id);
+                }
                 #[cfg(feature = "paint")]
                 match mutation {
                     Mutation::Create { id, .. }
