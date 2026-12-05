@@ -13,6 +13,8 @@ mod plan_fields_tests;
 mod plan_parts_tests;
 #[cfg(all(feature = "routing", target_arch = "wasm32"))]
 pub mod routing;
+#[cfg(any(all(feature = "routing", target_arch = "wasm32"), test))]
+mod routing_queue;
 #[cfg(any(target_arch = "wasm32", test))]
 mod semantic_changes;
 /// Experimental direct HTML template/slot runtime (limited non-editor profile).

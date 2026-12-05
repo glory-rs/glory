@@ -7,26 +7,8 @@ use crate::Result;
 
 pub fn init(manifest: &Path, force: bool, cli_path: Option<&Path>, offline: bool) -> Result<()> {
     let manifest = manifest.canonicalize().map_err(|e| e.to_string())?;
-    let application_root = manifest.parent().ok_or("manifest has no parent")?;
-    let paths = crate::project::Paths::new(&manifest, None, offline)?;
-    let mut metadata = std::process::Command::new("cargo");
-    metadata
-        .current_dir(application_root)
-        .args([
-            "metadata",
-            "--no-deps",
-            "--format-version",
-            "1",
-            "--manifest-path",
-        ])
-        .arg(&manifest);
-    if offline {
-        metadata.arg("--offline");
-    }
-    paths.apply(&mut metadata);
-    let metadata: serde_json::Value =
-        serde_json::from_slice(&crate::project::capture(&mut metadata)?.stdout)
-            .map_err(|e| e.to_string())?;
+    let (_paths, metadata) =
+        crate::project::Paths::new_with_metadata(&manifest, None, offline, false, None)?;
     let root = std::path::PathBuf::from(
         metadata["workspace_root"]
             .as_str()

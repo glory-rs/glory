@@ -125,6 +125,30 @@ fn artifact(
     Err("Cargo did not report the expected application artifact".into())
 }
 
+fn bindgen_executable_name() -> &'static str {
+    if cfg!(windows) {
+        "wasm-bindgen.exe"
+    } else {
+        "wasm-bindgen"
+    }
+}
+
+fn verify_bindgen_executable(executable: &Path, version: &str, project: &Project) -> Result<()> {
+    let mut command = Command::new(executable);
+    command.arg("--version");
+    project.paths.apply(&mut command);
+    let output = project.capture(&mut command)?;
+    let actual = String::from_utf8_lossy(&output.stdout);
+    if actual.trim() != format!("wasm-bindgen {version}") {
+        return Err(format!(
+            "expected wasm-bindgen {version}, found {:?} at {}",
+            actual.trim(),
+            executable.display()
+        ));
+    }
+    Ok(())
+}
+
 fn bindgen(project: &Project, args: &Args) -> Result<PathBuf> {
     let version = project
         .bindgen_version
@@ -134,6 +158,7 @@ fn bindgen(project: &Project, args: &Args) -> Result<PathBuf> {
         path.canonicalize()
             .map_err(|e| format!("{}: {e}", path.display()))?
     } else {
+        let exe_name = bindgen_executable_name();
         let install = project
             .paths
             .root
@@ -141,16 +166,20 @@ fn bindgen(project: &Project, args: &Args) -> Result<PathBuf> {
             .join("wasm-bindgen")
             .join(version)
             .join(&project.rust_host);
-        let executable = install.join("bin").join(if cfg!(windows) {
-            "wasm-bindgen.exe"
+        let executable = install.join("bin").join(exe_name);
+        if executable.exists() {
+            executable
         } else {
-            "wasm-bindgen"
-        });
-        if !executable.exists() {
+            let cargo_bin = project.paths.cargo_home.join("bin").join(exe_name);
+            if cargo_bin.exists() && verify_bindgen_executable(&cargo_bin, version, project).is_ok()
+            {
+                return Ok(cargo_bin);
+            }
             if args.offline {
                 return Err(format!(
-                    "wasm-bindgen {version} is not installed in {}; run once without --offline",
-                    install.display()
+                    "wasm-bindgen {version} is not installed in {} or {}; run once without --offline",
+                    install.display(),
+                    cargo_bin.display()
                 ));
             }
             let mut command = project.cargo();
@@ -168,21 +197,10 @@ fn bindgen(project: &Project, args: &Args) -> Result<PathBuf> {
                 .arg(&install)
                 .env("CARGO_TARGET_DIR", project.paths.root.join("tool-build"));
             project.status(&mut command)?;
+            executable
         }
-        executable
     };
-    let mut command = Command::new(&executable);
-    command.arg("--version");
-    project.paths.apply(&mut command);
-    let output = project.capture(&mut command)?;
-    let actual = String::from_utf8_lossy(&output.stdout);
-    if actual.trim() != format!("wasm-bindgen {version}") {
-        return Err(format!(
-            "expected wasm-bindgen {version}, found {:?} at {}",
-            actual.trim(),
-            executable.display()
-        ));
-    }
+    verify_bindgen_executable(&executable, version, project)?;
     Ok(executable)
 }
 
@@ -505,5 +523,47 @@ mod tests {
         assert!(remove_owned(&second.0.join("keep"), &first.0).is_err());
         assert!(publish(&first.0, &second.0.join("replacement"), &first.0).is_err());
         assert!(second.0.join("keep/data").exists());
+    }
+
+    #[test]
+    fn bindgen_reuses_matching_cargo_home_binary_and_rejects_version_mismatch_offline() {
+        let scratch = crate::test_support::Scratch::new();
+        let mut project = scratch.project(Platform::Web);
+        project.bindgen_version = Some("0.2.130".into());
+        project.paths.cargo_home = scratch.0.join("cargo-home");
+        fs::create_dir_all(project.paths.cargo_home.join("bin")).unwrap();
+
+        let mut args = Args::parse(["build".into(), "--offline".into()]).unwrap();
+        args.offline = true;
+        // Missing in both project-local tools and CARGO_HOME/bin fails offline.
+        assert!(bindgen(&project, &args).is_err());
+
+        // Compile a tiny stub binary into CARGO_HOME/bin/wasm-bindgen[.exe].
+        let stub_src = scratch.0.join("stub_bindgen.rs");
+        fs::write(
+            &stub_src,
+            r#"fn main() { println!("wasm-bindgen 0.2.130"); }"#,
+        )
+        .unwrap();
+        let cargo_bin = project
+            .paths
+            .cargo_home
+            .join("bin")
+            .join(bindgen_executable_name());
+        assert!(
+            Command::new("rustc")
+                .arg(&stub_src)
+                .arg("-o")
+                .arg(&cargo_bin)
+                .status()
+                .unwrap()
+                .success()
+        );
+
+        assert_eq!(bindgen(&project, &args).unwrap(), cargo_bin);
+
+        // A mismatched version in CARGO_HOME/bin is never silently accepted.
+        project.bindgen_version = Some("0.2.999".into());
+        assert!(bindgen(&project, &args).is_err());
     }
 }
