@@ -8,13 +8,14 @@
 //! edits relocate it through the optional indexed `locate` callback; without
 //! that callback only its old index and the current window can be searched.
 
+mod builder;
 mod cache;
 mod layout;
 mod measure;
 mod navigation;
 mod scroll;
 mod widget;
-pub use widget::{List, ListStats, list};
+pub use builder::{List, ListStats, list};
 
 pub use cache::{Cache, ReconcileStats, RowHost};
 pub use layout::{Anchor, Heights, Layout, Window};
