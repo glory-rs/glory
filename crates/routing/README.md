@@ -80,7 +80,12 @@ host's observation boundary to navigate.
 
 glory::web::routing::launch_with owns BrowserHistory listeners with its WebApp.
 hydrate_with validates a Bootstrap and adopts the server's initial route before
-processing a newer browser address. Use the same page factories on both sides.
+processing a newer browser address. `read_bootstrap` reads an inert
+`application/x-glory-route` `<script>` element non-destructively, while
+`launch_resources_with` and `hydrate_resources_with` pair routed mounting/adoption
+with an explicit `glory_resource::Resources` context (removing the resource data
+block only after adoption and history attachment succeed). Use the same page
+factories on both sides.
 
 `routing::link_with(scope, router, location, on_result)?` composes the portable
 Link and keeps a real href. It runs synchronous guards immediately and queues
