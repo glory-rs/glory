@@ -75,7 +75,7 @@ pub fn build(project: &Project, args: &Args) -> Result<Built> {
                 .file_stem()
                 .and_then(|stem| stem.to_str())
                 .ok_or("WASM artifact has no UTF-8 name")?;
-            fs::write(stage.join("index.html"), format!("<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"></head><body><main id=\"app\"></main><script type=\"module\">import init from './{stem}.js';init();</script></body></html>")).map_err(|e| e.to_string())?;
+            fs::write(stage.join("index.html"), format!("<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"></head><body><main id=\"app\"></main><script type=\"module\">import init from '/{stem}.js';init();</script></body></html>")).map_err(|e| e.to_string())?;
         }
         if args.release {
             crate::compression::compress(&stage)?;

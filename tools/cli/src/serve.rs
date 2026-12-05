@@ -365,8 +365,18 @@ fn respond(
         }
     };
     let canonical_root = root.canonicalize().map_err(|e| e.to_string())?;
+    let mut spa_fallback = false;
     let file = match root.join(&relative).canonicalize() {
         Ok(file) if file.starts_with(&canonical_root) && file.is_file() => file,
+        _ if accepts_spa_fallback(request, &relative) => {
+            match canonical_root.join("index.html").canonicalize() {
+                Ok(index) if index.starts_with(&canonical_root) && index.is_file() => {
+                    spa_fallback = true;
+                    index
+                }
+                _ => return reply(stream, "404 Not Found", "text/plain", b"not found", head),
+            }
+        }
         _ => return reply(stream, "404 Not Found", "text/plain", b"not found", head),
     };
     let accept_encoding = request
@@ -383,7 +393,9 @@ fn respond(
     let compressed = Path::new(&compressed_name)
         .canonicalize()
         .ok()
-        .filter(|path| !reload && path.starts_with(&canonical_root) && path.is_file());
+        .filter(|path| {
+            !reload && !spa_fallback && path.starts_with(&canonical_root) && path.is_file()
+        });
     let gzip = match crate::compression::negotiate(&accept_encoding, compressed.is_some()) {
         Ok(gzip) => gzip,
         Err(_) => {
@@ -420,17 +432,25 @@ fn respond(
         "woff2" => "font/woff2",
         _ => "application/octet-stream",
     };
-    if reload
+    if (reload || spa_fallback)
         && file
             .extension()
             .is_some_and(|extension| extension == "html")
         && let Ok(html) = std::str::from_utf8(&body)
     {
-        let script = format!(
-            "<script type=\"module\" src=\"/__glory_dev/reload.js?revision={revision}\"></script>"
-        );
-        let position = html.rfind("</body>").unwrap_or(html.len());
-        body = format!("{}{script}{}", &html[..position], &html[position..]).into_bytes();
+        let mut rewritten = if spa_fallback {
+            inject_root_base(html)
+        } else {
+            html.to_owned()
+        };
+        if reload {
+            let script = format!(
+                "<script type=\"module\" src=\"/__glory_dev/reload.js?revision={revision}\"></script>"
+            );
+            let position = rewritten.rfind("</body>").unwrap_or(rewritten.len());
+            rewritten.insert_str(position, &script);
+        }
+        body = rewritten.into_bytes();
     }
     reply_encoded(stream, "200 OK", kind, &body, head, gzip)
 }
@@ -546,6 +566,338 @@ fn reply_encoded(
         stream.write_all(body).map_err(|e| e.to_string())?;
     }
     Ok(())
+}
+
+struct HtmlInsertionScan {
+    has_effective_base_href: bool,
+    head_end: Option<usize>,
+    html_end: Option<usize>,
+    doctype_end: Option<usize>,
+}
+
+struct StartTag<'a> {
+    name: &'a str,
+    end: usize,
+    has_effective_href: bool,
+}
+
+fn is_html_space(byte: u8) -> bool {
+    matches!(byte, b' ' | b'\t' | b'\n' | b'\r' | 0x0c)
+}
+
+fn find_declaration_or_tag_close(bytes: &[u8], mut index: usize) -> Option<usize> {
+    let mut quote = None;
+    while index < bytes.len() {
+        let byte = bytes[index];
+        match quote {
+            Some(delim) if byte == delim => quote = None,
+            Some(_) => {}
+            None if byte == b'"' || byte == b'\'' => quote = Some(byte),
+            None if byte == b'>' => return Some(index + 1),
+            None => {}
+        }
+        index += 1;
+    }
+    None
+}
+
+fn parse_start_tag(html: &str, start: usize) -> Option<StartTag<'_>> {
+    let bytes = html.as_bytes();
+    let name_start = start + 1;
+    let mut index = name_start;
+    while index < bytes.len()
+        && !is_html_space(bytes[index])
+        && bytes[index] != b'/'
+        && bytes[index] != b'>'
+    {
+        index += 1;
+    }
+    let name = &html[name_start..index];
+    let is_base = name.eq_ignore_ascii_case("base");
+    let mut seen_href = false;
+    let mut has_effective_href = false;
+
+    while index < bytes.len() {
+        while index < bytes.len() && (is_html_space(bytes[index]) || bytes[index] == b'/') {
+            index += 1;
+        }
+        if index >= bytes.len() {
+            return None;
+        }
+        if bytes[index] == b'>' {
+            return Some(StartTag {
+                name,
+                end: index + 1,
+                has_effective_href,
+            });
+        }
+
+        let attr_start = index;
+        while index < bytes.len()
+            && !is_html_space(bytes[index])
+            && !matches!(bytes[index], b'=' | b'/' | b'>')
+        {
+            index += 1;
+        }
+        let attr_name = &html[attr_start..index];
+        while index < bytes.len() && is_html_space(bytes[index]) {
+            index += 1;
+        }
+
+        let attr_value = if bytes.get(index) == Some(&b'=') {
+            index += 1;
+            while index < bytes.len() && is_html_space(bytes[index]) {
+                index += 1;
+            }
+            match bytes.get(index).copied() {
+                Some(quote @ (b'"' | b'\'')) => {
+                    index += 1;
+                    let value_start = index;
+                    while index < bytes.len() && bytes[index] != quote {
+                        index += 1;
+                    }
+                    if index >= bytes.len() {
+                        return None;
+                    }
+                    let value = &html[value_start..index];
+                    index += 1;
+                    value
+                }
+                Some(_) => {
+                    let value_start = index;
+                    while index < bytes.len()
+                        && !is_html_space(bytes[index])
+                        && bytes[index] != b'>'
+                    {
+                        index += 1;
+                    }
+                    &html[value_start..index]
+                }
+                None => return None,
+            }
+        } else {
+            ""
+        };
+
+        if is_base && attr_name.eq_ignore_ascii_case("href") && !seen_href {
+            seen_href = true;
+            has_effective_href = !attr_value
+                .trim_matches(|ch: char| ch.is_ascii_whitespace())
+                .is_empty();
+        }
+    }
+    None
+}
+
+fn is_raw_text_tag(name: &str) -> bool {
+    [
+        "script", "style", "title", "textarea", "xmp", "iframe", "noembed", "noframes", "noscript",
+    ]
+    .iter()
+    .any(|candidate| name.eq_ignore_ascii_case(candidate))
+}
+
+fn skip_raw_text_element(bytes: &[u8], mut index: usize, tag_name: &str) -> usize {
+    let name_len = tag_name.len();
+    while index < bytes.len() {
+        if bytes[index] == b'<'
+            && bytes.get(index + 1) == Some(&b'/')
+            && bytes
+                .get(index + 2..index + 2 + name_len)
+                .is_some_and(|slice| slice.eq_ignore_ascii_case(tag_name.as_bytes()))
+            && bytes
+                .get(index + 2 + name_len)
+                .is_some_and(|&byte| is_html_space(byte) || byte == b'/' || byte == b'>')
+        {
+            return bytes[index + 2 + name_len..]
+                .iter()
+                .position(|&byte| byte == b'>')
+                .map_or(bytes.len(), |close| index + 2 + name_len + close + 1);
+        }
+        index += 1;
+    }
+    bytes.len()
+}
+
+fn scan_html_for_base(html: &str) -> HtmlInsertionScan {
+    let bytes = html.as_bytes();
+    let mut scan = HtmlInsertionScan {
+        has_effective_base_href: false,
+        head_end: None,
+        html_end: None,
+        doctype_end: None,
+    };
+    let mut template_depth = 0usize;
+    let mut index = 0usize;
+
+    while index < bytes.len() {
+        if bytes[index] != b'<' {
+            index += 1;
+            continue;
+        }
+        if bytes[index..].starts_with(b"<!-->") {
+            index += 5;
+            continue;
+        }
+        if bytes[index..].starts_with(b"<!--->") {
+            index += 6;
+            continue;
+        }
+        if bytes[index..].starts_with(b"<!--") {
+            index = bytes[index + 4..]
+                .windows(3)
+                .position(|window| window == b"-->")
+                .map_or(bytes.len(), |end| index + 4 + end + 3);
+            continue;
+        }
+        if bytes[index..].starts_with(b"<![CDATA[") {
+            index = bytes[index + 9..]
+                .windows(3)
+                .position(|window| window == b"]]>")
+                .map_or(bytes.len(), |end| index + 9 + end + 3);
+            continue;
+        }
+        if bytes.get(index + 1) == Some(&b'!') {
+            let decl_start = index + 2;
+            let is_doctype = bytes
+                .get(decl_start..decl_start + 7)
+                .is_some_and(|slice| slice.eq_ignore_ascii_case(b"doctype"))
+                && bytes
+                    .get(decl_start + 7)
+                    .is_some_and(|&byte| is_html_space(byte) || byte == b'>');
+            if is_doctype {
+                if let Some(end) = find_declaration_or_tag_close(bytes, decl_start + 7) {
+                    if template_depth == 0 && scan.doctype_end.is_none() {
+                        scan.doctype_end = Some(end);
+                    }
+                    index = end;
+                } else {
+                    index = bytes.len();
+                }
+            } else {
+                index = bytes[decl_start..]
+                    .iter()
+                    .position(|&byte| byte == b'>')
+                    .map_or(bytes.len(), |close| decl_start + close + 1);
+            }
+            continue;
+        }
+        if bytes.get(index + 1) == Some(&b'?') {
+            index = bytes[index + 2..]
+                .iter()
+                .position(|&byte| byte == b'>')
+                .map_or(bytes.len(), |close| index + 2 + close + 1);
+            continue;
+        }
+        if bytes.get(index + 1) == Some(&b'/') {
+            if bytes.get(index + 2).is_some_and(u8::is_ascii_alphabetic) {
+                let name_start = index + 2;
+                let mut name_end = name_start;
+                while name_end < bytes.len()
+                    && !is_html_space(bytes[name_end])
+                    && bytes[name_end] != b'/'
+                    && bytes[name_end] != b'>'
+                {
+                    name_end += 1;
+                }
+                if html[name_start..name_end].eq_ignore_ascii_case("template") {
+                    template_depth = template_depth.saturating_sub(1);
+                }
+                index = find_declaration_or_tag_close(bytes, name_end).unwrap_or(bytes.len());
+            } else {
+                index = bytes[index + 2..]
+                    .iter()
+                    .position(|&byte| byte == b'>')
+                    .map_or(bytes.len(), |close| index + 2 + close + 1);
+            }
+            continue;
+        }
+        if bytes.get(index + 1).is_some_and(u8::is_ascii_alphabetic) {
+            let Some(tag) = parse_start_tag(html, index) else {
+                break;
+            };
+            if tag.name.eq_ignore_ascii_case("template") {
+                template_depth += 1;
+                index = tag.end;
+                continue;
+            }
+            if template_depth == 0 {
+                if tag.name.eq_ignore_ascii_case("base") && tag.has_effective_href {
+                    scan.has_effective_base_href = true;
+                    return scan;
+                }
+                if tag.name.eq_ignore_ascii_case("head") && scan.head_end.is_none() {
+                    scan.head_end = Some(tag.end);
+                } else if tag.name.eq_ignore_ascii_case("html") && scan.html_end.is_none() {
+                    scan.html_end = Some(tag.end);
+                }
+            }
+            if is_raw_text_tag(tag.name) {
+                index = skip_raw_text_element(bytes, tag.end, tag.name);
+            } else {
+                index = tag.end;
+            }
+            continue;
+        }
+        index += 1;
+    }
+
+    scan
+}
+
+fn inject_root_base(html: &str) -> String {
+    let scan = scan_html_for_base(html);
+    if scan.has_effective_base_href {
+        return html.to_owned();
+    }
+    if let Some(position) = scan.head_end {
+        return format!(
+            "{}<base href=\"/\">{}",
+            &html[..position],
+            &html[position..]
+        );
+    }
+    let position = scan.html_end.or(scan.doctype_end).unwrap_or(0);
+    format!(
+        "{}<head><base href=\"/\"></head>{}",
+        &html[..position],
+        &html[position..]
+    )
+}
+
+fn accepts_spa_fallback(request: &str, relative: &Path) -> bool {
+    if relative.extension().is_some() {
+        return false;
+    }
+    let accepts = request
+        .lines()
+        .skip(1)
+        .take_while(|line| !line.is_empty())
+        .filter_map(|line| line.split_once(':'))
+        .filter(|(name, _)| name.eq_ignore_ascii_case("accept"))
+        .map(|(_, value)| value.trim())
+        .collect::<Vec<_>>();
+    if accepts.is_empty() {
+        return true;
+    }
+    accepts
+        .iter()
+        .flat_map(|header| header.split(','))
+        .any(|item| {
+            let mut parts = item.split(';').map(str::trim);
+            let mime = parts.next().unwrap_or_default();
+            let zero_weight = parts.any(|param| {
+                param
+                    .strip_prefix("q=")
+                    .or_else(|| param.strip_prefix("Q="))
+                    .and_then(|q| q.parse::<f32>().ok())
+                    == Some(0.0)
+            });
+            !zero_weight
+                && (mime.eq_ignore_ascii_case("text/html")
+                    || mime.eq_ignore_ascii_case("application/xhtml+xml")
+                    || mime == "*/*")
+        })
 }
 
 fn decode_path(path: &str) -> Result<PathBuf> {
@@ -957,5 +1309,93 @@ mod tests {
                 .expect("response must expire")
                 .contains("HTTP phase deadline")
         );
+    }
+
+    #[test]
+    fn spa_routes_fall_back_to_index_html_while_missing_assets_and_api_accepts_stay_404() {
+        let root = crate::test_support::Scratch::new();
+        let html = "<html><head><link rel=\"stylesheet\" href=\"./theme.css\"></head><body>spa-shell<script type=\"module\">import init from './app.js';init();</script></body></html>";
+        root.write("index.html", html);
+        root.write("app.js", "export default function init() {}");
+        root.write("app.wasm", "wasm-bytes");
+
+        for headers in ["", "Accept: text/html,application/xhtml+xml,*/*;q=0.8\r\n"] {
+            let response = String::from_utf8(request(
+                &root.0,
+                format!(
+                    "GET /users/42/profile HTTP/1.1\r\nHost: localhost:{{port}}\r\n{headers}\r\n"
+                )
+                .as_bytes(),
+                true,
+            ))
+            .unwrap();
+            assert!(response.starts_with("HTTP/1.1 200 OK\r\n"));
+            assert!(response.contains("<head><base href=\"/\"><link rel=\"stylesheet\""));
+            assert!(response.contains("spa-shell"));
+            assert!(response.contains("/__glory_dev/reload.js"));
+        }
+        assert_eq!(
+            std::fs::read_to_string(root.0.join("index.html")).unwrap(),
+            html
+        );
+        let bootstrap = String::from_utf8(request(
+            &root.0,
+            b"GET /app.js HTTP/1.1\r\nHost: localhost:{port}\r\n\r\n",
+            true,
+        ))
+        .unwrap();
+        assert!(bootstrap.starts_with("HTTP/1.1 200 OK\r\n"));
+        assert!(bootstrap.contains("export default function init() {}"));
+        assert_eq!(
+            inject_root_base("<!doctype html><html><body><header>Title</header></body></html>"),
+            "<!doctype html><html><head><base href=\"/\"></head><body><header>Title</header></body></html>"
+        );
+        assert_eq!(
+            inject_root_base(
+                "<html><head><base target=\"_blank\"><script type=\"module\" src=\"./app.js\"></script></head></html>"
+            ),
+            "<html><head><base href=\"/\"><base target=\"_blank\"><script type=\"module\" src=\"./app.js\"></script></head></html>"
+        );
+        assert_eq!(
+            inject_root_base(
+                "<!-- <head><base href=\"/\"></head> --><html><head><script type=\"module\" src=\"./app.js\"></script></head></html>"
+            ),
+            "<!-- <head><base href=\"/\"></head> --><html><head><base href=\"/\"><script type=\"module\" src=\"./app.js\"></script></head></html>"
+        );
+        assert_eq!(
+            inject_root_base(
+                "<html><head><title><base href=\"/\"></title><base href=\"\"></head></html>"
+            ),
+            "<html><head><base href=\"/\"><title><base href=\"/\"></title><base href=\"\"></head></html>"
+        );
+        for existing in [
+            "<html><head><base href=\"/\"></head></html>",
+            "<html><head><base target=\"_blank\" HREF = '/sub/' ></head></html>",
+            "<html><head><base href=/sub/></head></html>",
+        ] {
+            assert_eq!(inject_root_base(existing), existing);
+        }
+
+        let target_only = "<html><head><base target=\"_blank\"></head><body><script type=\"module\">import init from './app.js';init();</script></body></html>";
+        root.write("index.html", target_only);
+        let nested_target_only = String::from_utf8(request(
+            &root.0,
+            b"GET /users/42/profile HTTP/1.1\r\nHost: localhost:{port}\r\n\r\n",
+            true,
+        ))
+        .unwrap();
+        assert!(nested_target_only.starts_with("HTTP/1.1 200 OK\r\n"));
+        assert!(
+            nested_target_only.contains("<head><base href=\"/\"><base target=\"_blank\"></head>")
+        );
+
+        for req in [
+            "GET /missing.wasm HTTP/1.1\r\nHost: localhost:{port}\r\nAccept: */*\r\n\r\n",
+            "GET /missing.js HTTP/1.1\r\nHost: localhost:{port}\r\nAccept: text/html\r\n\r\n",
+            "GET /api/users HTTP/1.1\r\nHost: localhost:{port}\r\nAccept: application/json\r\n\r\n",
+        ] {
+            let response = request(&root.0, req.as_bytes(), true);
+            assert!(response.starts_with(b"HTTP/1.1 404 Not Found\r\n"), "{req}");
+        }
     }
 }
