@@ -358,6 +358,69 @@ fn server_list_builds_only_a_window_and_document_metadata_is_escaped() {
 }
 
 #[test]
+fn document_stylesheets_allow_relative_and_http_https_urls_only_before_mounting_body() {
+    use std::{cell::Cell, rc::Rc};
+
+    for href in [
+        "/style.css?a=1&b=2",
+        "assets/main.css?v=http:1#top",
+        "./theme.css",
+        "../theme.css",
+        "//cdn.example.test/app.css",
+        "https://cdn.example.test/app.css",
+        "HTTP://cdn.example.test/app.css",
+    ] {
+        let document = glory_ssr::Document {
+            stylesheets: vec![href.into()],
+            ..Default::default()
+        };
+        assert!(document.opening_html().is_ok(), "{href:?}");
+    }
+
+    for href in [
+        "",
+        "#fragment",
+        "//",
+        "javascript:alert(1)",
+        "JaVaScRiPt:alert(1)",
+        "data:text/css,body{display:none}",
+        "mailto:ops@example.test",
+        "file:///etc/passwd",
+        "http:",
+        "https://",
+        "http:app.css",
+        "\\evil.example.test/app.css",
+        " /style.css",
+        "/style.css\n",
+        "/style.css\0",
+    ] {
+        let built = Rc::new(Cell::new(false));
+        struct Probe(Rc<Cell<bool>>);
+        impl glory_ui::Widget for Probe {
+            fn build(&mut self, scope: &glory_ui::Scope) -> glory_ui::Result {
+                self.0.set(true);
+                text().content("body").build(scope)
+            }
+        }
+        let document = glory_ssr::Document {
+            stylesheets: vec![href.into()],
+            ..Default::default()
+        };
+        assert!(
+            matches!(
+                glory_ssr::render_document(Probe(built.clone()), &document),
+                Err(glory_ui::Error::Render(Error::InvalidProps(_)))
+            ),
+            "{href:?}"
+        );
+        assert!(
+            !built.get(),
+            "widget mounted for invalid stylesheet {href:?}"
+        );
+    }
+}
+
+#[test]
 fn empty_commits_preserve_the_query_watermark_and_snapshots_skip_suspended_anchors() {
     use glory_render::{Input, Query, QueryToken};
     let runtime = RuntimeId::new();

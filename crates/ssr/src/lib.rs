@@ -193,13 +193,41 @@ pub fn render_document(widget: impl Widget, document: &Document) -> glory_ui::Re
     html.push_str("</body></html>");
     Ok(html)
 }
+fn validate_stylesheet_href(href: &str) -> Result<(), Error> {
+    let invalid =
+        || Error::InvalidProps("stylesheet href requires a non-empty relative or http/https URL");
+    if href.is_empty()
+        || href.starts_with('#')
+        || (href.starts_with("//") && href.len() <= 2)
+        || href.contains('\\')
+        || href.chars().any(|ch| ch.is_control() || ch.is_whitespace())
+    {
+        return Err(invalid());
+    }
+    let prefix = href.split(['/', '?', '#']).next().unwrap_or_default();
+    if let Some((scheme, _)) = prefix.split_once(':') {
+        let (_, rest) = href.split_once(':').unwrap_or_default();
+        let valid = (scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https"))
+            && rest.starts_with("//")
+            && rest.len() > 2;
+        if !valid {
+            return Err(invalid());
+        }
+    }
+    Ok(())
+}
+
 impl Document {
     /// Shared document prefix for complete and progressive HTML responses.
     /// Validates styles before mounting UI; append body content and closing tags.
     pub fn opening_html(&self) -> glory_ui::Result<String> {
         let document = self;
-        // Validate all sheets before constructing widgets or executing business
-        // factories. Compiling assets must not partially mount a failed request.
+        // Validate all sheets and stylesheet URLs before constructing widgets or
+        // executing business factories. Compiling assets must not partially mount
+        // a failed request.
+        for href in &document.stylesheets {
+            validate_stylesheet_href(href)?;
+        }
         #[cfg(feature = "css")]
         let css = document
             .sheets
