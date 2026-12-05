@@ -86,7 +86,9 @@ pub(super) fn capture(
         });
     }
     let value = glory_render::normalize_text(&raw, false).into_owned();
-    let Ok(selection) = selection(control.as_ref()) else {
+    let Ok(selection) =
+        selection(control.as_ref()).and_then(|selection| selection.remap_single_line(&raw))
+    else {
         return Ok(InputEdit::Rejected {
             revision,
             reason: InputEditRejection::SelectionUnavailable,

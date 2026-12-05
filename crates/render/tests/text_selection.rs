@@ -118,3 +118,44 @@ fn unicode_selection_converts_utf16_without_splitting_surrogates_or_allocating_a
         );
     }
 }
+
+#[test]
+fn single_line_selection_remaps_stripped_line_breaks_without_losing_surrogate_checks() {
+    for (raw, start, end, expected_start, expected_end) in [
+        ("hello\nworld", 11, 11, 10, 10),
+        ("ab\r\ncd", 2, 5, 2, 3),
+        ("A😀\n\0B", 0, 6, 0, 5),
+        ("A😀\r\nB", 4, 6, 3, 4),
+        ("plain", 1, 4, 1, 4),
+    ] {
+        let normalized = normalize_text(raw, false);
+        let remapped = TextSelection {
+            start,
+            end,
+            direction: SelectionDirection::Backward,
+        }
+        .remap_single_line(raw)
+        .unwrap();
+        assert_eq!(
+            (remapped.start, remapped.end),
+            (expected_start, expected_end)
+        );
+        assert_eq!(remapped.direction, SelectionDirection::Backward);
+        remapped
+            .validate(normalized.encode_utf16().count())
+            .unwrap();
+        remapped.byte_range(&normalized).unwrap();
+    }
+
+    for (start, end) in [(2, 2), (0, 7), (4, 2)] {
+        assert!(
+            TextSelection {
+                start,
+                end,
+                ..Default::default()
+            }
+            .remap_single_line("A😀\nB")
+            .is_err()
+        );
+    }
+}

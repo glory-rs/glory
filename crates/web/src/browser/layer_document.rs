@@ -27,6 +27,7 @@ struct State {
     scroll: Option<ScrollLock>,
 }
 pub(in crate::browser) struct DocumentLayers {
+    self_weak: Weak<Self>,
     document: Document,
     apps: RefCell<Vec<Weak<Dom>>>,
     standalone_count: Cell<usize>,
@@ -112,11 +113,12 @@ impl SavedStyle {
 }
 struct ScrollLock {
     styles: Vec<SavedStyle>,
+    _listeners: [super::super::events::Listener; 2],
     x: f64,
     y: f64,
 }
 impl ScrollLock {
-    fn acquire(document: &Document) -> Result<Self, Error> {
+    fn acquire(document: &Document, coordinator: &Weak<DocumentLayers>) -> Result<Self, Error> {
         let window = document
             .default_view()
             .ok_or(Error::Unsupported("layer document window"))?;
@@ -131,8 +133,10 @@ impl ScrollLock {
             .as_f64()
             .unwrap_or(0.);
         let gutter = (width - f64::from(html.client_width())).max(0.);
+        let listeners = super::super::events::modal_scroll_listeners(document, coordinator)?;
         let mut lock = Self {
             styles: Vec::new(),
+            _listeners: listeners,
             x,
             y,
         };
@@ -199,7 +203,8 @@ impl DocumentLayers {
         if let Some(found) = found {
             found
         } else {
-            let created = Rc::new(Self {
+            let created = Rc::new_cyclic(|self_weak| Self {
+                self_weak: self_weak.clone(),
                 document: document.clone(),
                 apps: RefCell::default(),
                 standalone_count: Cell::new(0),
@@ -433,7 +438,7 @@ impl DocumentLayers {
                 }
             }
             if state.scroll.is_none() {
-                state.scroll = Some(ScrollLock::acquire(&self.document)?)
+                state.scroll = Some(ScrollLock::acquire(&self.document, &self.self_weak)?)
             }
         } else if let Some(lock) = state.scroll.take() {
             lock.release(&self.document)
