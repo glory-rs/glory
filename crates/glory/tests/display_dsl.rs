@@ -317,7 +317,7 @@ fn anchor_href_and_route_marker_work_across_template_view_and_ssr_and_reject_uns
 
     let app = glory::App::memory();
     let target = app.scope().cage("/initial".to_owned());
-    let dynamic = target.clone();
+    let dynamic = target;
     app.mount(renamed::view! {
         <div>
             <a href="/static" data-glory-route>"Static"</a>
