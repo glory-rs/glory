@@ -829,6 +829,7 @@ fn huge_fixed_and_measured_lists_bound_real_http_jobs_and_image_history() {
 #[test]
 fn https_rejects_a_well_formed_untrusted_certificate() {
     let certified = rcgen::generate_simple_self_signed(vec!["localhost".into()]).unwrap();
+    #[allow(deprecated)]
     let tls = rustls::ServerConfig::builder_with_provider(Arc::new(
         rustls::crypto::ring::default_provider(),
     ))
