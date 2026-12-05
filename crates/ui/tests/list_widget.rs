@@ -2438,3 +2438,82 @@ fn an_oversized_resize_releases_rows_and_tasks_and_a_valid_resize_recovers() {
     app.clear().unwrap();
     assert_eq!(created.get(), cancelled.get());
 }
+
+#[test]
+fn single_adaptive_row_resize_updates_only_following_rows_in_window() {
+    use glory_render::Mutation;
+
+    let (app, observed) = app();
+    app.mount(
+        list(
+            20usize,
+            |index| index,
+            |_, key| text().content(key.to_string()),
+        )
+        .height(240.0)
+        .overscan(0)
+        .measure(24.0),
+    )
+    .unwrap();
+    let mounted = rows(&app);
+    assert_eq!(mounted.len(), 10);
+
+    // Resize row 5 from 24px to 48px: rows 0..=8 remain in the 240px window,
+    // rows 0..=5 keep their exact offsets without style patches, and only rows
+    // 6, 7, and 8 receive `Patch::Style` updates (+1 `Patch::Style` on list body).
+    observed.borrow_mut().mutations.clear();
+    let before = app.runtime_stats();
+    app.dispatch(
+        mounted[5],
+        Event::Resize {
+            size: Rect {
+                width: 800.0,
+                height: 48.0,
+                ..Rect::default()
+            },
+            viewport: Rect::default(),
+        },
+    )
+    .unwrap();
+    let after = app.runtime_stats();
+    assert!(
+        after.derived_runs - before.derived_runs <= 1,
+        "expected zero per-row style bond evaluations; derived delta={}",
+        after.derived_runs - before.derived_runs
+    );
+    let patched_rows: Vec<_> = observed
+        .borrow()
+        .mutations
+        .iter()
+        .filter_map(|mutation| match mutation {
+            Mutation::Patch {
+                id,
+                patch: glory_render::Patch::Style(_),
+            } if mounted.contains(id) => Some(*id),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(patched_rows, vec![mounted[6], mounted[7], mounted[8]]);
+
+    let top_of = |row_node| {
+        app.tree()
+            .node(row_node)
+            .unwrap()
+            .descriptor
+            .view()
+            .style
+            .top
+    };
+    assert_eq!(
+        top_of(mounted[5]),
+        Some(glory_render::style::Length::Px(120.0))
+    );
+    assert_eq!(
+        top_of(mounted[6]),
+        Some(glory_render::style::Length::Px(168.0))
+    );
+    assert_eq!(
+        top_of(mounted[8]),
+        Some(glory_render::style::Length::Px(216.0))
+    );
+}

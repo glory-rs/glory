@@ -1,4 +1,4 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::hash::Hash;
 use std::ops::Range;
@@ -208,15 +208,30 @@ struct ScrollState {
     ack: Option<glory_render::ScrollAck>,
     revision: Option<u64>,
     restore_sequence: u64,
+    display_origin: f64,
 }
 struct ExpectedScroll {
     requested: f64,
     projected: f64,
 }
+fn row_style(offset: f64, height: f64, adaptive: bool) -> Style {
+    let mut style = Style::new()
+        .position(Position::Absolute)
+        .top(Length::Px(offset))
+        .left(Length::Px(0.0))
+        .width(Length::Percent(100.0));
+    if adaptive {
+        style.min_height = Some(Length::Px(1.0));
+    } else {
+        style.height = Some(Length::Px(height));
+    }
+    style
+}
 struct Row {
     mounted: Mounted,
     data: Scope,
     index: Cage<usize>,
+    applied_offset: Cell<f64>,
     item: ItemPosition,
 }
 struct Rows<K> {
@@ -226,13 +241,26 @@ struct Rows<K> {
     start: usize,
     count: usize,
     render: RenderRow<K>,
-    origin: Cage<f64>,
+    origin: f64,
     height: f64,
     adaptive: bool,
     measurements: Rc<RefCell<Measurements<K>>>,
-    geometry: Cage<u64>,
     measured: Cage<u64>,
     error: Option<UiError>,
+}
+impl<K> Rows<K> {
+    fn row_top(&self, index: usize) -> f64 {
+        if self.adaptive {
+            self.measurements
+                .borrow()
+                .layout
+                .heights()
+                .prefix(index)
+                .expect("live row index")
+        } else {
+            index as f64 * self.height
+        }
+    }
 }
 impl<K: Clone + Eq + Hash + 'static> RowHost for Rows<K> {
     type Key = K;
@@ -244,37 +272,8 @@ impl<K: Clone + Eq + Hash + 'static> RowHost for Rows<K> {
         let row = (|| {
             let data = self.parent.upgrade().ok_or(UiError::Gone)?.child()?;
             let index = data.cage(index);
-            let origin = self.origin;
-            let height = self.height;
-            let adaptive = self.adaptive;
-            let measurements = self.measurements.clone();
-            let geometry = self.geometry;
-            let style = data
-                .bond(move || {
-                    let top = if adaptive {
-                        geometry.get();
-                        measurements
-                            .borrow()
-                            .layout
-                            .heights()
-                            .prefix(index.get())
-                            .expect("live row index")
-                    } else {
-                        index.get() as f64 * height
-                    };
-                    let mut style = Style::new()
-                        .position(Position::Absolute)
-                        .top(Length::Px(top - origin.get()))
-                        .left(Length::Px(0.0))
-                        .width(Length::Percent(100.0));
-                    if adaptive {
-                        style.min_height = Some(Length::Px(1.0));
-                    } else {
-                        style.height = Some(Length::Px(height));
-                    }
-                    style
-                })
-                .with_partial_eq();
+            let offset = self.row_top(index.get_untracked()) - self.origin;
+            let style = row_style(offset, self.height, self.adaptive);
             let body = data.owner().enter(|| (self.render)(index, key.clone()));
             let item = ItemPosition {
                 index: index.get_untracked(),
@@ -297,7 +296,7 @@ impl<K: Clone + Eq + Hash + 'static> RowHost for Rows<K> {
             } else {
                 wrapper = wrapper.role(Role::ListItem).item(Some(item));
             }
-            if adaptive {
+            if self.adaptive {
                 let measurements = self.measurements.clone();
                 let measured = self.measured;
                 let key = key.clone();
@@ -324,6 +323,7 @@ impl<K: Clone + Eq + Hash + 'static> RowHost for Rows<K> {
                 mounted,
                 data,
                 index,
+                applied_offset: Cell::new(offset),
                 item,
             })
         })();
@@ -337,8 +337,26 @@ impl<K: Clone + Eq + Hash + 'static> RowHost for Rows<K> {
     }
     fn update(&mut self, index: usize, _: &K, row: &mut Self::Row) {
         if let Some(row) = row {
-            if row.index.get_untracked() != index {
+            let index_changed = row.index.get_untracked() != index;
+            if index_changed {
                 row.index.revise(|value| *value = index);
+            }
+            if index_changed || self.adaptive {
+                let next_offset = self.row_top(index) - self.origin;
+                if row.applied_offset.get() != next_offset {
+                    if let Err(error) =
+                        row.data.patch(
+                            row.mounted.roots()[0],
+                            glory_render::Patch::Style(glory_render::Change::Set(Box::new(
+                                row_style(next_offset, self.height, self.adaptive),
+                            ))),
+                        )
+                    {
+                        self.error.get_or_insert(error);
+                    } else {
+                        row.applied_offset.set(next_offset);
+                    }
+                }
             }
             let item = ItemPosition {
                 index,
@@ -413,9 +431,7 @@ impl<K: Clone + Eq + Hash + 'static> Widget for List<K> {
         .map_err(UiError::List)?;
         let space = ScrollSpace::new(total, height, self.limit).map_err(UiError::List)?;
         let extent = scope.cage(space.extent());
-        let origin = scope.cage(0.0);
         let range = scope.cage(0..0);
-        let geometry = scope.cage(0_u64);
         let measured = scope.cage(0_u64);
         let viewport = scope.cage(Viewport {
             physical: 0.0,
@@ -517,11 +533,10 @@ impl<K: Clone + Eq + Hash + 'static> Widget for List<K> {
             start: 0,
             count: initial,
             render: self.render.take().ok_or(UiError::Gone)?,
-            origin,
+            origin: 0.0,
             height: row_height,
             adaptive,
             measurements: measurements.clone(),
-            geometry,
             measured,
             error: None,
         };
@@ -542,6 +557,7 @@ impl<K: Clone + Eq + Hash + 'static> Widget for List<K> {
             ack: None,
             revision: None,
             restore_sequence: 0,
+            display_origin: 0.0,
         };
         let mut navigation_target: Option<navigation::Target<K>> = None;
         let session = Rc::downgrade(&scope.session()?);
@@ -772,12 +788,14 @@ impl<K: Clone + Eq + Hash + 'static> Widget for List<K> {
                 }
                 state.revision = revision;
                 state.width = input.width;
-                let mut changed = data_changed || width_changed;
+                let mut dirty_from = (data_changed || width_changed).then_some(0);
                 if adaptive {
-                    changed |= metrics
+                    let applied = metrics
                         .apply(|index, key| untracked(|| key_at(index)) == *key)
                         .map_err(UiError::List)?;
+                    dirty_from = super::measure::merge_dirty(dirty_from, applied);
                 }
+                let mut changed = dirty_from.is_some();
                 if (changed || restored.is_some())
                     && let Some(anchor) = anchor
                 {
@@ -791,9 +809,13 @@ impl<K: Clone + Eq + Hash + 'static> Widget for List<K> {
                         .window(state.logical, input.height)
                         .map_err(UiError::List)?;
                     check_rows(next.render.len(), row_limit).map_err(UiError::List)?;
-                    if !adaptive || !metrics.prune(&next.render).map_err(UiError::List)? {
+                    if !adaptive {
                         break;
                     }
+                    let Some(evicted) = metrics.prune(&next.render).map_err(UiError::List)? else {
+                        break;
+                    };
+                    dirty_from = super::measure::merge_dirty(dirty_from, Some(evicted));
                     changed = true;
                     if let Some(anchor) = anchor {
                         state.logical = metrics.layout.restore(anchor).map_err(UiError::List)?;
@@ -944,11 +966,6 @@ impl<K: Clone + Eq + Hash + 'static> Widget for List<K> {
                 let height_slots = metrics.layout.heights().storage_len();
                 let height_capacity = metrics.layout.heights().storage_capacity();
                 drop(metrics);
-                if changed {
-                    geometry.revise(|version| {
-                        *version = version.checked_add(1).expect("geometry revision exhausted")
-                    });
-                }
                 if previous_range != next.render {
                     range.revise(|range| *range = next.render.clone());
                 }
@@ -995,9 +1012,7 @@ impl<K: Clone + Eq + Hash + 'static> Widget for List<K> {
                 // Host readback can differ from the requested projection while
                 // the logical anchor and its exact within-row offset survive.
                 let display_origin = state.space.origin() + state.bias;
-                if origin.get_untracked() != display_origin {
-                    origin.revise(|origin| *origin = display_origin);
-                }
+                rows.origin = display_origin;
                 let keys_changed = keys.with(|snapshot| {
                     if rows.start == next.render.start && rows.keys == *snapshot {
                         false
@@ -1059,6 +1074,29 @@ impl<K: Clone + Eq + Hash + 'static> Widget for List<K> {
                 if let Some(error) = rows.error.take() {
                     cache.clear(&mut rows);
                     return Err(error);
+                }
+                let origin_changed = state.display_origin != display_origin;
+                state.display_origin = display_origin;
+                if origin_changed || dirty_from.is_some() {
+                    for key in cache.order() {
+                        let Some(Some(row)) = cache.row(key) else {
+                            continue;
+                        };
+                        let row_index = row.index.get_untracked();
+                        if !origin_changed && dirty_from.is_some_and(|first| row_index <= first) {
+                            continue;
+                        }
+                        let next_offset = rows.row_top(row_index) - display_origin;
+                        if row.applied_offset.get() != next_offset {
+                            row.data.patch(
+                                row.mounted.roots()[0],
+                                glory_render::Patch::Style(glory_render::Change::Set(Box::new(
+                                    row_style(next_offset, row_height, adaptive),
+                                ))),
+                            )?;
+                            row.applied_offset.set(next_offset);
+                        }
+                    }
                 }
                 if let Some(index) = focus_target {
                     let key = rows

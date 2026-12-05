@@ -11,6 +11,14 @@ struct Measured {
     age: u64,
 }
 
+pub(super) fn merge_dirty(a: Option<usize>, b: Option<usize>) -> Option<usize> {
+    match (a, b) {
+        (Some(x), Some(y)) => Some(x.min(y)),
+        (Some(x), None) | (None, Some(x)) => Some(x),
+        (None, None) => None,
+    }
+}
+
 /// Height metadata has a separate lifetime from row instances. The sparse index
 /// stores at most retained measurements * log(total rows), with no full-data
 /// allocation. Dropping a row still drops all of its UI/graph/host resources.
@@ -71,21 +79,26 @@ impl<K: Clone + Eq + Hash> Measurements<K> {
             self.pending.push((key, index, height));
         }
     }
-    fn remove(&mut self, key: &K) -> Result<bool, Error> {
+    fn remove(&mut self, key: &K) -> Result<Option<usize>, Error> {
         let Some(entry) = self.measured.remove(key) else {
-            return Ok(false);
+            return Ok(None);
         };
         self.ages.remove(&entry.age);
         self.by_index.remove(&entry.index);
-        self.layout
+        Ok(self
+            .layout
             .heights_mut()
-            .measure(entry.index, self.estimate)
+            .measure(entry.index, self.estimate)?
+            .then_some(entry.index))
     }
-    pub fn apply(&mut self, mut current: impl FnMut(usize, &K) -> bool) -> Result<bool, Error> {
+    pub fn apply(
+        &mut self,
+        mut current: impl FnMut(usize, &K) -> bool,
+    ) -> Result<Option<usize>, Error> {
         let mut pending = std::mem::take(&mut self.pending);
         self.pending_indices.clear();
         let result = (|| {
-            let mut changed = false;
+            let mut dirty_from = None;
             for (key, index, height) in pending.drain(..) {
                 // A queued callback may precede a data splice in the same host tick.
                 if index >= self.layout.heights().len() || !current(index, &key) {
@@ -94,7 +107,7 @@ impl<K: Clone + Eq + Hash> Measurements<K> {
                 if let Some(previous) = self.measured.get(&key)
                     && previous.index != index
                 {
-                    changed |= self.remove(&key)?;
+                    dirty_from = merge_dirty(dirty_from, self.remove(&key)?);
                 }
                 if let Some(previous) = self
                     .by_index
@@ -102,9 +115,11 @@ impl<K: Clone + Eq + Hash> Measurements<K> {
                     .filter(|previous| **previous != key)
                     .cloned()
                 {
-                    changed |= self.remove(&previous)?;
+                    dirty_from = merge_dirty(dirty_from, self.remove(&previous)?);
                 }
-                changed |= self.layout.heights_mut().measure(index, height)?;
+                if self.layout.heights_mut().measure(index, height)? {
+                    dirty_from = merge_dirty(dirty_from, Some(index));
+                }
                 if let Some(previous) = self.measured.remove(&key) {
                     self.ages.remove(&previous.age);
                 }
@@ -117,7 +132,7 @@ impl<K: Clone + Eq + Hash> Measurements<K> {
                 self.by_index.insert(index, key.clone());
                 self.measured.insert(key, Measured { index, height, age });
             }
-            Ok(changed)
+            Ok(dirty_from)
         })();
         // Reuse only the current batch's storage, never a visited-key history.
         self.pending = pending;
@@ -162,10 +177,10 @@ impl<K: Clone + Eq + Hash> Measurements<K> {
         }
         Ok(())
     }
-    pub fn prune(&mut self, window: &Range<usize>) -> Result<bool, Error> {
+    pub fn prune(&mut self, window: &Range<usize>) -> Result<Option<usize>, Error> {
         let limit = self.limit.max(window.len());
         if self.measured.len() <= limit {
-            return Ok(false);
+            return Ok(None);
         }
         let evict: Vec<_> = self
             .ages
@@ -174,11 +189,11 @@ impl<K: Clone + Eq + Hash> Measurements<K> {
             .take(self.measured.len() - limit)
             .cloned()
             .collect();
-        let mut changed = false;
+        let mut dirty_from = None;
         for key in evict {
-            changed |= self.remove(&key)?;
+            dirty_from = merge_dirty(dirty_from, self.remove(&key)?);
         }
-        Ok(changed)
+        Ok(dirty_from)
     }
 }
 
@@ -227,7 +242,7 @@ mod tests {
         assert_eq!(retained(&cache), vec![20, 30]);
         // A later batch refreshes recency, even for an unchanged height.
         cache.queue(20, 1, 32.);
-        assert!(!cache.apply(|_, _| true).unwrap());
+        assert!(cache.apply(|_, _| true).unwrap().is_none());
         assert_eq!(retained(&cache), vec![30, 20]);
     }
 
