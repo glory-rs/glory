@@ -73,8 +73,9 @@ in the actual system WebView.
 | Native lifecycle | Optional `Config::native` on the window thread; application-owned tray/close/shutdown integration, absent by default |
 | Platform | Wry system WebView and Tao event loop on Windows/macOS/Linux; Linux uses Tao's GTK container for X11/Wayland |
 
-Sparse display/XML templates still return `Unsupported` during preflight and
-direct application. The HTML mapper retains its remount requirement
+Sparse HTML display templates deduplicate static markup across instances while
+routing slot updates and `DisplayClick` events; arbitrary XML templates return
+`Unsupported`. The HTML mapper retains its remount requirement
 for physical tag changes.
 
 `Renderer::set_author_css` updates the trusted application CSS layer (up to 1 MiB)
@@ -98,7 +99,12 @@ established by this adapter's tests.
 
 `Renderer` can be used without `shell`. A custom host installs
 `initialization_script()`, forwards IPC to `receive()`, sends `take_script()`
-through its WebView and pumps the native App on its own event loop. Callbacks
+(or `take_outbound(threshold)` paired with `BatchSlot`) through its WebView
+and pumps the native App on its own event loop. In the stock `Shell`, batches
+below `DEFAULT_PULL_THRESHOLD_BYTES` (16 KiB) evaluate inline via
+`window.__gloryWryReceive(...)`, while larger batches stage raw UTF-8 JSON in
+a single-use `BatchSlot` fetched over `/__glory/batch` so the WebView JS parser
+never compiles multi-megabyte JSON literals as script source. Callbacks
 enqueue only; business code runs during App observation. One document session
 and monotonically ordered/acknowledged batches prevent stale windows from
 addressing another consumer. Node addresses include runtime, slot and generation;
