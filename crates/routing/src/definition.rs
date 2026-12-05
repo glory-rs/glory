@@ -442,9 +442,11 @@ impl MatchPlan {
 }
 
 impl Routes {
-    #[cfg(feature = "widgets")]
     pub(crate) fn same_table(&self, other: &Self) -> bool {
         Arc::ptr_eq(&self.0, &other.0)
+    }
+    pub(crate) fn contains_id(&self, id: RouteId) -> bool {
+        self.0.nodes.iter().any(|node| node.id == id)
     }
     pub fn builder() -> RoutesBuilder {
         RoutesBuilder::default()

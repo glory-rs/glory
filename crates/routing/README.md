@@ -142,6 +142,12 @@ scrolling, focus and visual transition services.
 
 RequestLocation::parse(target)?.resolve(&routes) produces a transport-neutral
 status, redirect and location. resolve_with accepts explicit sync request guards.
+`RouteLoaders<Ctx>` attaches typed synchronous (`route`) and asynchronous
+(`async_route`) data prefetch callbacks per `RouteKey<P>`, executing outer-to-inner
+along `MatchPlan::chain` via `run`/`run_async`, `resolve_and_load`/`resolve_and_load_async`
+(skipping loaders on redirects/404/denials and mapping loader errors to HTTP-neutral
+status codes), or `attach` on a live `Router` (cancelling superseded in-flight
+loader tasks on newer navigations or `Scope` disposal).
 glory-salvo/routing supplies render_response_with with real 200/400/404/3xx,
 denial and HEAD behavior. Redirect/denial never invokes page factories.
 RequestHistory is immutable; every request owns its local UI state.

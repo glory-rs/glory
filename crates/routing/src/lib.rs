@@ -6,6 +6,7 @@ mod error;
 mod history;
 #[cfg(feature = "widgets")]
 mod link;
+mod loader;
 mod location;
 pub mod native;
 mod params;
@@ -22,6 +23,7 @@ pub use error::{Error, Result};
 pub use history::{Entry, EntryKey, History, MemoryHistory, ScrollMemory, Traversal};
 #[cfg(feature = "widgets")]
 pub use link::{link, link_with};
+pub use loader::{AsyncLoaderContext, LoaderContext, LoaderFuture, RouteLoaders};
 pub use location::{Limits, Location, Query, Target};
 pub use params::{Params, RouteParams};
 pub use request::{RequestHistory, RequestLocation, RequestResolution};

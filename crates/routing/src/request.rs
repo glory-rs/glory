@@ -89,7 +89,7 @@ impl RequestLocation {
         request_error(location, Error::RedirectLoop)
     }
 }
-fn request_error(location: Location, error: Error) -> RequestResolution {
+pub(crate) fn request_error(location: Location, error: Error) -> RequestResolution {
     let status = match error {
         Error::BadUrl(_) | Error::BadParams(_) => 400,
         Error::OverLimit(_) => 414,
