@@ -2,7 +2,7 @@ function gloryWry(config, factories) {
   "use strict";
   const {createLayers, createKeyboard, createFiles, createPlots, createMotion, createRichEditor} = factories;
   if (window !== window.top) return;
-  const entries = new Map(), owners = new WeakMap(), displayOwners = new WeakMap(), declarations = new Map();
+  const entries = new Map(), owners = new WeakMap(), displayOwners = new WeakMap(), declarations = new Map(), planDeclarations = new Map();
   const mediaEntries = new Set();
   const encoder = new TextEncoder();
   // UTF-8 uses between one and three bytes per UTF-16 code unit.
@@ -288,6 +288,25 @@ function gloryWry(config, factories) {
       element.addEventListener("load",()=>status(true)); element.addEventListener("error",()=>status(false));
     }
   }
+  function createPlan(command) {
+    if (command.retire) for (const oldId of command.retire) planDeclarations.delete(oldId);
+    let shapes = command.shapes, parents = command.parents;
+    if (command.declaration !== null && command.declaration !== undefined) {
+      if (shapes) planDeclarations.set(command.declaration, { shapes, parents });
+      const cached = planDeclarations.get(command.declaration);
+      if (!cached) throw Error("missing plan declaration");
+      shapes = cached.shapes;
+      parents = cached.parents;
+    }
+    if (!shapes || !parents || shapes.length !== command.ids.length || parents.length !== command.ids.length)
+      throw Error("invalid plan declaration");
+    for (let i = 0; i < command.ids.length; i++) {
+      create({ id: command.ids[i], shape: shapes[i] });
+      const parentIdx = parents[i];
+      if (parentIdx !== null && parentIdx !== undefined)
+        place({ id: command.ids[i], parent: command.ids[parentIdx], before: null });
+    }
+  }
   function extract(e) {
     const fragment=document.createDocumentFragment();
     let current=e.start;
@@ -484,6 +503,7 @@ function gloryWry(config, factories) {
     if(command.op==="file_result") return files.accept(command.batch,command.accepted);
     if(command.op==="input_done") return inputDone(command);
     if(command.op==="create") return create(command);
+    if(command.op==="create_plan") return createPlan(command);
     if(command.op==="query") return query(command);
     if(command.op==="action") return action(command);
     if(command.op==="place") return place(command);

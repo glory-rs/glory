@@ -1114,3 +1114,120 @@ fn sparse_display_templates_share_declarations_patch_slots_and_dispatch_clicks()
         .unwrap();
     assert!(renderer.0.borrow().display.declarations.is_empty());
 }
+
+#[test]
+fn explicit_plans_deduplicate_wire_shapes_and_retire_dropped_declarations() {
+    let runtime = RuntimeId::new();
+    let mut renderer = Renderer::new(runtime);
+    let mut ids = NodeIds::new(runtime);
+
+    let plan_a = Plan::new(vec![
+        PlanNode {
+            parent: None,
+            descriptor: Descriptor::new(Props::View),
+        },
+        PlanNode {
+            parent: Some(0),
+            descriptor: Descriptor::new(Props::Text(TextProps {
+                content: "Row label".into(),
+                ..Default::default()
+            })),
+        },
+        PlanNode {
+            parent: Some(0),
+            descriptor: Descriptor::new(Props::Button(ButtonProps::default())),
+        },
+    ])
+    .unwrap();
+
+    let row1 = vec![ids.allocate(), ids.allocate(), ids.allocate()];
+    let row2 = vec![ids.allocate(), ids.allocate(), ids.allocate()];
+    renderer
+        .apply(&[
+            Mutation::CreatePlan {
+                plan: plan_a.clone(),
+                ids: row1.clone(),
+            },
+            Mutation::Place {
+                id: row1[0],
+                parent: None,
+                before: None,
+            },
+            Mutation::CreatePlan {
+                plan: plan_a.clone(),
+                ids: row2.clone(),
+            },
+            Mutation::Place {
+                id: row2[0],
+                parent: None,
+                before: None,
+            },
+        ])
+        .unwrap();
+    renderer.listen(row1[2], EventKind::Activate, true).unwrap();
+
+    ready(&renderer);
+    let first_batch = batch(&renderer);
+    let cmds = first_batch["commands"].as_array().unwrap();
+    assert_eq!(cmds[0]["op"], "create_plan");
+    let decl_a = cmds[0]["declaration"].as_str().unwrap().to_owned();
+    assert!(cmds[0]["shapes"].is_array());
+    assert_eq!(cmds[0]["parents"], json!([null, 0, 0]));
+    assert_eq!(cmds[2]["op"], "create_plan");
+    assert_eq!(cmds[2]["declaration"], decl_a);
+    assert!(
+        cmds[2].get("shapes").is_none(),
+        "second instance of the same Plan must omit shapes on the wire"
+    );
+    assert!(cmds[2].get("parents").is_none());
+    ack(&renderer, &first_batch);
+
+    // Events on Plan-instantiated controls route normally.
+    assert!(
+        renderer
+            .receive(&message(
+                &renderer,
+                json!({"type":"event","node":protocol::id(row1[2]),"event":{"kind":"activate"}}),
+            ))
+            .unwrap()
+    );
+    let mut inputs = Vec::new();
+    renderer.drain(&mut inputs);
+    assert_eq!(
+        inputs,
+        vec![Input::Event {
+            node: row1[2],
+            event: Event::Activate,
+        }]
+    );
+
+    // Disposing instances and dropping plan_a causes the next CreatePlan to sweep & retire decl_a.
+    renderer
+        .apply(&[
+            Mutation::Dispose { id: row1[0] },
+            Mutation::Dispose { id: row2[0] },
+        ])
+        .unwrap();
+    drop(plan_a);
+
+    let plan_b = Plan::new(vec![PlanNode {
+        parent: None,
+        descriptor: Descriptor::new(Props::View),
+    }])
+    .unwrap();
+    renderer
+        .apply(&[Mutation::CreatePlan {
+            plan: plan_b,
+            ids: vec![ids.allocate()],
+        }])
+        .unwrap();
+
+    let second_batch = batch(&renderer);
+    let next_cmds = second_batch["commands"].as_array().unwrap();
+    let create_b = next_cmds
+        .iter()
+        .find(|cmd| cmd["op"] == "create_plan")
+        .unwrap();
+    assert_eq!(create_b["retire"], json!([decl_a]));
+    assert_eq!(renderer.0.borrow().plans.declarations.len(), 1);
+}
