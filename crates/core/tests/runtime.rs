@@ -3,8 +3,8 @@ use std::rc::Rc;
 use std::task::{Context, Poll, Waker};
 use std::time::Duration;
 
+use glory_core::profile::{Phase, Profile};
 use glory_core::{AccessError, Bond, Cage, Host, HostError, LocalFuture, Runtime, untracked};
-use glory_render::profile::{Phase, Profile};
 
 #[test]
 fn source_versions_are_generation_checked_untracked_stamps_and_detect_equal_restoration() {

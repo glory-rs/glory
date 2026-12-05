@@ -9,10 +9,12 @@ mod arena;
 /// stay on their creating thread; wakers may be used from worker threads.
 #[cfg(not(target_arch = "wasm32"))]
 pub mod executor;
+mod id;
+pub mod profile;
 mod resource;
 mod runtime;
 
-pub use glory_render::RuntimeId;
+pub use id::RuntimeId;
 pub use resource::{Resource, ResourceSeed, ResourceState};
 pub use runtime::{
     AccessError, BindingId, Bond, Cage, GraphStats, Host, HostError, InstanceId, KeyedEntry,

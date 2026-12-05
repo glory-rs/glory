@@ -13,6 +13,7 @@ default = []
 conformance = []
 
 [dependencies]
+glory-core = { workspace = true }
 glory-style = { workspace = true }
 
 [[bench]]
