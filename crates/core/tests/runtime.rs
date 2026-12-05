@@ -1511,3 +1511,50 @@ fn owner_cleanup_keeps_value_drops_untracked_and_cancels_remaining_tasks_on_pani
     runtime.flush().unwrap();
     assert_eq!(runs.get(), 2);
 }
+
+#[test]
+fn batched_writes_coalesce_host_wakes_and_handles_preserve_option_niches() {
+    assert_eq!(
+        std::mem::size_of::<Option<glory_core::Cage<i32>>>(),
+        std::mem::size_of::<glory_core::Cage<i32>>()
+    );
+    assert_eq!(
+        std::mem::size_of::<Option<glory_core::Owner>>(),
+        std::mem::size_of::<glory_core::Owner>()
+    );
+
+    let host = Rc::new(TestHost::default());
+    let runtime = Runtime::with_host(host.clone());
+    let owner = runtime.owner();
+    let a = owner.cage(1);
+    let b = owner.cage(2);
+    let c = owner.cage(3);
+
+    runtime.batch(|| {}).unwrap();
+    assert_eq!(host.wakes.get(), 0);
+
+    runtime
+        .batch(|| {
+            a.revise(|v| *v += 10);
+            runtime
+                .batch(|| {
+                    b.revise(|v| *v += 20);
+                })
+                .unwrap();
+            c.revise(|v| *v += 30);
+            assert_eq!(host.wakes.get(), 0);
+        })
+        .unwrap();
+    assert_eq!(host.wakes.get(), 1);
+    assert_eq!((a.get(), b.get(), c.get()), (11, 22, 33));
+
+    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let _ = runtime.batch(|| {
+            a.revise(|v| *v += 1);
+            b.revise(|v| *v += 1);
+            panic!("unwind after batched writes");
+        });
+    }));
+    assert_eq!(host.wakes.get(), 2);
+    assert_eq!((a.get(), b.get()), (12, 23));
+}

@@ -1,5 +1,5 @@
-//! Most projected sources have one consumer. Keep that edge inline while
-//! preserving Key order for fan-out and the existing invalidation schedule.
+//! Keep up to three subscriber edges inline in the same enum footprint as a
+//! BTreeSet while preserving Key order for fan-out and invalidation schedules.
 use super::Key;
 use std::collections::{BTreeSet, btree_set};
 
@@ -8,6 +8,8 @@ pub(super) enum Subscribers {
     #[default]
     Empty,
     One(Key),
+    Two([Key; 2]),
+    Three([Key; 3]),
     Many(BTreeSet<Key>),
 }
 impl Subscribers {
@@ -18,6 +20,8 @@ impl Subscribers {
         match self {
             Self::Empty => 0,
             Self::One(_) => 1,
+            Self::Two(_) => 2,
+            Self::Three(_) => 3,
             Self::Many(keys) => keys.len(),
         }
     }
@@ -25,7 +29,28 @@ impl Subscribers {
         match self {
             Self::Empty => *self = Self::One(key),
             Self::One(previous) if *previous == key => {}
-            Self::One(previous) => *self = Self::Many(BTreeSet::from([*previous, key])),
+            Self::One(previous) => {
+                let pair = if *previous < key {
+                    [*previous, key]
+                } else {
+                    [key, *previous]
+                };
+                *self = Self::Two(pair);
+            }
+            Self::Two(pair) => {
+                if pair.contains(&key) {
+                    return;
+                }
+                let mut triple = [pair[0], pair[1], key];
+                triple.sort_unstable();
+                *self = Self::Three(triple);
+            }
+            Self::Three(triple) => {
+                if triple.contains(&key) {
+                    return;
+                }
+                *self = Self::Many(BTreeSet::from([triple[0], triple[1], triple[2], key]));
+            }
             Self::Many(keys) => {
                 keys.insert(key);
             }
@@ -34,10 +59,20 @@ impl Subscribers {
     pub(super) fn remove(&mut self, key: &Key) {
         match self {
             Self::One(previous) if previous == key => *self = Self::Empty,
+            Self::Two([a, b]) if a == key => *self = Self::One(*b),
+            Self::Two([a, b]) if b == key => *self = Self::One(*a),
+            Self::Three([a, b, c]) if a == key => *self = Self::Two([*b, *c]),
+            Self::Three([a, b, c]) if b == key => *self = Self::Two([*a, *c]),
+            Self::Three([a, b, c]) if c == key => *self = Self::Two([*a, *b]),
             Self::Many(keys) => {
                 keys.remove(key);
-                if keys.len() == 1 {
-                    *self = Self::One(*keys.first().expect("one subscriber"));
+                if keys.len() == 3 {
+                    let mut iter = keys.iter().copied();
+                    *self = Self::Three([
+                        iter.next().expect("first"),
+                        iter.next().expect("second"),
+                        iter.next().expect("third"),
+                    ]);
                 }
             }
             _ => {}
@@ -45,21 +80,23 @@ impl Subscribers {
     }
     pub(super) fn iter(&self) -> Iter<'_> {
         match self {
-            Self::Empty => Iter::One(None),
-            Self::One(key) => Iter::One(Some(key)),
+            Self::Empty => Iter::Inline([].iter()),
+            Self::One(key) => Iter::Inline(std::slice::from_ref(key).iter()),
+            Self::Two(pair) => Iter::Inline(pair.iter()),
+            Self::Three(triple) => Iter::Inline(triple.iter()),
             Self::Many(keys) => Iter::Many(keys.iter()),
         }
     }
 }
 pub(super) enum Iter<'a> {
-    One(Option<&'a Key>),
+    Inline(std::slice::Iter<'a, Key>),
     Many(btree_set::Iter<'a, Key>),
 }
 impl<'a> Iterator for Iter<'a> {
     type Item = &'a Key;
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            Self::One(key) => key.take(),
+            Self::Inline(keys) => keys.next(),
             Self::Many(keys) => keys.next(),
         }
     }

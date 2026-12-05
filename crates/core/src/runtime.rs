@@ -200,6 +200,7 @@ struct State {
     queue_retired: usize,
     flushing: bool,
     batch_depth: usize,
+    batch_wake_pending: bool,
     flush_epoch: u64,
     host: Option<Rc<dyn Host>>,
     stats: RuntimeStats,
@@ -314,6 +315,7 @@ impl State {
             queue_retired: 0,
             flushing: false,
             batch_depth: 0,
+            batch_wake_pending: false,
             flush_epoch: 0,
             host: None,
             stats: RuntimeStats::default(),
@@ -431,6 +433,15 @@ impl State {
         self.pending_invalidations
             .extend(node.subscribers.iter().copied());
         self.invalidate();
+    }
+
+    fn take_immediate_wake(&mut self) -> Option<Rc<dyn Host>> {
+        if self.batch_depth > 0 {
+            self.batch_wake_pending = true;
+            None
+        } else {
+            self.host.clone()
+        }
     }
 
     fn insert_node(&mut self, owner: Key, node: Node) -> Result<Key, AccessError> {
@@ -919,7 +930,19 @@ impl Runtime {
         struct Batch(Shared);
         impl Drop for Batch {
             fn drop(&mut self) {
-                self.0.borrow_mut().batch_depth -= 1;
+                let host = {
+                    let mut state = self.0.borrow_mut();
+                    state.batch_depth -= 1;
+                    if state.batch_depth == 0 && state.batch_wake_pending {
+                        state.batch_wake_pending = false;
+                        state.host.clone()
+                    } else {
+                        None
+                    }
+                };
+                if let Some(host) = host {
+                    host.wake();
+                }
             }
         }
         let guard = Batch(self.state.clone());
@@ -1623,7 +1646,7 @@ impl Drop for Write {
         let host = {
             let mut state = self.state.borrow_mut();
             state.publish(self.key);
-            state.host.clone()
+            state.take_immediate_wake()
         };
         if let Some(host) = host {
             host.wake();
