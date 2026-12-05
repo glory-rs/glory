@@ -568,17 +568,41 @@ fn reply_encoded(
     Ok(())
 }
 
+fn find_tag_end(lower: &str, html: &str, tag: &str) -> Option<usize> {
+    let needle = format!("<{tag}");
+    let mut offset = 0;
+    while let Some(found) = lower[offset..].find(&needle) {
+        let start = offset + found;
+        let after = start + needle.len();
+        let boundary = lower
+            .as_bytes()
+            .get(after)
+            .is_some_and(|byte| matches!(byte, b'>' | b'/' | b' ' | b'\t' | b'\r' | b'\n'));
+        if boundary && let Some(close) = html[after..].find('>') {
+            return Some(after + close + 1);
+        }
+        offset = after;
+    }
+    None
+}
+
 fn inject_root_base(html: &str) -> String {
     let lower = html.to_ascii_lowercase();
-    if lower.contains("<base ") || lower.contains("<base>") {
+    if find_tag_end(&lower, html, "base").is_some() {
         return html.to_owned();
     }
-    let position = lower
-        .find("<head")
-        .and_then(|start| html[start..].find('>').map(|end| start + end + 1))
+    if let Some(position) = find_tag_end(&lower, html, "head") {
+        return format!(
+            "{}<base href=\"/\">{}",
+            &html[..position],
+            &html[position..]
+        );
+    }
+    let position = find_tag_end(&lower, html, "html")
+        .or_else(|| find_tag_end(&lower, html, "!doctype"))
         .unwrap_or(0);
     format!(
-        "{}<base href=\"/\">{}",
+        "{}<head><base href=\"/\"></head>{}",
         &html[..position],
         &html[position..]
     )
@@ -1065,6 +1089,10 @@ mod tests {
         .unwrap();
         assert!(bootstrap.starts_with("HTTP/1.1 200 OK\r\n"));
         assert!(bootstrap.contains("export default function init() {}"));
+        assert_eq!(
+            inject_root_base("<!doctype html><html><body><header>Title</header></body></html>"),
+            "<!doctype html><html><head><base href=\"/\"></head><body><header>Title</header></body></html>"
+        );
 
         for req in [
             "GET /missing.wasm HTTP/1.1\r\nHost: localhost:{port}\r\nAccept: */*\r\n\r\n",
