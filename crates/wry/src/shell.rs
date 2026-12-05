@@ -202,6 +202,34 @@ impl Drop for WindowApp {
 enum Message {
     Wake,
 }
+const IPC_TURN_BUDGET: usize = 64;
+
+fn drain_inbox_turn(
+    inbox: &crate::host_inbox::Receiver,
+    renderer: &crate::Renderer,
+    ready: &mut bool,
+    deadline: &mut Option<Instant>,
+) -> Result<usize, ShellError> {
+    let mut processed = 0;
+    for _ in 0..IPC_TURN_BUDGET {
+        match inbox.pop() {
+            Ok(Some(message)) => {
+                renderer.receive(&message)?;
+                *ready |= renderer.0.borrow().transport.ready;
+                if *ready && !renderer.in_flight() {
+                    *deadline = None;
+                }
+                processed += 1;
+            }
+            Ok(None) => break,
+            Err(_) if processed > 0 => break,
+            Err(error) => return Err(ShellError(error.to_string())),
+        }
+    }
+    inbox.resignal();
+    Ok(processed)
+}
+
 pub struct Shell {
     event_loop: EventLoop<Message>,
 }
@@ -261,10 +289,14 @@ impl Shell {
         } else {
             ""
         };
-        let policy = format!(
+        let policy: Arc<str> = format!(
             "default-src 'none'; script-src 'none'; style-src 'unsafe-inline' glory: http://glory.localhost; img-src glory: http://glory.localhost data:{preview_policy}; font-src glory: http://glory.localhost; base-uri 'none'; frame-src 'none'; form-action 'none'{media_policy}"
-        );
-        let asset_pool = config.asset_provider.map(assets::Pool::new).transpose()?;
+        )
+        .into();
+        let asset_pool = config
+            .asset_provider
+            .map(|provider| assets::Pool::new(provider, policy.clone()))
+            .transpose()?;
         let builder = WebViewBuilder::new()
             .with_asynchronous_custom_protocol("glory".into(), move |_, request, responder| {
                 let path = request.uri().path();
@@ -298,7 +330,7 @@ impl Shell {
                         .status(status)
                         .header("Content-Type", mime)
                         .header("X-Content-Type-Options", "nosniff")
-                        .header("Content-Security-Policy", policy.as_str())
+                        .header("Content-Security-Policy", &*policy)
                         .body(Cow::Owned(body))
                         .expect("validated static response headers"),
                 );
@@ -353,12 +385,7 @@ impl Shell {
             let turn=(||->Result<bool,ShellError>{
                 if matches!(event,Event::UserEvent(Message::Wake)) {inbox.acknowledge();}
                 if !matches!(event,Event::MainEventsCleared|Event::UserEvent(_)|Event::NewEvents(_)) {return Ok(false);}
-                if let Some(message)=inbox.pop().map_err(|error|ShellError(error.to_string()))? {
-                    app.renderer.receive(&message)?;
-                    ready |= app.renderer.0.borrow().transport.ready;
-                    if ready && !app.renderer.in_flight() {deadline=None;}
-                }
-                inbox.resignal();
+                drain_inbox_turn(&inbox, &app.renderer, &mut ready, &mut deadline)?;
                 if deadline.is_some_and(|deadline|Instant::now()>=deadline) {return Err(ShellError("Wry document/acknowledgement timed out".into()));}
                 if let Some(host)=&mut browser_host {host.poll(target);}
                 if native.as_mut().is_some_and(|host|match host.poll(&window) {Ok(quit)=>quit,Err(error)=>{result=Err(error);true}}) {return Ok(true);}
@@ -382,5 +409,110 @@ impl Shell {
         drop(webview);
         drop(window);
         result
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use glory_render::Render;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    #[test]
+    fn turn_drains_bounded_ipc_batch_enabling_event_coalescing_and_resignals_remainder() {
+        let wakes = Arc::new(AtomicUsize::new(0));
+        let count = wakes.clone();
+        let (sender, receiver) = crate::host_inbox::channel(move || {
+            count.fetch_add(1, Ordering::SeqCst);
+        });
+        let runtime = glory_render::RuntimeId::new();
+        let mut ids = glory_render::NodeIds::new(runtime);
+        let root = ids.allocate();
+        let mut renderer = crate::Renderer::new(runtime);
+        renderer
+            .apply(&[
+                glory_render::Mutation::Create {
+                    id: root,
+                    node: Box::new(glory_render::Descriptor::new(glory_render::Props::View)),
+                },
+                glory_render::Mutation::Place {
+                    id: root,
+                    parent: None,
+                    before: None,
+                },
+            ])
+            .unwrap();
+        renderer
+            .listen(root, glory_render::EventKind::Scroll, true)
+            .unwrap();
+        let session = renderer.session();
+        let node = format!(
+            "{}.{}.{}",
+            root.runtime().value(),
+            root.slot(),
+            root.generation()
+        );
+
+        sender
+            .post(
+                serde_json::json!({"v": crate::protocol::VERSION, "session": session, "type": "ready"})
+                    .to_string(),
+            )
+            .unwrap();
+        for step in 1..=70 {
+            sender
+                .post(
+                    serde_json::json!({
+                        "v": crate::protocol::VERSION,
+                        "session": session,
+                        "type": "event",
+                        "node": node,
+                        "event": {
+                            "kind": "scroll",
+                            "x": 0.0,
+                            "y": step as f64,
+                            "viewport_width": 200.0,
+                            "viewport_height": 100.0
+                        }
+                    })
+                    .to_string(),
+                )
+                .unwrap();
+        }
+        assert_eq!(wakes.load(Ordering::SeqCst), 1);
+
+        receiver.acknowledge();
+        let mut ready = false;
+        let mut deadline = Some(Instant::now() + Duration::from_secs(15));
+        let drained = drain_inbox_turn(&receiver, &renderer, &mut ready, &mut deadline).unwrap();
+        assert_eq!(drained, IPC_TURN_BUDGET);
+        assert!(ready && deadline.is_none());
+        // Remaining 7 messages must trigger a single coalesced wake for the next turn.
+        assert_eq!(wakes.load(Ordering::SeqCst), 2);
+
+        let mut inputs = Vec::new();
+        renderer.drain(&mut inputs);
+        assert_eq!(
+            inputs.len(),
+            1,
+            "63 scroll inputs in one turn coalesce to 1"
+        );
+
+        assert!(
+            sender
+                .post("x".repeat(crate::protocol::MAX_IPC_BYTES + 1))
+                .is_err()
+        );
+        receiver.acknowledge();
+        let rest = drain_inbox_turn(&receiver, &renderer, &mut ready, &mut deadline).unwrap();
+        assert_eq!(rest, 7);
+        assert_eq!(wakes.load(Ordering::SeqCst), 3);
+
+        inputs.clear();
+        renderer.drain(&mut inputs);
+        assert_eq!(inputs.len(), 1, "accepted prefix is observed before fault");
+
+        receiver.acknowledge();
+        assert!(drain_inbox_turn(&receiver, &renderer, &mut ready, &mut deadline).is_err());
     }
 }
