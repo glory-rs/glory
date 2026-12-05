@@ -10,6 +10,8 @@ mod local_media;
 mod protocol;
 mod rich;
 pub use local_media::{LocalMedia, MediaKind};
+#[cfg(test)]
+mod pipeline_tests;
 #[cfg(all(
     feature = "shell",
     any(target_os = "macos", target_os = "windows", target_os = "linux")
@@ -27,7 +29,7 @@ use protocol::{Payload, WireEvent};
 use serde_json::{Value, json};
 use std::{
     cell::RefCell,
-    collections::{BTreeMap, BTreeSet, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap, VecDeque},
     rc::Rc,
     sync::{
         Arc, Mutex,
@@ -40,6 +42,10 @@ pub const BATCH_PULL_PATH: &str = "/__glory/batch";
 /// Default UTF-8 byte threshold at or above which `Shell` pulls outbound JSON
 /// batches over the local custom protocol instead of embedding JSON in JS source.
 pub const DEFAULT_PULL_THRESHOLD_BYTES: usize = 16 * 1024;
+/// Default number of unacknowledged outbound command batches `Shell` allows in flight.
+pub const DEFAULT_PIPELINE_BATCHES: usize = 4;
+/// Hard ceiling on unacknowledged outbound command batches in flight per document.
+pub const MAX_PIPELINE_BATCHES: usize = 8;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Outbound {
@@ -61,9 +67,9 @@ struct StagedBatch {
     payload: Vec<u8>,
 }
 
-/// Bounded single-slot staging buffer for one in-flight outbound JSON batch.
+/// Bounded staging queue for pipelined in-flight outbound JSON pull batches.
 #[derive(Clone, Default)]
-pub struct BatchSlot(Arc<Mutex<Option<StagedBatch>>>);
+pub struct BatchSlot(Arc<Mutex<VecDeque<StagedBatch>>>);
 
 fn parse_batch_query(query: Option<&str>) -> Option<(&str, &str)> {
     let query = query?;
@@ -101,34 +107,52 @@ impl BatchSlot {
     }
 
     pub fn store(&self, session: String, sequence: u64, payload: Vec<u8>) {
-        *self.0.lock().expect("Wry batch slot") = Some(StagedBatch {
+        let mut guard = self.0.lock().expect("Wry batch slot");
+        if guard
+            .front()
+            .is_some_and(|staged| staged.session != session)
+        {
+            guard.clear();
+        }
+        let sequence_str = sequence.to_string();
+        if let Some(existing) = guard
+            .iter_mut()
+            .find(|staged| staged.sequence == sequence_str)
+        {
+            existing.payload = payload;
+            return;
+        }
+        if guard.len() >= MAX_PIPELINE_BATCHES {
+            guard.pop_front();
+        }
+        guard.push_back(StagedBatch {
             session,
-            sequence: sequence.to_string(),
+            sequence: sequence_str,
             payload,
         });
     }
 
     pub fn clear(&self) {
-        self.0.lock().expect("Wry batch slot").take();
+        self.0.lock().expect("Wry batch slot").clear();
     }
 
     /// Atomically consume the staged UTF-8 JSON batch matching `session` and `seq`.
-    /// Mismatched sessions (`403`) or sequences (`409`) preserve the staged batch.
+    /// Mismatched sessions (`403`) or sequences (`409`) preserve staged batches.
     pub fn take_for_query(&self, query: Option<&str>) -> Result<Vec<u8>, u16> {
         let Some((session, seq)) = parse_batch_query(query) else {
             return Err(400);
         };
         let mut guard = self.0.lock().expect("Wry batch slot");
-        let Some(staged) = guard.as_ref() else {
+        let Some(first) = guard.front() else {
             return Err(404);
         };
-        if staged.session != session {
+        if first.session != session {
             return Err(403);
         }
-        if staged.sequence != seq {
+        let Some(pos) = guard.iter().position(|staged| staged.sequence == seq) else {
             return Err(409);
-        }
-        Ok(guard.take().expect("verified staged batch").payload)
+        };
+        Ok(guard.remove(pos).expect("verified staged batch").payload)
     }
 }
 
@@ -168,9 +192,11 @@ struct Transport {
     session: String,
     commands: Vec<String>,
     bytes: usize,
+    in_flight_bytes: usize,
     ready: bool,
     sequence: u64,
-    flight: Option<u64>,
+    flights: VecDeque<(u64, usize)>,
+    max_pipeline: usize,
     fault: Option<Error>,
     closed: bool,
 }
@@ -188,7 +214,7 @@ impl Transport {
         self.check()?;
         let text = command.to_string();
         let bytes = self.bytes.saturating_add(text.len() + 1);
-        if bytes > protocol::MAX_PENDING_BYTES {
+        if self.in_flight_bytes.saturating_add(bytes) > protocol::MAX_PENDING_BYTES {
             let error = Error::Backend("Wry pending command budget exceeded".into());
             self.fault = Some(error.clone());
             return Err(error);
@@ -501,9 +527,11 @@ impl Renderer {
                 session: format!("{}.{}", runtime.value(), document),
                 commands: Vec::new(),
                 bytes: 0,
+                in_flight_bytes: 0,
                 ready: false,
                 sequence: 0,
-                flight: None,
+                flights: VecDeque::new(),
+                max_pipeline: 1,
                 fault: None,
                 closed: false,
             },
@@ -537,11 +565,30 @@ impl Renderer {
     pub fn initialization_script(&self) -> String {
         format!(
             "({INTERPRETER})({});",
-            json!({"v":protocol::VERSION,"session":self.session(),"maxIpcBytes":protocol::MAX_IPC_BYTES,"keyBindings":keys::profiles(),"maxDeferredBytes":protocol::MAX_PENDING_BYTES,"textClipboard":self.0.borrow().text_clipboard,"files":self.0.borrow().files.is_some()})
+            json!({"v":protocol::VERSION,"session":self.session(),"maxIpcBytes":protocol::MAX_IPC_BYTES,"maxPipelineBatches":MAX_PIPELINE_BATCHES,"keyBindings":keys::profiles(),"maxDeferredBytes":protocol::MAX_PENDING_BYTES,"textClipboard":self.0.borrow().text_clipboard,"files":self.0.borrow().files.is_some()})
         )
     }
-    /// Take at most one ordered batch; the WebView must acknowledge it before
-    /// another is sent. Acknowledgement means DOM execution, never presentation.
+    /// Configure the maximum number of unacknowledged outbound command batches
+    /// (`1..=MAX_PIPELINE_BATCHES`) allowed in flight concurrently.
+    pub fn set_outbound_pipeline(&self, max_batches: usize) -> Result<(), Error> {
+        if !(1..=MAX_PIPELINE_BATCHES).contains(&max_batches) {
+            return Err(Error::InvalidProps(
+                "Wry outbound pipeline depth must be within 1..=8",
+            ));
+        }
+        let mut state = self.0.borrow_mut();
+        state.transport.check()?;
+        state.transport.max_pipeline = max_batches;
+        Ok(())
+    }
+    pub fn outbound_pipeline(&self) -> usize {
+        self.0.borrow().transport.max_pipeline
+    }
+    pub fn in_flight_batches(&self) -> usize {
+        self.0.borrow().transport.flights.len()
+    }
+    /// Take at most one ordered batch within the configured outbound pipeline window.
+    /// Acknowledgement means DOM execution, never presentation.
     pub fn take_script(&self) -> Result<Option<String>, Error> {
         Ok(match self.take_outbound(usize::MAX)? {
             Some(Outbound::Inline(script)) => Some(script),
@@ -550,12 +597,12 @@ impl Renderer {
         })
     }
 
-    /// Take at most one ordered batch, switching to raw UTF-8 JSON pull staging
-    /// whenever the serialized batch reaches `pull_threshold_bytes`.
+    /// Take at most one ordered batch within the configured pipeline window, switching
+    /// to raw UTF-8 JSON pull staging whenever the serialized batch reaches `pull_threshold_bytes`.
     pub fn take_outbound(&self, pull_threshold_bytes: usize) -> Result<Option<Outbound>, Error> {
         let mut state = self.0.borrow_mut();
         state.transport.check()?;
-        if !state.transport.ready || state.transport.flight.is_some() {
+        if !state.transport.ready || state.transport.flights.len() >= state.transport.max_pipeline {
             return Ok(None);
         }
         // After App has consumed the proposal and committed bindings, acknowledge
@@ -596,9 +643,12 @@ impl Renderer {
             .sequence
             .checked_add(1)
             .ok_or(Error::InvalidProps("Wry batch sequence exhausted"))?;
-        transport.flight = Some(transport.sequence);
         let commands = std::mem::take(&mut transport.commands).join(",");
-        transport.bytes = 0;
+        let flight_bytes = std::mem::replace(&mut transport.bytes, 0);
+        transport.in_flight_bytes = transport.in_flight_bytes.saturating_add(flight_bytes);
+        transport
+            .flights
+            .push_back((transport.sequence, flight_bytes));
         let sequence_str = transport.sequence.to_string();
         let batch_json = format!(
             "{{\"v\":{},\"session\":{},\"sequence\":{},\"commands\":[{}]}}",
@@ -625,7 +675,7 @@ impl Renderer {
         }
     }
     pub fn in_flight(&self) -> bool {
-        self.0.borrow().transport.flight.is_some()
+        !self.0.borrow().transport.flights.is_empty()
     }
     pub fn close(&self) {
         let mut state = self.0.borrow_mut();
@@ -633,7 +683,8 @@ impl Renderer {
         state.transport.commands.clear();
         state.edit_receipts.clear();
         state.transport.bytes = 0;
-        state.transport.flight = None;
+        state.transport.in_flight_bytes = 0;
+        state.transport.flights.clear();
         let _ = state.display.queue.take();
         state.display.frames = NodeMap::default();
         state.display.owners.clear();
@@ -685,10 +736,15 @@ impl Renderer {
             }
             Payload::Ack { sequence } => {
                 let sequence = protocol::integer(&sequence)?;
-                if state.transport.flight != Some(sequence) {
+                let Some((expected, bytes)) = state.transport.flights.pop_front() else {
+                    return Err(Error::InvalidResponse("Wry batch acknowledgement"));
+                };
+                if expected != sequence {
+                    state.transport.flights.push_front((expected, bytes));
                     return Err(Error::InvalidResponse("Wry batch acknowledgement"));
                 }
-                state.transport.flight = None;
+                state.transport.in_flight_bytes =
+                    state.transport.in_flight_bytes.saturating_sub(bytes);
             }
             Payload::LayerBounds {
                 node,

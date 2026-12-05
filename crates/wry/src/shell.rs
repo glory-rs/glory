@@ -219,10 +219,13 @@ fn drain_inbox_turn(
     for _ in 0..IPC_TURN_BUDGET {
         match inbox.pop() {
             Ok(Some(message)) => {
+                let flights_before = renderer.in_flight_batches();
                 renderer.receive(&message)?;
                 *ready |= renderer.0.borrow().transport.ready;
                 if *ready && !renderer.in_flight() {
                     *deadline = None;
+                } else if *ready && renderer.in_flight_batches() < flights_before {
+                    *deadline = Some(Instant::now() + Duration::from_secs(15));
                 }
                 processed += 1;
             }
@@ -394,6 +397,10 @@ impl Shell {
         if let Some(host) = &mut native {
             host.opened(&window, &waker)?;
         }
+        if app.renderer.outbound_pipeline() == 1 {
+            app.renderer
+                .set_outbound_pipeline(crate::DEFAULT_PIPELINE_BATCHES)?;
+        }
         let mut result = Ok(());
         let mut ready = false;
         let mut exiting = false;
@@ -423,7 +430,7 @@ impl Shell {
                 if let Some(host)=&mut browser_host {host.poll(target);}
                 if native.as_mut().is_some_and(|host|match host.poll(&window) {Ok(quit)=>quit,Err(error)=>{result=Err(error);true}}) {return Ok(true);}
                 app.observe(&waker)?;
-                if let Some(outbound)=app.renderer.take_outbound(crate::DEFAULT_PULL_THRESHOLD_BYTES)? {
+                while let Some(outbound)=app.renderer.take_outbound(crate::DEFAULT_PULL_THRESHOLD_BYTES)? {
                     let script=match outbound {
                         crate::Outbound::Inline(script)=>script,
                         crate::Outbound::Pull {script,session,sequence,payload}=>{

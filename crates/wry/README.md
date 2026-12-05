@@ -126,8 +126,12 @@ is terminal: the shell processes the accepted FIFO prefix and then fails,
 rather than discarding acknowledgements or terminal input and continuing.
 Closing the inbox releases its bodies and refuses late callbacks. WebView's
 allocation of an incoming callback body remains outside this inbox budget.
-Only one batch is in flight. The stock shell fails on document startup or batch
-acknowledgement timeout after 15 seconds. These are transfer/admission limits,
+At most `MAX_PIPELINE_BATCHES` (`8`) outbound command batches may be in flight
+concurrently (`Shell` enables `DEFAULT_PIPELINE_BATCHES = 4` by default, while
+standalone `Renderer` callers default to `1` and may configure `1..=8` via
+`Renderer::set_outbound_pipeline`), sharing the 8 MiB total pending-command
+byte budget across queued and unacknowledged batches. The stock shell fails on document startup or batch
+acknowledgement timeout after 15 seconds without progress. These are transfer/admission limits,
 not limits on WebView or OS allocation. The shell serves a local document with
 CSP and blocks navigation; bootstrap scripts are explicit trusted application
 code, not IPC commands.
