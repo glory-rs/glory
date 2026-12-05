@@ -30,19 +30,25 @@ struct Job {
 }
 pub(super) struct Pool {
     sender: Option<mpsc::SyncSender<Job>>,
+    policy: Arc<str>,
     workers: Vec<thread::JoinHandle<()>>,
 }
 impl Pool {
-    pub fn new(provider: Arc<dyn AssetProvider>) -> Result<Self, super::ShellError> {
+    pub fn new(
+        provider: Arc<dyn AssetProvider>,
+        policy: Arc<str>,
+    ) -> Result<Self, super::ShellError> {
         let (sender, receiver) = mpsc::sync_channel::<Job>(16);
         let receiver = Arc::new(Mutex::new(receiver));
         let mut pool = Self {
             sender: Some(sender),
+            policy: policy.clone(),
             workers: vec![],
         };
         for index in 0..4 {
             let receiver = receiver.clone();
             let provider = provider.clone();
+            let policy = policy.clone();
             pool.workers.push(
                 thread::Builder::new()
                     .name(format!("glory-local-asset-{index}"))
@@ -50,8 +56,11 @@ impl Pool {
                         loop {
                             let job = receiver.lock().unwrap().recv();
                             let Ok(job) = job else { break };
-                            job.responder
-                                .respond(response(provider.as_ref(), &job.request));
+                            job.responder.respond(response(
+                                provider.as_ref(),
+                                &job.request,
+                                &policy,
+                            ));
                         }
                     })
                     .map_err(|e| super::ShellError(e.to_string()))?,
@@ -68,7 +77,7 @@ impl Pool {
             .try_send(job)
         {
             let (mpsc::TrySendError::Full(job) | mpsc::TrySendError::Disconnected(job)) = error;
-            job.responder.respond(empty(503));
+            job.responder.respond(empty(503, &self.policy));
         }
     }
 }
@@ -84,10 +93,12 @@ impl Drop for Pool {
         }
     }
 }
-fn empty(status: u16) -> Response<Vec<u8>> {
+fn empty(status: u16, policy: &str) -> Response<Vec<u8>> {
     Response::builder()
         .status(status)
         .header("Cache-Control", "no-store")
+        .header("X-Content-Type-Options", "nosniff")
+        .header("Content-Security-Policy", policy)
         .body(vec![])
         .unwrap()
 }
@@ -121,25 +132,26 @@ fn range(value: &str, len: u64) -> Option<(u64, usize)> {
 pub(super) fn response(
     provider: &dyn AssetProvider,
     request: &Request<Vec<u8>>,
+    policy: &str,
 ) -> Response<Vec<u8>> {
     if request.method() != "GET" && request.method() != "HEAD" {
-        return empty(405);
+        return empty(405, policy);
     }
     let path = request.uri().path();
     if !crate::local_media::valid_path(path) || request.uri().query().is_some() {
-        return empty(403);
+        return empty(403, policy);
     }
     let Some(source) = provider.get(path) else {
-        return empty(404);
+        return empty(404, policy);
     };
     if !source.current() {
-        return empty(410);
+        return empty(410, policy);
     }
     let len = source.len();
     let requested = request.headers().get("Range");
     let (offset, length, status) = if let Some(value) = requested {
         let Some((offset, length)) = value.to_str().ok().and_then(|v| range(v, len)) else {
-            let mut response = empty(416);
+            let mut response = empty(416, policy);
             response
                 .headers_mut()
                 .insert("Content-Range", format!("bytes */{len}").parse().unwrap());
@@ -148,13 +160,13 @@ pub(super) fn response(
         (offset, length, 206)
     } else {
         if request.method() != "HEAD" && len > MAX_WHOLE_BYTES as u64 {
-            return empty(413);
+            return empty(413, policy);
         }
         (0, len.min(MAX_WHOLE_BYTES as u64) as usize, 200)
     };
     let mime = source.mime();
     if wry::http::HeaderValue::from_str(mime).is_err() {
-        return empty(500);
+        return empty(500, policy);
     }
     let mut builder = Response::builder()
         .status(status)
@@ -162,6 +174,7 @@ pub(super) fn response(
         .header("Accept-Ranges", "bytes")
         .header("Cache-Control", "no-store")
         .header("X-Content-Type-Options", "nosniff")
+        .header("Content-Security-Policy", policy)
         .header(
             "Content-Length",
             if request.method() == "HEAD" && requested.is_none() {
@@ -181,11 +194,11 @@ pub(super) fn response(
     } else {
         match source.read_range(offset, length) {
             Ok(bytes) if bytes.len() == length => bytes,
-            _ => return empty(500),
+            _ => return empty(500, policy),
         }
     };
     if !source.current() {
-        return empty(410);
+        return empty(410, policy);
     }
     builder.body(body).unwrap()
 }
@@ -222,9 +235,11 @@ mod tests {
             .header("Range", "bytes=1048576-")
             .body(vec![])
             .unwrap();
-        let response = response(&provider, &request);
+        let policy = "default-src 'none'; media-src glory: http://glory.localhost";
+        let response = response(&provider, &request, policy);
         assert_eq!(response.status(), 206);
         assert_eq!(response.body().len(), MAX_RANGE_BYTES);
+        assert_eq!(response.headers()["Content-Security-Policy"], policy);
         assert_eq!(
             response.headers()["Content-Range"],
             "bytes 1048576-2097151/3145728"
@@ -233,7 +248,9 @@ mod tests {
             .0
             .0
             .store(false, std::sync::atomic::Ordering::Release);
-        assert_eq!(super::response(&provider, &request).status(), 410);
+        let gone = super::response(&provider, &request, policy);
+        assert_eq!(gone.status(), 410);
+        assert_eq!(gone.headers()["Content-Security-Policy"], policy);
         assert_eq!(range("bytes=2-1", 4), None);
         assert_eq!(range("bytes=1-2,4-8", 10), None);
         assert_eq!(range("bytes=-2", 8), Some((6, 2)));
