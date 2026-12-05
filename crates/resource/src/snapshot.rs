@@ -142,13 +142,13 @@ impl Snapshot {
         Ok(String::from_utf8(buf).expect("serde_json emits valid UTF-8"))
     }
     pub(crate) fn validate_wire_size(&mut self) -> Result<usize, Error> {
-        self.validate()?;
         if let Some(bytes) = self.seeded_bytes {
             if bytes > self.limits.bytes {
                 return Err(Error::Limit("snapshot bytes"));
             }
             return Ok(bytes);
         }
+        self.validate()?;
         let mut counter = ByteCounter {
             bytes: 0,
             limit: self.limits.bytes,
