@@ -1,3 +1,8 @@
+use std::collections::HashMap;
+use std::collections::hash_map::DefaultHasher;
+use std::hash::{Hash, Hasher};
+use std::rc::Rc;
+
 use glory_core::Vary;
 use glory_render::{DocumentPart, Role, TextKind};
 use glory_style::{Style, WhiteSpace};
@@ -6,7 +11,7 @@ use pulldown_cmark::{Event, Options, Parser, Tag};
 use super::{MAX_MARKDOWN_BYTES, safe_destination};
 use crate::{Result, Scope, Widget};
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 struct Node {
     kind: String,
     text: String,
@@ -21,6 +26,76 @@ impl Node {
         }
         value
     }
+}
+
+#[derive(Clone)]
+struct BlockContent {
+    hash: u64,
+    node: Rc<Node>,
+}
+impl PartialEq for BlockContent {
+    fn eq(&self, other: &Self) -> bool {
+        self.hash == other.hash && (Rc::ptr_eq(&self.node, &other.node) || self.node == other.node)
+    }
+}
+impl Eq for BlockContent {}
+impl Hash for BlockContent {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.hash.hash(state);
+    }
+}
+
+#[derive(Clone, PartialEq, Eq)]
+struct Block {
+    content: BlockContent,
+    occurrence: u32,
+}
+impl Hash for Block {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.content.hash.hash(state);
+        self.occurrence.hash(state);
+    }
+}
+
+fn hash_node(node: &Node) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    node.hash(&mut hasher);
+    hasher.finish()
+}
+
+fn blocks_for_source(source: &str) -> Vec<Block> {
+    if source.len() > MAX_MARKDOWN_BYTES {
+        let node = Rc::new(Node {
+            kind: "budget".into(),
+            text: "Markdown preview exceeds its source budget".into(),
+            ..Default::default()
+        });
+        return vec![Block {
+            content: BlockContent {
+                hash: hash_node(&node),
+                node,
+            },
+            occurrence: 0,
+        }];
+    }
+    let parsed = parse(source);
+    let mut seen: HashMap<BlockContent, u32> = HashMap::with_capacity(parsed.len());
+    parsed
+        .into_iter()
+        .map(|node| {
+            let content = BlockContent {
+                hash: hash_node(&node),
+                node: Rc::new(node),
+            };
+            let count = seen.entry(content.clone()).or_insert(0);
+            let occurrence = *count;
+            *count += 1;
+            Block {
+                content,
+                occurrence,
+            }
+        })
+        .collect()
 }
 
 fn parse(source: &str) -> Vec<Node> {
@@ -133,7 +208,10 @@ fn parse(source: &str) -> Vec<Node> {
     stack.pop().unwrap_or_default().children
 }
 
-fn lower(node: Node, images: bool) -> Box<dyn Widget> {
+fn lower(node: &Node, images: bool) -> Box<dyn Widget> {
+    if node.kind == "budget" {
+        return Box::new(crate::text().content(node.text.clone()));
+    }
     let class = format!("glory-markdown-{}", node.kind);
     if node.kind == "hr" {
         return Box::new(crate::view().class(class).role(Role::Separator));
@@ -158,16 +236,19 @@ fn lower(node: Node, images: bool) -> Box<dyn Widget> {
                     crate::image()
                         .class(class)
                         .alt(label)
-                        .source(node.destination),
+                        .source(node.destination.clone()),
                 );
             }
-            return Box::new(crate::link().class(class).target(node.destination).label(
-                if node.kind == "img" {
-                    format!("[Image: {label}]")
-                } else {
-                    label
-                },
-            ));
+            return Box::new(
+                crate::link()
+                    .class(class)
+                    .target(node.destination.clone())
+                    .label(if node.kind == "img" {
+                        format!("[Image: {label}]")
+                    } else {
+                        label
+                    }),
+            );
         }
         return Box::new(crate::text().class(class).content(label));
     }
@@ -192,7 +273,7 @@ fn lower(node: Node, images: bool) -> Box<dyn Widget> {
         );
     }
     if node.children.is_empty() {
-        return Box::new(crate::text().class(class).content(node.text));
+        return Box::new(crate::text().class(class).content(node.text.clone()));
     }
     let part = match node.kind.as_str() {
         "blockquote" => Some(DocumentPart::Blockquote),
@@ -212,8 +293,8 @@ fn lower(node: Node, images: bool) -> Box<dyn Widget> {
     };
     let mut view = crate::view().class(class).fill(
         node.children
-            .into_iter()
-            .map(|n| lower(n, images))
+            .iter()
+            .map(|child| lower(child, images))
             .collect::<Vec<_>>(),
     );
     if let Some(part) = part {
@@ -247,29 +328,27 @@ impl MarkdownPreview {
 }
 impl Widget for MarkdownPreview {
     fn build(&mut self, scope: &Scope) -> Result {
+        let valid = match &self.source {
+            Vary::Value(_) => true,
+            Vary::Cage(value) => value.runtime() == scope.runtime() && value.is_alive(),
+            Vary::Bond(value) => value.runtime() == scope.runtime() && value.is_alive(),
+        };
+        if !valid {
+            return Err(
+                glory_render::Error::InvalidProps("foreign or disposed markdown source").into(),
+            );
+        }
         let source = self.source.clone();
-        let rows = scope.bond(move || vec![source.get()]);
+        let rows = scope.bond(move || source.with(|text| blocks_for_source(text)));
         let images = self.images;
         crate::view()
             .class(self.class.clone())
             .fill(
-                crate::each(rows)
-                    .key(|source| source.clone())
-                    .seed(move |source| {
-                        let children = if source.len() <= MAX_MARKDOWN_BYTES {
-                            parse(&source)
-                                .into_iter()
-                                .map(|node| lower(node, images))
-                                .collect::<Vec<_>>()
-                        } else {
-                            vec![Box::new(
-                                crate::text().content("Markdown preview exceeds its source budget"),
-                            ) as Box<dyn Widget>]
-                        };
-                        crate::view()
-                            .class("glory-markdown-document")
-                            .fill(children)
-                    }),
+                crate::view().class("glory-markdown-document").fill(
+                    crate::each(rows)
+                        .key(Clone::clone)
+                        .seed(move |block| lower(&block.content.node, images)),
+                ),
             )
             .build(scope)
     }
@@ -324,5 +403,38 @@ mod tests {
             pending.extend(node.children.iter().copied());
         }
         assert_eq!(mailto_links, 1);
+    }
+
+    #[test]
+    fn block_reconciliation_retains_unchanged_blocks_and_disambiguates_duplicates() {
+        let app = crate::App::memory();
+        let source = app
+            .scope()
+            .cage("# Title\n\n---\n\nFirst block\n\n---\n\nSecond block".to_owned());
+        app.mount(markdown_preview(source)).unwrap();
+
+        let block_children = |app: &crate::App| -> Vec<glory_render::NodeId> {
+            let tree = app.tree();
+            let outer = tree.roots()[0];
+            let doc = tree.node(outer).unwrap().children[0];
+            let each_group = tree.node(doc).unwrap().children[0];
+            tree.node(each_group).unwrap().children.to_vec()
+        };
+
+        let initial = block_children(&app);
+        assert_eq!(initial.len(), 5);
+
+        source.revise(|text| {
+            *text = "# Title\n\n---\n\nFirst block\n\n---\n\nEdited second block".into();
+        });
+        app.flush().unwrap();
+        let updated = block_children(&app);
+        assert_eq!(updated.len(), 5);
+        assert_eq!(&updated[..4], &initial[..4]);
+        assert_ne!(updated[4], initial[4]);
+
+        source.revise(|text| *text = "a".repeat(MAX_MARKDOWN_BYTES + 1));
+        app.flush().unwrap();
+        assert_eq!(block_children(&app).len(), 1);
     }
 }
