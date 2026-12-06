@@ -378,6 +378,17 @@ fn every_field_delta_matches_full_shape_difference_including_resets_and_normaliz
     }));
     inert.style = style::Style::new().pointer_events(style::PointerEvents::None);
     bases.push(inert);
+    let mut styled = Descriptor::new(Props::View);
+    styled.style = style::Style::new()
+        .display(style::Display::Block)
+        .line_clamp(3)
+        .color(style::Color(10, 20, 30, 255))
+        .text_gradient(style::LinearGradient {
+            angle: 90.0,
+            stops: vec![style::Color(0, 0, 0, 255), style::Color(255, 255, 255, 255)],
+        })
+        .grow(1.0);
+    bases.push(styled);
     let mut item = Descriptor::new(Props::View);
     item.role = Some(Role::ListItem);
     item.item = Some(ItemPosition {
@@ -727,6 +738,29 @@ fn every_field_delta_matches_full_shape_difference_including_resets_and_normaliz
             style::Style::new().color(style::Color(1, 2, 3, 255)),
         )),
         Patch::Style(Change::Clear),
+        Patch::StyleProp(style::StylePatch::Display(Some(style::Display::Flex))),
+        Patch::StyleProp(style::StylePatch::Display(None)),
+        Patch::StyleProp(style::StylePatch::LineClamp(Some(2))),
+        Patch::StyleProp(style::StylePatch::LineClamp(None)),
+        Patch::StyleProp(style::StylePatch::TextGradient(Some(
+            style::LinearGradient {
+                angle: 45.0,
+                stops: vec![style::Color(255, 0, 0, 255), style::Color(0, 0, 255, 255)],
+            },
+        ))),
+        Patch::StyleProp(style::StylePatch::TextGradient(None)),
+        Patch::StyleProp(style::StylePatch::Color(Some(style::Color(1, 2, 3, 255)))),
+        Patch::StyleProp(style::StylePatch::Color(None)),
+        Patch::StyleProp(style::StylePatch::Grow(Some(2.0))),
+        Patch::StyleProp(style::StylePatch::Grow(None)),
+        Patch::StyleProp(style::StylePatch::Position(Some(style::Position::Fixed))),
+        Patch::StyleProp(style::StylePatch::Position(None)),
+        Patch::StyleProp(style::StylePatch::PointerEvents(Some(
+            style::PointerEvents::None,
+        ))),
+        Patch::StyleProp(style::StylePatch::PointerEvents(None)),
+        Patch::StyleProp(style::StylePatch::Opacity(Some(0.5))),
+        Patch::StyleProp(style::StylePatch::Opacity(None)),
         Patch::Name(Change::Keep),
         Patch::Name(Change::Set(Some("new\r\n\0".into()))),
         Patch::Name(Change::Set(Some(String::new()))),
