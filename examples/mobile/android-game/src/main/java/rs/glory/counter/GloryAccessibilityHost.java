@@ -3,6 +3,8 @@ package rs.glory.counter;
 import android.graphics.Rect;
 import android.os.Bundle;
 import android.view.View;
+import android.view.ViewParent;
+import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.accessibility.AccessibilityNodeProvider;
 import java.nio.ByteBuffer;
@@ -72,6 +74,7 @@ public final class GloryAccessibilityHost {
     private boolean focused = false;
     private long rootId = 0;
     private long focusId = 0;
+    private int accessibilityFocusId = View.NO_ID;
     private final Map<Long, NodeSnapshot> nodes = new HashMap<>();
     private final ArrayDeque<byte[]> events = new ArrayDeque<>();
 
@@ -92,6 +95,7 @@ public final class GloryAccessibilityHost {
     public void close() {
         synchronized (lock) {
             closed = true;
+            accessibilityFocusId = View.NO_ID;
             nodes.clear();
             events.clear();
         }
@@ -132,14 +136,14 @@ public final class GloryAccessibilityHost {
         }
     }
 
-    public void applyUpdate(byte[] packet) {
+    public boolean applyUpdate(byte[] packet) {
         if (packet == null || packet.length < 28) {
-            return;
+            return false;
         }
         ByteBuffer buf = ByteBuffer.wrap(packet).order(ByteOrder.BIG_ENDIAN);
         int version = buf.getInt();
         if (version != PROTOCOL_VERSION) {
-            return;
+            return false;
         }
         byte hasTree = buf.get();
         long nextRoot = buf.getLong();
@@ -147,11 +151,11 @@ public final class GloryAccessibilityHost {
         int count = buf.getInt();
         buf.position(buf.position() + 3);
         if (count < 0 || count > MAX_NODES) {
-            return;
+            return false;
         }
         NodeSnapshot[] parsed = new NodeSnapshot[count];
         for (int i = 0; i < count; i++) {
-            if (buf.remaining() < 18) return;
+            if (buf.remaining() < 18) return false;
             long id = buf.getLong();
             int role = buf.getShort() & 0xffff;
             int flags = buf.getInt();
@@ -159,32 +163,32 @@ public final class GloryAccessibilityHost {
             boolean hasBounds = (flags & FLAG_HAS_BOUNDS) != 0;
             double x0 = 0, y0 = 0, x1 = 0, y1 = 0;
             if (hasBounds) {
-                if (buf.remaining() < 32) return;
+                if (buf.remaining() < 32) return false;
                 x0 = buf.getDouble();
                 y0 = buf.getDouble();
                 x1 = buf.getDouble();
                 y1 = buf.getDouble();
                 if (!Double.isFinite(x0) || !Double.isFinite(y0)
                         || !Double.isFinite(x1) || !Double.isFinite(y1)) {
-                    return;
+                    return false;
                 }
             }
             double[] transform = null;
             if ((flags & FLAG_HAS_TRANSFORM) != 0) {
-                if (buf.remaining() < 48) return;
+                if (buf.remaining() < 48) return false;
                 transform = new double[6];
                 for (int t = 0; t < 6; t++) {
                     double v = buf.getDouble();
-                    if (!Double.isFinite(v)) return;
+                    if (!Double.isFinite(v)) return false;
                     transform[t] = v;
                 }
             }
             String label = readString(buf);
             String value = readString(buf);
             String desc = readString(buf);
-            if (label == null || value == null || desc == null || buf.remaining() < 4) return;
+            if (label == null || value == null || desc == null || buf.remaining() < 4) return false;
             int childCount = buf.getInt();
-            if (childCount < 0 || childCount > 2048 || buf.remaining() < childCount * 8) return;
+            if (childCount < 0 || childCount > 2048 || buf.remaining() < childCount * 8) return false;
             long[] children = new long[childCount];
             for (int c = 0; c < childCount; c++) {
                 children[c] = buf.getLong();
@@ -193,10 +197,10 @@ public final class GloryAccessibilityHost {
                     transform, label, value, desc, children);
         }
         if (buf.hasRemaining()) {
-            return;
+            return false;
         }
         synchronized (lock) {
-            if (closed) return;
+            if (closed) return false;
             if (hasTree == 1) {
                 nodes.clear();
                 rootId = nextRoot;
@@ -206,6 +210,10 @@ public final class GloryAccessibilityHost {
                 nodes.put(node.id, node);
             }
             pruneUnreachableLocked();
+            if (accessibilityFocusId != View.NO_ID && !nodes.containsKey((long) accessibilityFocusId)) {
+                accessibilityFocusId = View.NO_ID;
+            }
+            return true;
         }
     }
 
@@ -254,6 +262,18 @@ public final class GloryAccessibilityHost {
         return buf.array();
     }
 
+    private static void sendAccessibilityEvent(View hostView, int virtualViewId, int eventType) {
+        ViewParent parent = hostView.getParent();
+        if (parent == null) {
+            return;
+        }
+        AccessibilityEvent event = AccessibilityEvent.obtain(eventType);
+        event.setPackageName(hostView.getContext().getPackageName());
+        event.setClassName(hostView.getClass().getName());
+        event.setSource(hostView, virtualViewId);
+        parent.requestSendAccessibilityEvent(hostView, event);
+    }
+
     public AccessibilityNodeProvider createProvider(final View hostView) {
         return new AccessibilityNodeProvider() {
             @Override
@@ -262,6 +282,7 @@ public final class GloryAccessibilityHost {
                 double[] rootTransform;
                 long currentRoot;
                 long currentFocus;
+                int currentA11yFocus;
                 synchronized (lock) {
                     currentRoot = rootId;
                     long key = virtualViewId == View.NO_ID ? currentRoot : (long) virtualViewId;
@@ -269,6 +290,7 @@ public final class GloryAccessibilityHost {
                     NodeSnapshot root = nodes.get(currentRoot);
                     rootTransform = root != null ? root.transform : null;
                     currentFocus = focusId;
+                    currentA11yFocus = accessibilityFocusId;
                 }
                 if (snap == null) {
                     return null;
@@ -279,7 +301,17 @@ public final class GloryAccessibilityHost {
                 info.setEnabled((snap.flags & FLAG_DISABLED) == 0);
                 info.setSelected((snap.flags & FLAG_SELECTED) != 0);
                 info.setChecked((snap.flags & FLAG_TOGGLED_TRUE) != 0);
+                // Keep Rust input focus distinct from Android TalkBack accessibility focus.
                 info.setFocused(snap.id == currentFocus);
+                boolean isA11yFocused = virtualViewId != View.NO_ID && virtualViewId == currentA11yFocus;
+                info.setAccessibilityFocused(isA11yFocused);
+                if (virtualViewId != View.NO_ID) {
+                    if (isA11yFocused) {
+                        info.addAction(AccessibilityNodeInfo.ACTION_CLEAR_ACCESSIBILITY_FOCUS);
+                    } else {
+                        info.addAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS);
+                    }
+                }
                 if (!snap.label.isEmpty()) {
                     info.setContentDescription(snap.label);
                 }
@@ -303,11 +335,17 @@ public final class GloryAccessibilityHost {
                         bx1 = Math.max(Math.max(p0x, p1x), Math.max(p2x, p3x));
                         by1 = Math.max(Math.max(p0y, p1y), Math.max(p2y, p3y));
                     }
-                    info.setBoundsInParent(new Rect(
+                    Rect bounds = new Rect(
                             (int) Math.round(bx0),
                             (int) Math.round(by0),
                             (int) Math.round(bx1),
-                            (int) Math.round(by1)));
+                            (int) Math.round(by1));
+                    info.setBoundsInParent(bounds);
+                    int[] location = new int[2];
+                    hostView.getLocationOnScreen(location);
+                    Rect screenBounds = new Rect(bounds);
+                    screenBounds.offset(location[0], location[1]);
+                    info.setBoundsInScreen(screenBounds);
                 }
                 if ((snap.actions & ACTION_CLICK) != 0) {
                     info.setClickable(true);
@@ -326,7 +364,57 @@ public final class GloryAccessibilityHost {
             }
 
             @Override
+            public AccessibilityNodeInfo findFocus(int focus) {
+                int targetId;
+                synchronized (lock) {
+                    if (focus == AccessibilityNodeInfo.FOCUS_ACCESSIBILITY) {
+                        targetId = accessibilityFocusId;
+                    } else if (focus == AccessibilityNodeInfo.FOCUS_INPUT
+                            && focusId <= Integer.MAX_VALUE) {
+                        targetId = (int) focusId;
+                    } else {
+                        return null;
+                    }
+                }
+                return targetId == View.NO_ID ? null : createAccessibilityNodeInfo(targetId);
+            }
+
+            @Override
             public boolean performAction(int virtualViewId, int action, Bundle arguments) {
+                if (action == AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS) {
+                    if (virtualViewId == View.NO_ID) {
+                        return false;
+                    }
+                    int previous;
+                    synchronized (lock) {
+                        if (closed || !nodes.containsKey((long) virtualViewId)) {
+                            return false;
+                        }
+                        if (accessibilityFocusId == virtualViewId) {
+                            return false;
+                        }
+                        previous = accessibilityFocusId;
+                        accessibilityFocusId = virtualViewId;
+                    }
+                    if (previous != View.NO_ID) {
+                        sendAccessibilityEvent(hostView, previous,
+                                AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUS_CLEARED);
+                    }
+                    sendAccessibilityEvent(hostView, virtualViewId,
+                            AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED);
+                    return true;
+                }
+                if (action == AccessibilityNodeInfo.ACTION_CLEAR_ACCESSIBILITY_FOCUS) {
+                    synchronized (lock) {
+                        if (accessibilityFocusId != virtualViewId || virtualViewId == View.NO_ID) {
+                            return false;
+                        }
+                        accessibilityFocusId = View.NO_ID;
+                    }
+                    sendAccessibilityEvent(hostView, virtualViewId,
+                            AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUS_CLEARED);
+                    return true;
+                }
                 long target = virtualViewId == View.NO_ID ? rootId : (long) virtualViewId;
                 if (action == AccessibilityNodeInfo.ACTION_CLICK) {
                     enqueue(encodeAction((byte) 1, target));

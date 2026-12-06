@@ -122,7 +122,10 @@ impl MobileAccessibilityHandle {
 /// from inside these callbacks.
 pub trait MobileAccessibilityHost: Send + Sync + 'static {
     fn attach(&self, handle: MobileAccessibilityHandle);
-    fn update(&self, update: TreeUpdate);
+    /// Publish an initial or incremental `TreeUpdate`. Return `false` if
+    /// encoding or platform delivery failed so the bridge resets its
+    /// incremental cache and sends a full tree on the next revision.
+    fn update(&self, update: TreeUpdate) -> bool;
     fn set_focus(&self, focused: bool) {
         let _ = focused;
     }
@@ -242,6 +245,7 @@ impl MobilePlatform {
         if self.revision == Some(state.dom.ax_revision) && self.title == title {
             return Ok(());
         }
+        let next_revision = state.dom.ax_revision;
         let full = self.full;
         let update = app.accessibility.borrow_mut().build(
             &mut state,
@@ -249,12 +253,20 @@ impl MobilePlatform {
             (f64::from(insets.left), f64::from(insets.top)),
             &title,
         )?;
-        self.title = title;
-        self.full = false;
-        self.revision = Some(state.dom.ax_revision);
         let needs_poll = !state.inputs.is_empty() || state.observation_pending;
         drop(state);
-        self.host.update(update);
+        if self.host.update(update) {
+            self.title = title;
+            self.full = false;
+            self.revision = Some(next_revision);
+        } else {
+            // Encoding or native delivery failed: clear the incremental cache
+            // so the next revision publishes a complete tree, while recording
+            // `next_revision` to avoid spinning on an unchanged document.
+            self.full = true;
+            self.revision = Some(next_revision);
+            app.accessibility.borrow_mut().clear();
+        }
         if needs_poll {
             view.proxy.send_event(ApaceShellEvent::Poll {
                 window_id: view.window.id(),
@@ -657,21 +669,22 @@ impl MobileAccessibilityHost for AndroidAccessibilityHost {
         }
     }
 
-    fn update(&self, update: TreeUpdate) {
+    fn update(&self, update: TreeUpdate) -> bool {
         use jni::{jni_sig, jni_str, objects::JValue};
         let Ok(packet) = encode_tree_update(&update) else {
-            return;
+            return false;
         };
-        let _ = self.call(|env, host| {
+        self.call(|env, host| {
             let bytes = env.byte_array_from_slice(&packet)?;
             env.call_method(
                 host,
                 jni_str!("applyUpdate"),
-                jni_sig!(([i8]) -> ()),
+                jni_sig!(([i8]) -> bool),
                 &[JValue::Object(bytes.as_ref())],
-            )?;
-            Ok(())
-        });
+            )?
+            .z()
+        })
+        .unwrap_or(false)
     }
 
     fn set_focus(&self, focused: bool) {
