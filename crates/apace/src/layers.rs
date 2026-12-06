@@ -80,10 +80,7 @@ impl Layers {
     }
     /// Accessibility keeps transparent ancestors of the current modal while
     /// omitting unrelated branches. No business source participates.
-    #[cfg(all(
-        feature = "accesskit-base",
-        not(any(target_os = "android", target_os = "ios"))
-    ))]
+    #[cfg(feature = "accesskit-base")]
     pub fn ax_branch(&self, tree: &glory_render::memory::Memory, id: NodeId) -> bool {
         self.modal().is_none_or(|modal| {
             self.allowed(tree, id)

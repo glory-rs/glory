@@ -1,6 +1,6 @@
 //! Current document-private preview bodies; no file:// or path fallback.
 //! Encoded bodies stay charged while a cancelled decoder still holds them.
-use super::{PreviewCharge, worker::Worker};
+use crate::files::{PreviewCharge, worker::Worker};
 use apace_traits::net::{Bytes, Method, NetHandler, NetProvider, Request};
 use glory_render::{FilePreview, FileRejection, FileToken};
 use std::{

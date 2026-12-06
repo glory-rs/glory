@@ -15,6 +15,10 @@ use std::{
 mod android;
 #[cfg(target_os = "android")]
 pub use android::AndroidPermissions;
+#[cfg(any(target_os = "ios", test))]
+mod ios;
+#[cfg(target_os = "ios")]
+pub use ios::{IosPermissionFns, IosPermissionHost, IosPermissions};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(i64)]

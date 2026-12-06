@@ -5,10 +5,7 @@ use super::*;
 #[path = "editing.rs"]
 pub(super) mod editing;
 use editing::ime_event;
-#[cfg(all(
-    feature = "accesskit-base",
-    not(any(target_os = "android", target_os = "ios"))
-))]
+#[cfg(feature = "accesskit-base")]
 #[path = "accessibility.rs"]
 mod accessibility;
 #[cfg(all(
@@ -17,6 +14,24 @@ mod accessibility;
 ))]
 #[path = "accesskit_platform.rs"]
 mod accesskit_platform;
+#[cfg(all(
+    feature = "accesskit-base",
+    any(target_os = "android", target_os = "ios", test)
+))]
+#[path = "mobile_accessibility.rs"]
+pub mod mobile_accessibility;
+#[cfg(all(feature = "accesskit-base", target_os = "android"))]
+pub use mobile_accessibility::AndroidAccessibilityHost;
+#[cfg(all(
+    feature = "accesskit-base",
+    any(target_os = "android", target_os = "ios")
+))]
+pub use mobile_accessibility::{
+    ACCESSIBILITY_PROTOCOL_VERSION, ACTION_BIT_CLICK, ACTION_BIT_FOCUS,
+    ACTION_BIT_SCROLL_INTO_VIEW, ACTION_BIT_SET_VALUE, AccessibilityProtocolError,
+    MobileAccessibilityEvent, MobileAccessibilityHandle, MobileAccessibilityHost,
+    decode_action_request, encode_tree_update, role_code,
+};
 #[cfg(test)]
 #[path = "choice_tests.rs"]
 mod choice_tests;
@@ -146,10 +161,7 @@ pub struct WindowApp {
     navigation: RefCell<std::collections::VecDeque<glory_routing::native::NativeEvent>>,
     #[cfg(feature = "routing")]
     navigation_result: RefCell<Option<glory_routing::Result<glory_routing::Navigation>>>,
-    #[cfg(all(
-        feature = "accesskit-base",
-        not(any(target_os = "android", target_os = "ios"))
-    ))]
+    #[cfg(feature = "accesskit-base")]
     accessibility: RefCell<accessibility::Tree>,
     #[cfg(all(
         feature = "accesskit-base",
@@ -192,10 +204,7 @@ impl WindowApp {
             navigation: RefCell::new(std::collections::VecDeque::new()),
             #[cfg(feature = "routing")]
             navigation_result: RefCell::new(None),
-            #[cfg(all(
-                feature = "accesskit-base",
-                not(any(target_os = "android", target_os = "ios"))
-            ))]
+            #[cfg(feature = "accesskit-base")]
             accessibility: RefCell::default(),
             #[cfg(all(
                 feature = "accesskit-base",
@@ -1769,6 +1778,16 @@ pub struct Shell {
         not(any(target_os = "android", target_os = "ios"))
     ))]
     accessibility: std::collections::HashMap<WindowId, accesskit_platform::Platform>,
+    #[cfg(all(
+        feature = "accesskit-base",
+        any(target_os = "android", target_os = "ios")
+    ))]
+    mobile_accessibility_host: Option<Arc<dyn mobile_accessibility::MobileAccessibilityHost>>,
+    #[cfg(all(
+        feature = "accesskit-base",
+        any(target_os = "android", target_os = "ios")
+    ))]
+    mobile_accessibility: std::collections::HashMap<WindowId, mobile_accessibility::MobilePlatform>,
     #[cfg(target_os = "ios")]
     uikit_active: bool,
     #[cfg(target_os = "ios")]
@@ -1825,6 +1844,16 @@ impl Shell {
                 not(any(target_os = "android", target_os = "ios"))
             ))]
             accessibility: Default::default(),
+            #[cfg(all(
+                feature = "accesskit-base",
+                any(target_os = "android", target_os = "ios")
+            ))]
+            mobile_accessibility_host: None,
+            #[cfg(all(
+                feature = "accesskit-base",
+                any(target_os = "android", target_os = "ios")
+            ))]
+            mobile_accessibility: Default::default(),
             #[cfg(target_os = "ios")]
             uikit_active: false,
             #[cfg(target_os = "ios")]
@@ -1846,6 +1875,20 @@ impl Shell {
             .map_err(|error| ShellError::Window(error.to_string()))?;
         Ok(Self::from_event_loop(event_loop))
     }
+    /// Explicitly attach an application-owned mobile accessibility host
+    /// (Android TalkBack `AccessibilityNodeProvider` or iOS VoiceOver
+    /// `UIAccessibilityContainer`). Without a host, no mobile AX bridge runs.
+    #[cfg(all(
+        feature = "accesskit-base",
+        any(target_os = "android", target_os = "ios")
+    ))]
+    pub fn set_accessibility_host(
+        &mut self,
+        host: Arc<dyn mobile_accessibility::MobileAccessibilityHost>,
+    ) {
+        self.mobile_accessibility_host = Some(host);
+    }
+
     pub fn add_window(&mut self, app: WindowApp, attributes: WindowAttributes) {
         #[cfg(all(
             feature = "accesskit-base",
@@ -1929,6 +1972,22 @@ impl Shell {
                     .get_or_insert(error);
             }
         }
+        #[cfg(all(
+            feature = "accesskit-base",
+            any(target_os = "android", target_os = "ios")
+        ))]
+        if let Some(host) = self.mobile_accessibility_host.clone() {
+            for (id, view) in &mut self.inner.windows {
+                let platform = self.mobile_accessibility.entry(*id).or_insert_with(|| {
+                    mobile_accessibility::MobilePlatform::new(view, host.clone())
+                });
+                if let Err(error) = platform.update(view) {
+                    view.downcast_doc_mut::<WindowApp>()
+                        .error
+                        .get_or_insert(error);
+                }
+            }
+        }
         for view in self.inner.windows.values_mut() {
             prepare(view);
             let presence_running = view
@@ -1965,6 +2024,11 @@ impl Shell {
                 not(any(target_os = "android", target_os = "ios"))
             ))]
             self.accessibility.clear();
+            #[cfg(all(
+                feature = "accesskit-base",
+                any(target_os = "android", target_os = "ios")
+            ))]
+            self.mobile_accessibility.clear();
             self.inner.windows.clear();
             event_loop.exit();
         }
@@ -2009,6 +2073,17 @@ impl ApplicationHandler for Shell {
         if let Some(platform) = self.accessibility.get_mut(&id) {
             if matches!(event, WindowEvent::CloseRequested | WindowEvent::Destroyed) {
                 self.accessibility.remove(&id);
+            } else {
+                platform.window_event(&event);
+            }
+        }
+        #[cfg(all(
+            feature = "accesskit-base",
+            any(target_os = "android", target_os = "ios")
+        ))]
+        if let Some(platform) = self.mobile_accessibility.get_mut(&id) {
+            if matches!(event, WindowEvent::CloseRequested | WindowEvent::Destroyed) {
+                self.mobile_accessibility.remove(&id);
             } else {
                 platform.window_event(&event);
             }
@@ -2106,6 +2181,13 @@ impl ApplicationHandler for Shell {
             }
             #[cfg(all(
                 feature = "accesskit-base",
+                any(target_os = "android", target_os = "ios")
+            ))]
+            if let ApaceShellEvent::CloseWindow { window_id } = &event {
+                self.mobile_accessibility.remove(window_id);
+            }
+            #[cfg(all(
+                feature = "accesskit-base",
                 not(any(target_os = "android", target_os = "ios"))
             ))]
             let accessibility = if let ApaceShellEvent::Embedder(value) = &event
@@ -2121,10 +2203,24 @@ impl ApplicationHandler for Shell {
             } else {
                 false
             };
-            #[cfg(not(all(
+            #[cfg(all(
                 feature = "accesskit-base",
-                not(any(target_os = "android", target_os = "ios"))
-            )))]
+                any(target_os = "android", target_os = "ios")
+            ))]
+            let accessibility = if let ApaceShellEvent::Embedder(value) = &event
+                && let Some(message) = value.downcast_ref::<mobile_accessibility::MobileMessage>()
+            {
+                if let Some(view) = self.inner.windows.get_mut(&message.window)
+                    && let Some(platform) = self.mobile_accessibility.get_mut(&message.window)
+                    && view.downcast_doc_mut::<WindowApp>().app.runtime().id() == message.runtime
+                {
+                    platform.event(view, &message.event);
+                }
+                true
+            } else {
+                false
+            };
+            #[cfg(not(feature = "accesskit-base"))]
             let accessibility = false;
             if !accessibility && !resume_event {
                 self.inner.handle_apace_shell_event(event_loop, event);
