@@ -717,6 +717,7 @@ pub(crate) struct SharedIslandHost {
 
 pub(crate) struct MountedIsland {
     _child: glory_ui::Mounted,
+    _child_scope: glory_ui::Scope,
     _slot: glory_ui::Mounted,
 }
 
@@ -769,15 +770,16 @@ impl SharedIslandHost {
             .first()
             .ok_or(Error::InvalidPlacement("island root missing"))?;
         self.dom.register_slot_root(slot_id, root)?;
-        let child_result = (|| -> glory_ui::Result<glory_ui::Mounted> {
+        let child_result = (|| -> glory_ui::Result<(glory_ui::Mounted, glory_ui::Scope)> {
             let child_scope = slot.scope().child_in(slot_id)?;
             let child = child_scope.mount_with(move || widget)?;
             self.web.app.flush()?;
-            Ok(child)
+            Ok((child, child_scope))
         })();
         match child_result {
-            Ok(child) => Ok(MountedIsland {
+            Ok((child, child_scope)) => Ok(MountedIsland {
                 _child: child,
+                _child_scope: child_scope,
                 _slot: slot,
             }),
             Err(err) => {
