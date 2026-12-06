@@ -37,7 +37,11 @@ fn rich_native_preflight_direct_plan_and_prefix_refuse_before_engine_allocation(
                 node: Box::new(descriptor.clone())
             }
         ]),
-        Err(Error::Unsupported("native rich editing"))
+        Err(glory_render::ApplyError::new(
+            Error::Unsupported("native rich editing"),
+            glory_render::Receipt { applied: 2 },
+            2
+        ))
     );
     assert_eq!(renderer.stats().applied, 2);
     assert_eq!(renderer.stats().nodes, 1);
@@ -91,7 +95,11 @@ fn rich_native_preflight_direct_plan_and_prefix_refuse_before_engine_allocation(
             plan,
             ids: vec![good, editor]
         }]),
-        Err(Error::Unsupported("native rich editing"))
+        Err(glory_render::ApplyError::new(
+            Error::Unsupported("native rich editing"),
+            glory_render::Receipt { applied: 0 },
+            0
+        ))
     );
     assert_eq!(renderer.stats().nodes, 0);
     assert_eq!(renderer.stats().applied, 0);

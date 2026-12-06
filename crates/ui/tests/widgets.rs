@@ -173,7 +173,10 @@ impl Render for Recorder {
     fn capabilities(&self) -> Capabilities {
         self.memory.capabilities()
     }
-    fn apply(&mut self, mutations: &[Mutation]) -> std::result::Result<Receipt, RenderError> {
+    fn apply(
+        &mut self,
+        mutations: &[Mutation],
+    ) -> std::result::Result<Receipt, glory_render::ApplyError> {
         self.trace
             .borrow_mut()
             .mutations

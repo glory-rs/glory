@@ -354,7 +354,7 @@ pub(in crate::browser) fn apply(
     dom: &Dom,
     mapper: &mut Mapper,
     mutations: &[Mutation],
-) -> Result<usize, Error> {
+) -> Result<usize, (usize, Error)> {
     if dom.staging.get() {
         return Ok(0);
     }
@@ -404,7 +404,7 @@ pub(in crate::browser) fn apply(
         }
     }
     if prepared.is_empty() {
-        return pending_error.map_or(Ok(0), Err);
+        return pending_error.map_or(Ok(0), |error| Err((0, error)));
     }
     let reply = plans::submit_plans(
         &packet.objects,
@@ -413,17 +413,17 @@ pub(in crate::browser) fn apply(
         packet.bank.as_ref(),
         dom.live.get(),
     )
-    .map_err(backend)?;
+    .map_err(|value| (0, backend(value)))?;
     let accepted = reply
         .get(0)
         .as_f64()
-        .ok_or(Error::InvalidProps("submission prefix"))? as usize;
+        .ok_or((0, Error::InvalidProps("submission prefix")))? as usize;
     let status = reply
         .get(1)
         .as_f64()
-        .ok_or(Error::InvalidProps("submission status"))? as u32;
+        .ok_or((0, Error::InvalidProps("submission status")))? as u32;
     if accepted > prepared.len() || status > 2 || (status == 0 && accepted != prepared.len()) {
-        return Err(Error::InvalidProps("invalid submission completion"));
+        return Err((0, Error::InvalidProps("invalid submission completion")));
     }
     let host_error = (status == 2).then(|| {
         Error::Backend(
@@ -434,9 +434,9 @@ pub(in crate::browser) fn apply(
         )
     });
     prepared.finish(accepted);
-    packet.confirm(dom, accepted)?;
+    packet.confirm(dom, accepted).map_err(|e| (accepted, e))?;
     if let Some(error) = host_error.or(pending_error.filter(|_| status == 0)) {
-        return Err(error);
+        return Err((accepted, error));
     }
     Ok(accepted)
 }

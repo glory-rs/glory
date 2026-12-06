@@ -351,13 +351,15 @@ fn invalid_plain_view_disabled_declaration_keeps_the_accepted_input_queue_and_de
     let before = memory.node(id).unwrap().descriptor.to_owned();
     let stats = memory.stats();
     assert!(matches!(
-        memory.apply(&[Mutation::Patch {
-            id,
-            patch: Patch::Semantics(Change::Set(Some(Box::new(Semantics {
-                disabled: true,
-                ..Default::default()
-            })))),
-        }]),
+        memory
+            .apply(&[Mutation::Patch {
+                id,
+                patch: Patch::Semantics(Change::Set(Some(Box::new(Semantics {
+                    disabled: true,
+                    ..Default::default()
+                })))),
+            }])
+            .map_err(|e| e.error),
         Err(Error::InvalidProps(_))
     ));
     assert_eq!(memory.node(id).unwrap().descriptor, before);

@@ -54,7 +54,11 @@ fn sheet_and_passive_grip_reject_early_and_directly_preserving_prefix_queries() 
                     node: Box::new(node.clone())
                 }
             ]),
-            Err(error.clone())
+            Err(glory_render::ApplyError::new(
+                error.clone(),
+                glory_render::Receipt { applied: 2 },
+                2
+            ))
         );
         assert_eq!(renderer.stats().applied, 2);
         assert_eq!(renderer.stats().nodes, 1);
@@ -78,7 +82,11 @@ fn sheet_and_passive_grip_reject_early_and_directly_preserving_prefix_queries() 
         );
         assert_eq!(
             renderer.apply(&[Mutation::Patch { id: first, patch }]),
-            Err(error)
+            Err(glory_render::ApplyError::new(
+                error,
+                glory_render::Receipt { applied: 2 },
+                0
+            ))
         );
         assert_eq!(renderer.stats().applied, 2);
     }

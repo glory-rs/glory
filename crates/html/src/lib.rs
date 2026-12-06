@@ -472,91 +472,97 @@ impl Mapper {
         &mut self,
         mutations: &[Mutation],
         sink: &mut impl Sink,
-    ) -> Result<Receipt, Error> {
+    ) -> Result<Receipt, glory_render::ApplyError> {
         let mut receipt = self.receipt;
-        for mutation in mutations {
-            let op = match mutation {
-                Mutation::CreatePlan { plan, ids } => {
-                    preflight_place(&self.tree, Subtree::Plan(plan), None)?;
-                    let shape = self.plans.shape(plan)?;
-                    let end = self
-                        .next_key
-                        .checked_add(ids.len() as u64)
-                        .ok_or(Error::InvalidProps("HTML key space exhausted"))?;
-                    receipt = self.tree.apply(std::slice::from_ref(mutation))?;
-                    let keys: Vec<_> = (self.next_key..end).collect();
-                    for (id, key) in ids.iter().zip(&keys) {
-                        self.keys.insert(*id, *key);
-                    }
-                    self.next_key = end;
-                    sink.create_plan(plan, ids, &keys, &shape)?;
-                    self.receipt = receipt;
-                    continue;
-                }
-                Mutation::Create { id, node } => {
-                    let shape = shape(node.view())?;
-                    let key = self.next_key;
-                    self.next_key = self
-                        .next_key
-                        .checked_add(1)
-                        .ok_or(Error::InvalidProps("HTML key space exhausted"))?;
-                    receipt = self.tree.apply(std::slice::from_ref(mutation))?;
-                    self.keys.insert(*id, key);
-                    Op::Create {
-                        id: *id,
-                        key,
-                        shape,
-                    }
-                }
-                Mutation::Patch { id, patch } => {
-                    let descriptor = self.tree.node(*id)?.descriptor.view();
-                    preflight(descriptor, Some(patch))?;
-                    let prepared = self.tree.prepare_patch(*id, patch)?;
-                    if sink.supports_flex_grow_patch()
-                        && let Some(grow) =
-                            patch::flex_grow(prepared.descriptor(), prepared.previous())
-                    {
-                        receipt = prepared.commit();
-                        sink.set_flex_grow(*id, grow)?;
+        for (index, mutation) in mutations.iter().enumerate() {
+            let step = (|| -> Result<(), Error> {
+                let op = match mutation {
+                    Mutation::CreatePlan { plan, ids } => {
+                        preflight_place(&self.tree, Subtree::Plan(plan), None)?;
+                        let shape = self.plans.shape(plan)?;
+                        let end = self
+                            .next_key
+                            .checked_add(ids.len() as u64)
+                            .ok_or(Error::InvalidProps("HTML key space exhausted"))?;
+                        receipt = self.tree.apply(std::slice::from_ref(mutation))?;
+                        let keys: Vec<_> = (self.next_key..end).collect();
+                        for (id, key) in ids.iter().zip(&keys) {
+                            self.keys.insert(*id, *key);
+                        }
+                        self.next_key = end;
+                        sink.create_plan(plan, ids, &keys, &shape)?;
                         self.receipt = receipt;
-                        continue;
+                        return Ok(());
                     }
-                    let edits = patch::lower(prepared.descriptor(), prepared.previous());
-                    receipt = prepared.commit();
-                    Op::Patch { id: *id, edits }
-                }
-                Mutation::Place { id, parent, before }
-                | Mutation::Resume { id, parent, before } => {
-                    self.tree.validate_placement(
-                        *id,
-                        *parent,
-                        *before,
-                        matches!(mutation, Mutation::Resume { .. }),
-                    )?;
-                    preflight_place(&self.tree, Subtree::Existing(*id), *parent)?;
-                    receipt = self.tree.apply(std::slice::from_ref(mutation))?;
-                    let before = active_before(&self.tree, *before);
-                    Op::Place {
-                        id: *id,
-                        parent: *parent,
-                        before,
+                    Mutation::Create { id, node } => {
+                        let shape = shape(node.view())?;
+                        let key = self.next_key;
+                        self.next_key = self
+                            .next_key
+                            .checked_add(1)
+                            .ok_or(Error::InvalidProps("HTML key space exhausted"))?;
+                        receipt = self.tree.apply(std::slice::from_ref(mutation))?;
+                        self.keys.insert(*id, key);
+                        Op::Create {
+                            id: *id,
+                            key,
+                            shape,
+                        }
                     }
-                }
-                Mutation::Suspend { id } => {
-                    receipt = self.tree.apply(std::slice::from_ref(mutation))?;
-                    Op::Suspend { id: *id }
-                }
-                Mutation::Dispose { id } => {
-                    let (accepted, subtree) = self.tree.dispose(*id)?;
-                    receipt = accepted;
-                    for id in &subtree {
-                        self.keys.remove(id);
+                    Mutation::Patch { id, patch } => {
+                        let descriptor = self.tree.node(*id)?.descriptor.view();
+                        preflight(descriptor, Some(patch))?;
+                        let prepared = self.tree.prepare_patch(*id, patch)?;
+                        if sink.supports_flex_grow_patch()
+                            && let Some(grow) =
+                                patch::flex_grow(prepared.descriptor(), prepared.previous())
+                        {
+                            receipt = prepared.commit();
+                            sink.set_flex_grow(*id, grow)?;
+                            self.receipt = receipt;
+                            return Ok(());
+                        }
+                        let edits = patch::lower(prepared.descriptor(), prepared.previous());
+                        receipt = prepared.commit();
+                        Op::Patch { id: *id, edits }
                     }
-                    Op::Dispose { id: *id, subtree }
-                }
-            };
-            sink.apply(op)?;
-            self.receipt = receipt;
+                    Mutation::Place { id, parent, before }
+                    | Mutation::Resume { id, parent, before } => {
+                        self.tree.validate_placement(
+                            *id,
+                            *parent,
+                            *before,
+                            matches!(mutation, Mutation::Resume { .. }),
+                        )?;
+                        preflight_place(&self.tree, Subtree::Existing(*id), *parent)?;
+                        receipt = self.tree.apply(std::slice::from_ref(mutation))?;
+                        let before = active_before(&self.tree, *before);
+                        Op::Place {
+                            id: *id,
+                            parent: *parent,
+                            before,
+                        }
+                    }
+                    Mutation::Suspend { id } => {
+                        receipt = self.tree.apply(std::slice::from_ref(mutation))?;
+                        Op::Suspend { id: *id }
+                    }
+                    Mutation::Dispose { id } => {
+                        let (accepted, subtree) = self.tree.dispose(*id)?;
+                        receipt = accepted;
+                        for id in &subtree {
+                            self.keys.remove(id);
+                        }
+                        Op::Dispose { id: *id, subtree }
+                    }
+                };
+                sink.apply(op)?;
+                self.receipt = receipt;
+                Ok(())
+            })();
+            if let Err(error) = step {
+                return Err(glory_render::ApplyError::new(error, self.receipt, index));
+            }
         }
         Ok(receipt)
     }

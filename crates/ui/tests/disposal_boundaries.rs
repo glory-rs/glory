@@ -9,7 +9,7 @@ impl Render for Recorded {
     fn capabilities(&self) -> Capabilities {
         self.memory.capabilities()
     }
-    fn apply(&mut self, mutations: &[Mutation]) -> Result<Receipt, Error> {
+    fn apply(&mut self, mutations: &[Mutation]) -> Result<Receipt, glory_render::ApplyError> {
         let receipt = self.memory.apply(mutations)?;
         self.disposed.set(
             self.disposed.get()

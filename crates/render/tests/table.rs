@@ -65,11 +65,11 @@ fn create(tree: &mut Memory, ids: &mut NodeIds, part: DocumentPart) -> NodeId {
     id
 }
 fn place(tree: &mut Memory, node: NodeId, parent: Option<NodeId>) -> Result<Receipt, Error> {
-    tree.apply(&[Mutation::Place {
+    Ok(tree.apply(&[Mutation::Place {
         id: node,
         parent,
         before: None,
-    }])
+    }])?)
 }
 #[test]
 fn table_parts_validate_nearest_boxed_parent_including_transparent_groups() {

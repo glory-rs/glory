@@ -117,7 +117,7 @@ impl Render for Renderer {
     fn capabilities(&self) -> Capabilities {
         Capabilities::default()
     }
-    fn apply(&mut self, mutations: &[Mutation]) -> Result<Receipt, Error> {
+    fn apply(&mut self, mutations: &[Mutation]) -> Result<Receipt, glory_render::ApplyError> {
         self.0.borrow_mut().mapper.apply(mutations, &mut Discard)
     }
     fn request(&mut self, query: Query, token: QueryToken) -> Result<(), Error> {

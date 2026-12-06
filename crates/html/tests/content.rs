@@ -101,7 +101,7 @@ fn html_paragraph_override_cannot_enter_a_button_through_a_moved_or_resumed_grou
             }
         };
         assert!(matches!(
-            mapper.apply(&[mutation], &mut sink),
+            mapper.apply(&[mutation], &mut sink).map_err(|e| e.error),
             Err(Error::InvalidProps(_))
         ));
         assert_eq!(mapper.html().unwrap(), before);

@@ -1159,38 +1159,22 @@ impl Render for Renderer {
         }
         Ok(())
     }
-    fn apply(&mut self, mutations: &[Mutation]) -> Result<Receipt, Error> {
+    fn apply(&mut self, mutations: &[Mutation]) -> Result<Receipt, glory_render::ApplyError> {
         let mut state = self.0.borrow_mut();
-        state.transport.check()?;
-        for mutation in mutations {
-            match mutation {
-                Mutation::Create { node, .. } => {
-                    preflight(node.view(), None)?;
-                    if let Some(glory_html::display::Placement::Outlet { frame, slot }) =
-                        node.view().options.get::<glory_html::display::Placement>()
-                    {
-                        if !state.display.owners.contains_key(&Rc::as_ptr(frame)) {
-                            return Err(Error::InvalidPlacement("missing Wry template owner"));
-                        }
-                        if !frame.compiled().slots.get(*slot as usize).is_some_and(|s| {
-                            matches!(
-                                s.kind,
-                                glory_html::template::Kind::Children
-                                    | glory_html::template::Kind::Range
-                            )
-                        }) {
-                            return Err(Error::InvalidPlacement("display outlet kind"));
-                        }
-                    }
-                }
-                Mutation::CreatePlan { plan, .. } => {
-                    for node in plan.nodes() {
-                        preflight(node.descriptor.view(), None)?;
-                        if let Some(glory_html::display::Placement::Outlet { frame, slot }) = node
-                            .descriptor
-                            .view()
-                            .options
-                            .get::<glory_html::display::Placement>()
+        if let Err(error) = state.transport.check() {
+            return Err(glory_render::ApplyError::new(
+                error,
+                state.mapper.receipt(),
+                0,
+            ));
+        }
+        for (index, mutation) in mutations.iter().enumerate() {
+            let step = (|| -> Result<(), Error> {
+                match mutation {
+                    Mutation::Create { node, .. } => {
+                        preflight(node.view(), None)?;
+                        if let Some(glory_html::display::Placement::Outlet { frame, slot }) =
+                            node.view().options.get::<glory_html::display::Placement>()
                         {
                             if !state.display.owners.contains_key(&Rc::as_ptr(frame)) {
                                 return Err(Error::InvalidPlacement("missing Wry template owner"));
@@ -1206,73 +1190,107 @@ impl Render for Renderer {
                             }
                         }
                     }
-                }
-                Mutation::Patch { id, patch } => preflight(
-                    state.mapper.tree().node(*id)?.descriptor.view(),
-                    Some(patch),
-                )?,
-                Mutation::Place { id, parent, .. } | Mutation::Resume { id, parent, .. } => {
-                    if let Some(glory_html::display::Placement::Outlet { frame, .. }) = state
-                        .mapper
-                        .tree()
-                        .node(*id)?
-                        .descriptor
-                        .view()
-                        .options
-                        .get::<glory_html::display::Placement>()
-                        && parent.is_none_or(|p| {
-                            state.display.owners.get(&Rc::as_ptr(frame)) != Some(&p)
-                        })
-                    {
-                        return Err(Error::InvalidPlacement(
-                            "display outlet must be placed inside its template root",
-                        ));
+                    Mutation::CreatePlan { plan, .. } => {
+                        for node in plan.nodes() {
+                            preflight(node.descriptor.view(), None)?;
+                            if let Some(glory_html::display::Placement::Outlet { frame, slot }) =
+                                node.descriptor
+                                    .view()
+                                    .options
+                                    .get::<glory_html::display::Placement>()
+                            {
+                                if !state.display.owners.contains_key(&Rc::as_ptr(frame)) {
+                                    return Err(Error::InvalidPlacement(
+                                        "missing Wry template owner",
+                                    ));
+                                }
+                                if !frame.compiled().slots.get(*slot as usize).is_some_and(|s| {
+                                    matches!(
+                                        s.kind,
+                                        glory_html::template::Kind::Children
+                                            | glory_html::template::Kind::Range
+                                    )
+                                }) {
+                                    return Err(Error::InvalidPlacement("display outlet kind"));
+                                }
+                            }
+                        }
                     }
+                    Mutation::Patch { id, patch } => preflight(
+                        state.mapper.tree().node(*id)?.descriptor.view(),
+                        Some(patch),
+                    )?,
+                    Mutation::Place { id, parent, .. } | Mutation::Resume { id, parent, .. } => {
+                        if let Some(glory_html::display::Placement::Outlet { frame, .. }) = state
+                            .mapper
+                            .tree()
+                            .node(*id)?
+                            .descriptor
+                            .view()
+                            .options
+                            .get::<glory_html::display::Placement>()
+                            && parent.is_none_or(|p| {
+                                state.display.owners.get(&Rc::as_ptr(frame)) != Some(&p)
+                            })
+                        {
+                            return Err(Error::InvalidPlacement(
+                                "display outlet must be placed inside its template root",
+                            ));
+                        }
+                    }
+                    _ => {}
                 }
-                _ => {}
-            }
-            let State {
-                mapper,
-                transport,
-                nodes,
-                display,
-                plans,
-                pending,
-                inputs,
-                ..
-            } = &mut *state;
-            mapper.apply(
-                std::slice::from_ref(mutation),
-                &mut Output {
+                let State {
+                    mapper,
                     transport,
                     nodes,
                     display,
                     plans,
                     pending,
                     inputs,
-                },
-            )?;
-            let changed: &[NodeId] = match mutation {
-                Mutation::Create { id, .. } | Mutation::Patch { id, .. } => {
-                    std::slice::from_ref(id)
+                    ..
+                } = &mut *state;
+                mapper.apply(
+                    std::slice::from_ref(mutation),
+                    &mut Output {
+                        transport,
+                        nodes,
+                        display,
+                        plans,
+                        pending,
+                        inputs,
+                    },
+                )?;
+                let changed: &[NodeId] = match mutation {
+                    Mutation::Create { id, .. } | Mutation::Patch { id, .. } => {
+                        std::slice::from_ref(id)
+                    }
+                    Mutation::CreatePlan { ids, .. } => ids,
+                    _ => &[],
+                };
+                for &id in changed {
+                    let revision = state
+                        .mapper
+                        .tree()
+                        .node(id)?
+                        .descriptor
+                        .view()
+                        .semantics
+                        .as_ref()
+                        .and_then(|s| s.clipboard.as_ref())
+                        .map(|s| s.revision);
+                    if let Some(revision) = revision {
+                        state.transport.push(json!({"op":"clipboard_source","id":protocol::id(id),"revision":revision.to_string()}))?;
+                    }
                 }
-                Mutation::CreatePlan { ids, .. } => ids,
-                _ => &[],
-            };
-            for &id in changed {
-                let revision = state
-                    .mapper
-                    .tree()
-                    .node(id)?
-                    .descriptor
-                    .view()
-                    .semantics
-                    .as_ref()
-                    .and_then(|s| s.clipboard.as_ref())
-                    .map(|s| s.revision);
-                if let Some(revision) = revision {
-                    state.transport.push(json!({"op":"clipboard_source","id":protocol::id(id),"revision":revision.to_string()}))?;
-                }
+                Ok(())
+            })();
+            if let Err(error) = step {
+                return Err(glory_render::ApplyError::new(
+                    error,
+                    state.mapper.receipt(),
+                    index,
+                ));
             }
         }
         Ok(state.mapper.receipt())

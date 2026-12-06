@@ -156,7 +156,10 @@ fn descriptor_and_live_selection_follow_the_same_revision_rules() {
     ] {
         let patch = Patch::SelectSelection { keys, revision };
         let declared = descriptor.patch(patch.clone());
-        let live = memory.apply(&[Mutation::Patch { id, patch }]).map(|_| ());
+        let live = memory
+            .apply(&[Mutation::Patch { id, patch }])
+            .map(|_| ())
+            .map_err(|e| e.error);
         assert_eq!(declared, live);
         assert_eq!(declared.is_ok(), accepted);
         assert_eq!(

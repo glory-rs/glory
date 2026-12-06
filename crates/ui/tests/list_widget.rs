@@ -365,7 +365,7 @@ impl Render for Host {
             ..Capabilities::default()
         }
     }
-    fn apply(&mut self, mutations: &[Mutation]) -> Result<Receipt, Error> {
+    fn apply(&mut self, mutations: &[Mutation]) -> Result<Receipt, glory_render::ApplyError> {
         let mut observed = self.observed.borrow_mut();
         observed.mutations.extend_from_slice(mutations);
         observed.commits += 1;

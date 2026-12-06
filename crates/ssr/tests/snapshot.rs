@@ -313,10 +313,12 @@ fn mapper_rejects_conflicting_tags_and_live_tag_changes_before_applying() {
         .unwrap();
     let original = renderer.html().unwrap();
     assert!(matches!(
-        renderer.apply(&[Mutation::Patch {
-            id,
-            patch: Patch::TextKind(Change::Set(TextKind::Paragraph))
-        }]),
+        renderer
+            .apply(&[Mutation::Patch {
+                id,
+                patch: Patch::TextKind(Change::Set(TextKind::Paragraph)),
+            }])
+            .map_err(|e| e.error),
         Err(Error::InvalidProps(_))
     ));
     assert_eq!(renderer.html().unwrap(), original);

@@ -72,7 +72,7 @@ impl Render for UnsupportedHost {
             ..Default::default()
         }
     }
-    fn apply(&mut self, changes: &[Mutation]) -> Result<Receipt, Error> {
+    fn apply(&mut self, changes: &[Mutation]) -> Result<Receipt, glory_render::ApplyError> {
         self.memory.apply(changes)
     }
     fn request(&mut self, query: Query, token: QueryToken) -> Result<(), Error> {

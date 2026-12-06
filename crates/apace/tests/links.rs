@@ -50,7 +50,11 @@ fn native_new_context_is_rejected_before_app_creation_and_preserves_direct_prefi
                 node: Box::new(Descriptor::new(Props::View))
             }
         ]),
-        Err(Error::Unsupported("native separate link contexts"))
+        Err(glory_render::ApplyError::new(
+            Error::Unsupported("native separate link contexts"),
+            glory_render::Receipt { applied: 2 },
+            2
+        ))
     );
     assert_eq!(renderer.stats().applied, 2);
     assert_eq!(renderer.stats().nodes, 1);

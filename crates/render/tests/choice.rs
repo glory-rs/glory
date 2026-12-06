@@ -638,7 +638,7 @@ fn restricted_boundary_scans_are_bounded_while_same_owner_group_reorders_remain_
     tree.apply(&[place(group, Some(owner))]).unwrap();
     let before = tree.stats();
     assert!(matches!(
-        tree.apply(&[place(group, None)]),
+        tree.apply(&[place(group, None)]).map_err(|e| e.error),
         Err(Error::InvalidPlacement(
             "restricted listbox subtree exceeds 4096 live nodes"
         ))

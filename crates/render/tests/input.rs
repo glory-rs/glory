@@ -138,13 +138,15 @@ fn rejected_program_writes_preserve_the_reference_node_and_next_commit_can_progr
         ])
         .unwrap();
     assert_eq!(
-        memory.apply(&[Mutation::Patch {
-            id,
-            patch: Patch::Value {
-                value: Change::Set("bad".into()),
-                revision: 0
-            }
-        }]),
+        memory
+            .apply(&[Mutation::Patch {
+                id,
+                patch: Patch::Value {
+                    value: Change::Set("bad".into()),
+                    revision: 0
+                }
+            }])
+            .map_err(|e| e.error),
         Err(Error::InputRevision {
             current: 0,
             incoming: 0

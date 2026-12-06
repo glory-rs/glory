@@ -30,7 +30,11 @@ fn native_file_controls_reject_before_engine_allocation_and_keep_the_valid_prefi
                 node: Box::new(file_node)
             }
         ]),
-        Err(Error::Unsupported("native file picker controls"))
+        Err(glory_render::ApplyError::new(
+            Error::Unsupported("native file picker controls"),
+            glory_render::Receipt { applied: 2 },
+            2
+        ))
     );
     assert!(renderer.engine_id(good, Part::Main).is_ok());
     assert!(renderer.engine_id(file, Part::Main).is_err());

@@ -21,11 +21,11 @@ fn create(tree: &mut Memory, ids: &mut NodeIds, d: Descriptor) -> NodeId {
     id
 }
 fn place(tree: &mut Memory, id: NodeId, parent: Option<NodeId>) -> Result<Receipt, Error> {
-    tree.apply(&[Mutation::Place {
+    Ok(tree.apply(&[Mutation::Place {
         id,
         parent,
         before: None,
-    }])
+    }])?)
 }
 
 #[test]

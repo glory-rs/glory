@@ -93,7 +93,11 @@ fn native_typeahead_admission_keeps_prefix_watermarks_and_does_not_install_an_in
                 node: Box::new(Descriptor::new(Props::File(Default::default())))
             }
         ]),
-        Err(Error::Unsupported("native file picker controls"))
+        Err(glory_render::ApplyError::new(
+            Error::Unsupported("native file picker controls"),
+            glory_render::Receipt { applied: 2 },
+            2
+        ))
     );
     renderer.listen(id, EventKind::Typeahead, true).unwrap();
     assert!(!renderer.capabilities().input);

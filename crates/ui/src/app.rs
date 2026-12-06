@@ -37,6 +37,11 @@ impl From<RenderError> for Error {
         Self::Render(error)
     }
 }
+impl From<glory_render::ApplyError> for Error {
+    fn from(error: glory_render::ApplyError) -> Self {
+        Self::Render(error.error)
+    }
+}
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{self:?}")
@@ -164,6 +169,7 @@ pub(crate) struct Session {
     renderer: RefCell<Box<dyn Render>>,
     faulted: Cell<bool>,
     error: RefCell<Option<Error>>,
+    last_apply_error: RefCell<Option<glory_render::ApplyError>>,
     style_profile: glory_style::Profile,
     applied: Cell<u64>,
     cancelled_queries: RefCell<Vec<QueryToken>>,
@@ -208,6 +214,7 @@ impl Session {
             applied: Cell::new(0),
             faulted: Cell::new(false),
             error: RefCell::new(None),
+            last_apply_error: RefCell::new(None),
             cancelled_queries: RefCell::new(Vec::new()),
             command_buffer: Default::default(),
             action_buffer: Default::default(),
@@ -491,14 +498,30 @@ impl Session {
                 .runtime
                 .profile()
                 .map(|profile| profile.span(Phase::Commit).work(commands.len() as u64));
+            let previous = self.applied.get();
             let receipt = match self.renderer.borrow_mut().apply(&commands) {
                 Ok(receipt) => receipt,
-                Err(error) => {
+                Err(apply_error) => {
+                    let accepted = apply_error.applied.applied;
+                    let valid_watermark = if apply_error.failed_at == 0 {
+                        accepted >= previous
+                    } else {
+                        accepted > previous
+                    };
+                    if !valid_watermark {
+                        self.faulted.set(true);
+                        return Err(RenderError::InvalidReceipt {
+                            previous,
+                            applied: accepted,
+                        }
+                        .into());
+                    }
+                    self.applied.set(accepted);
+                    *self.last_apply_error.borrow_mut() = Some(apply_error.clone());
                     self.faulted.set(true);
-                    return Err(error.into());
+                    return Err(apply_error.error.into());
                 }
             };
-            let previous = self.applied.get();
             if receipt.applied <= previous {
                 self.faulted.set(true);
                 return Err(RenderError::InvalidReceipt {
@@ -1567,6 +1590,15 @@ impl App {
     pub fn runtime_stats(&self) -> RuntimeStats {
         self.session.runtime.stats()
     }
+    /// Latest committed backend mutation watermark observed by this App,
+    /// including any accepted prefix reported on a partial `Render::apply` failure.
+    pub fn applied(&self) -> u64 {
+        self.session.applied.get()
+    }
+    /// Detailed error watermark from a failed `Render::apply`, if any.
+    pub fn last_apply_error(&self) -> Option<glory_render::ApplyError> {
+        self.session.last_apply_error.borrow().clone()
+    }
     /// The semantic model may include staged changes. This is not a screen snapshot.
     pub fn tree(&self) -> Ref<'_, Memory> {
         Ref::map(self.session.present.borrow(), |present| &present.tree)
@@ -1711,7 +1743,7 @@ mod placement_tests {
         fn apply(
             &mut self,
             mutations: &[Mutation],
-        ) -> std::result::Result<glory_render::Receipt, RenderError> {
+        ) -> std::result::Result<glory_render::Receipt, glory_render::ApplyError> {
             self.0.apply(mutations)
         }
         fn request(

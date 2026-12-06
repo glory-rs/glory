@@ -33,7 +33,11 @@ fn native_context_policy_admission_keeps_later_rejection_prefix_watermark() {
                 node: Box::new(Descriptor::new(Props::File(Default::default())))
             }
         ]),
-        Err(Error::Unsupported("native file picker controls"))
+        Err(glory_render::ApplyError::new(
+            Error::Unsupported("native file picker controls"),
+            glory_render::Receipt { applied: 2 },
+            2
+        ))
     );
     renderer.listen(id, EventKind::ContextMenu, true).unwrap();
     assert_eq!(renderer.stats().applied, 2);

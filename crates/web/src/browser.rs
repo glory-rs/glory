@@ -182,45 +182,72 @@ impl Render for Renderer {
             presence_transforms: true,
         }
     }
-    fn apply(&mut self, mutations: &[Mutation]) -> Result<Receipt, Error> {
+    fn apply(&mut self, mutations: &[Mutation]) -> Result<Receipt, glory_render::ApplyError> {
         if let Some(error) = self.dom.error.borrow().clone() {
-            return Err(error);
+            return Err(glory_render::ApplyError::new(error, self.receipt, 0));
         }
         let mut mapper = self.mapper.borrow_mut();
         let result = if self.supports_layers && self.supports_translations {
-            (|| {
-                let mut pending = mutations;
-                while !pending.is_empty() {
-                    let completed = dom::submission::apply(&self.dom, &mut mapper, pending)?;
-                    if completed == 0 {
-                        mapper.apply(&pending[..1], &mut dom::Sink(self.dom.clone()))?;
-                        pending = &pending[1..];
-                    } else {
-                        pending = &pending[completed..];
+            (|| -> Result<Receipt, glory_render::ApplyError> {
+                let mut offset = 0usize;
+                while offset < mutations.len() {
+                    let pending = &mutations[offset..];
+                    match dom::submission::apply(&self.dom, &mut mapper, pending) {
+                        Ok(0) => {
+                            mapper
+                                .apply(&pending[..1], &mut dom::Sink(self.dom.clone()))
+                                .map_err(|err| {
+                                    glory_render::ApplyError::new(
+                                        err.error,
+                                        mapper.receipt(),
+                                        offset,
+                                    )
+                                })?;
+                            offset += 1;
+                        }
+                        Ok(completed) => {
+                            offset += completed;
+                        }
+                        Err((accepted, error)) => {
+                            return Err(glory_render::ApplyError::new(
+                                error,
+                                mapper.receipt(),
+                                offset + accepted,
+                            ));
+                        }
                     }
                 }
                 Ok(mapper.receipt())
             })()
         } else {
             // Legacy hosts reject per operation and retain accepted prefixes.
-            (|| {
-                for mutation in mutations {
-                    match mutation {
-                        Mutation::CreatePlan { plan, .. } => {
-                            for node in plan.nodes() {
-                                self.check_layers(&node.descriptor, None)?;
+            (|| -> Result<Receipt, glory_render::ApplyError> {
+                for (index, mutation) in mutations.iter().enumerate() {
+                    let step = (|| -> Result<(), Error> {
+                        match mutation {
+                            Mutation::CreatePlan { plan, .. } => {
+                                for node in plan.nodes() {
+                                    self.check_layers(&node.descriptor, None)?;
+                                }
                             }
+                            Mutation::Create { node, .. } => self.check_layers(node, None)?,
+                            Mutation::Patch { id, patch } => self
+                                .check_layers(&mapper.tree().node(*id)?.descriptor, Some(patch))?,
+                            _ => {}
                         }
-                        Mutation::Create { node, .. } => self.check_layers(node, None)?,
-                        Mutation::Patch { id, patch } => {
-                            self.check_layers(&mapper.tree().node(*id)?.descriptor, Some(patch))?
-                        }
-                        _ => {}
+                        mapper.apply(
+                            std::slice::from_ref(mutation),
+                            &mut dom::Sink(self.dom.clone()),
+                        )?;
+                        Ok(())
+                    })();
+                    if let Err(error) = step {
+                        return Err(glory_render::ApplyError::new(
+                            error,
+                            mapper.receipt(),
+                            index,
+                        ));
                     }
-                    mapper.apply(
-                        std::slice::from_ref(mutation),
-                        &mut dom::Sink(self.dom.clone()),
-                    )?;
                 }
                 Ok(mapper.receipt())
             })()
@@ -254,11 +281,13 @@ impl Render for Renderer {
         if changes.state.structure || changes.state.file_configuration {
             self.dom.update_files(mapper.tree());
         }
-        rich::update(&self.dom, mapper.tree(), &changes.state)?;
+        let post_index = mutations.len().saturating_sub(1);
+        let wrap_post = |error| glory_render::ApplyError::new(error, self.receipt, post_index);
+        rich::update(&self.dom, mapper.tree(), &changes.state).map_err(wrap_post)?;
         drop(mapper);
         if !self.dom.staging.get() && self.dom.live.get() {
-            sheet::sync_accepted(&self.dom)?;
-            layers::sync(&self.dom)?;
+            sheet::sync_accepted(&self.dom).map_err(wrap_post)?;
+            layers::sync(&self.dom).map_err(wrap_post)?;
         }
         result
     }

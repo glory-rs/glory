@@ -25,7 +25,7 @@ impl Render for Host {
             ..Default::default()
         }
     }
-    fn apply(&mut self, edits: &[Mutation]) -> Result<Receipt, Error> {
+    fn apply(&mut self, edits: &[Mutation]) -> Result<Receipt, glory_render::ApplyError> {
         let result = self.memory.apply(edits)?;
         self.applied = result.applied;
         Ok(result)

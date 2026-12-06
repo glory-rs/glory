@@ -22,7 +22,7 @@ impl Render for Host {
             ..Default::default()
         }
     }
-    fn apply(&mut self, m: &[Mutation]) -> Result<Receipt, Error> {
+    fn apply(&mut self, m: &[Mutation]) -> Result<Receipt, glory_render::ApplyError> {
         self.tree.apply(m)
     }
     fn request(&mut self, q: Query, t: QueryToken) -> Result<(), Error> {

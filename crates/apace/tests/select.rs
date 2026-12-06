@@ -53,7 +53,11 @@ fn native_select_admission_selection_barriers_and_later_rejection_keep_prefix_an
                 node: Box::new(Descriptor::new(Props::File(Default::default())))
             },
         ]),
-        Err(Error::Unsupported("native file picker controls"))
+        Err(glory_render::ApplyError::new(
+            Error::Unsupported("native file picker controls"),
+            glory_render::Receipt { applied: 2 },
+            2
+        ))
     );
     assert_eq!(renderer.stats().nodes, 1);
     assert_eq!(renderer.stats().applied, 3);
