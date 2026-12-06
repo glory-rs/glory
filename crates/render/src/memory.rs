@@ -2112,5 +2112,108 @@ mod detached_patch_tests {
             session_tree.node(plan_id).unwrap().descriptor.field_mask(),
             0
         );
+        // Incompatible Props patch must fail without allocating or retaining lazy Props.
+        assert!(matches!(
+            session_tree.apply(&[Mutation::Patch {
+                id: plan_id,
+                patch: Patch::Text(Change::Set("wrong widget".into())),
+            }]),
+            Err(ApplyError {
+                error: Error::InvalidProps(_),
+                ..
+            })
+        ));
+        assert_eq!(
+            session_tree.node(plan_id).unwrap().descriptor.field_mask(),
+            0
+        );
+        // Valid Change::Keep Props patch must not detach lazy Props either.
+        session_tree
+            .apply(&[Mutation::Patch {
+                id: plan_id,
+                patch: Patch::Value {
+                    value: Change::Keep,
+                    revision: 0,
+                },
+            }])
+            .unwrap();
+        assert_eq!(
+            session_tree.node(plan_id).unwrap().descriptor.field_mask(),
+            0
+        );
+
+        // Shared Create nodes keep metadata patches field-local without cloning Props,
+        // and reject incompatible Props patches without allocating Props.
+        let shared_input_id = ids.allocate();
+        let create_input = Mutation::Create {
+            id: shared_input_id,
+            node: std::rc::Rc::new(Descriptor::new(Props::Input(InputProps {
+                value: "large shared input payload".into(),
+                ..Default::default()
+            }))),
+        };
+        session_tree
+            .apply(std::slice::from_ref(&create_input))
+            .unwrap();
+        mapper_tree
+            .apply(std::slice::from_ref(&create_input))
+            .unwrap();
+        assert!(matches!(
+            session_tree.apply(&[Mutation::Patch {
+                id: shared_input_id,
+                patch: Patch::Text(Change::Set("wrong widget".into())),
+            }]),
+            Err(ApplyError {
+                error: Error::InvalidProps(_),
+                ..
+            })
+        ));
+        assert_eq!(
+            session_tree
+                .node(shared_input_id)
+                .unwrap()
+                .descriptor
+                .field_mask(),
+            0
+        );
+        session_tree
+            .apply(&[Mutation::Patch {
+                id: shared_input_id,
+                patch: Patch::Name(Change::Set(Some("Field".into()))),
+            }])
+            .unwrap();
+        assert_eq!(
+            session_tree
+                .node(shared_input_id)
+                .unwrap()
+                .descriptor
+                .field_mask(),
+            8,
+            "metadata patch on shared Create node must only detach the touched field"
+        );
+        let session_value_ptr = match session_tree
+            .node(shared_input_id)
+            .unwrap()
+            .descriptor
+            .view()
+            .props
+        {
+            Props::Input(input) => input.value.as_ptr(),
+            _ => unreachable!(),
+        };
+        let mapper_value_ptr = match mapper_tree
+            .node(shared_input_id)
+            .unwrap()
+            .descriptor
+            .view()
+            .props
+        {
+            Props::Input(input) => input.value.as_ptr(),
+            _ => unreachable!(),
+        };
+        assert_eq!(
+            session_value_ptr, mapper_value_ptr,
+            "metadata patch on shared Create node must not clone unrelated Props"
+        );
     }
 }
