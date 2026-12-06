@@ -198,14 +198,14 @@ fn huge_measured_rows_converge_before_one_changed_raster_and_keep_final_geometry
                 i
             },
             move |_, key| {
-                view().style(Style {
-                    background: Some(color(key)),
-                    ..Style::new().height(Length::Px(if measured {
+                view().style(
+                    (Style::new().height(Length::Px(if measured {
                         [24., 28., 32.][key % 3]
                     } else {
                         24.
-                    }))
-                })
+                    })))
+                    .background(color(key)),
+                )
             },
         )
         .height(120.)

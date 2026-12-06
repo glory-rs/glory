@@ -36,7 +36,7 @@ fn finite_collapse_attributes_and_every_accepted_field_patch_match_full_shape_or
             Patch::Semantics(Change::Keep),
             Patch::Semantics(Change::Set(node(false, 0, 1).semantics)),
             Patch::Semantics(Change::Set(node(true, 500, 1).semantics)),
-            Patch::Style(Change::Set(Box::new(glory_render::style::Style::new()))),
+            Patch::Style(Change::Set(glory_render::style::Style::new())),
             Patch::Style(Change::Clear),
             Patch::Name(Change::Set(Some("Named motion".to_owned()))),
         ] {

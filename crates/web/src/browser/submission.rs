@@ -374,7 +374,7 @@ pub(in crate::browser) fn apply(
         // their style patch just to discover they have no Plan address.
         if let Mutation::Patch {
             id,
-            patch: glory_render::Patch::Style(_),
+            patch: glory_render::Patch::Style(_) | glory_render::Patch::StyleProp(_),
         } = mutation
             && packet
                 .entry(dom, *id)

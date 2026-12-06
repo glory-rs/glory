@@ -16,9 +16,8 @@ fn typed_shadow_has_real_native_pixels_and_clears_without_replacing_the_box() {
         host
     });
     let renderer = renderer.unwrap();
-    let style = app.scope().cage(Style {
-        background: Some(Color(255, 255, 255, 255)),
-        ..Style::new()
+    let style = app.scope().cage(
+        (Style::new()
             .width(Length::Px(20.0))
             .height(Length::Px(20.0))
             .box_shadow(BoxShadow::Outset(Shadow {
@@ -27,8 +26,9 @@ fn typed_shadow_has_real_native_pixels_and_clears_without_replacing_the_box() {
                 blur: 0.0,
                 spread: 0.0,
                 color: Color(255, 0, 0, 255),
-            }))
-    });
+            })))
+        .background(Color(255, 255, 255, 255)),
+    );
     app.mount(view().style(style)).unwrap();
     let id = app.tree().roots()[0];
     let physical = renderer.engine_id(id, glory_html::Part::Main).unwrap();
@@ -36,7 +36,11 @@ fn typed_shadow_has_real_native_pixels_and_clears_without_replacing_the_box() {
     raster.draw(&renderer).unwrap();
     assert_eq!(pixel(&raster, 24, 24), [255, 0, 0, 255]);
     assert_eq!(pixel(&raster, 4, 4), [255, 255, 255, 255]);
-    style.revise(|s| s.box_shadow = Some(BoxShadow::None));
+    style.revise(|s| {
+        s.apply_patch(glory_render::style::StylePatch::BoxShadow(Some(
+            BoxShadow::None,
+        )));
+    });
     app.flush().unwrap();
     raster.draw(&renderer).unwrap();
     assert_eq!(pixel(&raster, 24, 24), [0, 0, 0, 0]);
@@ -45,13 +49,15 @@ fn typed_shadow_has_real_native_pixels_and_clears_without_replacing_the_box() {
         physical
     );
     style.revise(|s| {
-        s.box_shadow = Some(BoxShadow::Outset(Shadow {
-            x: 8.0,
-            y: 8.0,
-            blur: 4.0,
-            spread: 2.0,
-            color: Color(255, 0, 0, 255),
-        }))
+        s.apply_patch(glory_render::style::StylePatch::BoxShadow(Some(
+            BoxShadow::Outset(Shadow {
+                x: 8.0,
+                y: 8.0,
+                blur: 4.0,
+                spread: 2.0,
+                color: Color(255, 0, 0, 255),
+            }),
+        )));
     });
     app.flush().unwrap();
     raster.draw(&renderer).unwrap();

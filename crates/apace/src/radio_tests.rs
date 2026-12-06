@@ -402,11 +402,11 @@ fn cpu_radio_pixels_repaint_both_peers_and_restore_the_initial_frame() {
     app.renderer.set_viewport(240, 160, 1.).unwrap();
     app.mount(
         glory_ui::col()
-            .style(glory_render::style::Style {
-                display: Some(glory_render::style::Display::Flex),
-                flex_direction: Some(glory_render::style::FlexDirection::Column),
-                ..Default::default()
-            })
+            .style(
+                glory_render::style::Style::new()
+                    .display(glory_render::style::Display::Flex)
+                    .flex_direction(glory_render::style::FlexDirection::Column),
+            )
             .fill((
                 check()
                     .label("A")

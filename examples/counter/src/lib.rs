@@ -23,24 +23,20 @@ impl Widget for Counter {
                 scope.report_error(error);
             }
         });
-        let control = Style {
-            padding: Some(Edges::all(8.0)),
-            font_size: Some(16.0),
-            ..Style::default()
-        };
+        let control = Style::new().padding(Edges::all(8.0)).font_size(16.0);
 
         col()
             .class("counter")
-            .style(Style {
-                padding: Some(Edges::all(24.0)),
-                gap: Some(12.0),
-                align: Some(Align::Start),
-                font_family: Some(vec![Family::Sans]),
-                font_size: Some(16.0),
-                display: Some(Display::Flex),
-                flex_direction: Some(FlexDirection::Column),
-                ..Style::default()
-            })
+            .style(
+                Style::new()
+                    .padding(Edges::all(24.0))
+                    .gap(12.0)
+                    .align(Align::Start)
+                    .font_family(vec![Family::Sans])
+                    .font_size(16.0)
+                    .display(Display::Flex)
+                    .flex_direction(FlexDirection::Column),
+            )
             .fill((
                 text().kind(TextKind::Heading(1)).content("Counter"),
                 text().content(value.map(|value| format!("Value: {}", number(value)))),

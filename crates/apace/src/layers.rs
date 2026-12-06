@@ -106,7 +106,7 @@ pub(super) fn visible(tree: &glory_render::memory::Memory, mut id: NodeId) -> bo
             || node.suspended
             || d.hidden()
             || d.semantics.as_ref().is_some_and(|s| s.inert)
-            || d.style.display == Some(glory_render::style::Display::None)
+            || d.style.get_display() == Some(glory_render::style::Display::None)
         {
             return false;
         }

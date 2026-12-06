@@ -111,7 +111,7 @@ pub(super) fn install_viewport_listeners(
                 .overflow_y(Overflow::Clip);
             if let Err(error) = session.patch(
                 body,
-                glory_render::Patch::Style(glory_render::Change::Set(Box::new(style))),
+                glory_render::Patch::Style(glory_render::Change::Set(style)),
             ) {
                 session.report(error);
             }

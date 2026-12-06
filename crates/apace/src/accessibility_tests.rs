@@ -608,9 +608,9 @@ fn suspended_hidden_disabled_retired_and_reactivated_ids_cannot_receive_late_act
         .scope()
         .patch(
             node,
-            glory_render::Patch::Style(glory_render::Change::Set(Box::new(
+            glory_render::Patch::Style(glory_render::Change::Set(
                 Style::new().display(glory_render::style::Display::None),
-            ))),
+            )),
         )
         .unwrap();
     app.app.flush().unwrap();
@@ -1209,7 +1209,7 @@ fn forward_relations_and_incremental_diffs_prune_retired_keys_without_recycling_
         .scope()
         .patch(
             hint,
-            Patch::Style(Change::Set(Box::new(Style::new().display(Display::None)))),
+            Patch::Style(Change::Set(Style::new().display(Display::None))),
         )
         .unwrap();
     let hidden = build(&app, false);
@@ -1236,7 +1236,7 @@ fn forward_relations_and_incremental_diffs_prune_retired_keys_without_recycling_
 
     app.app
         .scope()
-        .patch(hint, Patch::Style(Change::Set(Box::new(Style::new()))))
+        .patch(hint, Patch::Style(Change::Set(Style::new())))
         .unwrap();
     let restored = build(&app, false);
     let next_hint_ax = id(&app, hint);
@@ -1428,7 +1428,7 @@ fn incremental_node_cache_reuses_unchanged_subtrees_and_invalidates_context_or_d
         .scope()
         .patch(
             rem_id,
-            Patch::Style(Change::Set(Box::new(Style::new().display(Display::None)))),
+            Patch::Style(Change::Set(Style::new().display(Display::None))),
         )
         .unwrap();
     let hide_update = build(&app, false);

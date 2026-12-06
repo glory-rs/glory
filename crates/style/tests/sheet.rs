@@ -12,17 +12,20 @@ fn caption_and_border_keywords_keep_order_and_reject_each_original_unsupported_v
     )
     .unwrap();
     let declarations = sheet.rules()[0].declarations();
-    assert_eq!(declarations[0].style().caption_side, Some(CaptionSide::Top));
     assert_eq!(
-        declarations[1].style().caption_side,
+        declarations[0].style().get_caption_side(),
+        Some(CaptionSide::Top)
+    );
+    assert_eq!(
+        declarations[1].style().get_caption_side(),
         Some(CaptionSide::Bottom)
     );
     assert_eq!(
-        declarations[2].style().border_style,
+        declarations[2].style().get_border_style(),
         Some(BorderStyle::Dashed)
     );
     assert_eq!(
-        declarations[3].style().border_style,
+        declarations[3].style().get_border_style(),
         Some(BorderStyle::Dotted)
     );
     for value in [
@@ -84,10 +87,10 @@ fn selectors_keep_combinators_specificity_escapes_and_declaration_order() {
     );
     let decl = rule.declarations();
     assert_eq!(decl.len(), 5);
-    assert_eq!(decl[0].style().width, Some(Length::Px(20.0)));
-    assert_eq!(decl[1].style().width, Some(Length::Percent(50.0)));
+    assert_eq!(decl[0].style().get_width(), Some(Length::Px(20.0)));
+    assert_eq!(decl[1].style().get_width(), Some(Length::Percent(50.0)));
     assert_eq!(
-        decl[2].style().margin,
+        decl[2].style().get_margin(),
         Some(Edges {
             top: -1.0,
             right: 2.0,
@@ -95,8 +98,8 @@ fn selectors_keep_combinators_specificity_escapes_and_declaration_order() {
             left: 2.0
         })
     );
-    assert_eq!(decl[3].style().color, Some(Color(51, 170, 119, 255)));
-    assert_eq!(decl[4].style().max_width, Some(Limit::None));
+    assert_eq!(decl[3].style().get_color(), Some(Color(51, 170, 119, 255)));
+    assert_eq!(decl[4].style().get_max_width(), Some(Limit::None));
     let escaped = Sheet::parse(r".\70 ane.\3c safe { padding: 0 }").unwrap();
     assert_eq!(
         escaped.rules()[0].selectors()[0].compounds()[0].terms(),
@@ -208,11 +211,15 @@ fn field_sizing_checks_each_original_declaration_and_rejects_unknown_values() {
     use glory_style::FieldSizing;
     let sheet = Sheet::parse(".a{field-sizing:content;field-sizing:fixed}").unwrap();
     assert_eq!(
-        sheet.rules()[0].declarations()[0].style().field_sizing,
+        sheet.rules()[0].declarations()[0]
+            .style()
+            .get_field_sizing(),
         Some(FieldSizing::Content)
     );
     assert_eq!(
-        sheet.rules()[0].declarations()[1].style().field_sizing,
+        sheet.rules()[0].declarations()[1]
+            .style()
+            .get_field_sizing(),
         Some(FieldSizing::Fixed)
     );
     let profile = Profile {
@@ -231,16 +238,19 @@ fn font_names_remain_distinct_from_generics_and_whitespace_preserves_intent() {
     .unwrap();
     let declarations = sheet.rules()[0].declarations();
     assert_eq!(
-        declarations[0].style().font_family,
-        Some(vec![
-            Family::Named("serif".into()),
-            Family::Named("Open Sans".into()),
-            Family::Mono
-        ])
+        declarations[0].style().get_font_family(),
+        Some(
+            [
+                Family::Named("serif".into()),
+                Family::Named("Open Sans".into()),
+                Family::Mono,
+            ]
+            .as_slice(),
+        )
     );
-    assert_eq!(declarations[1].style().font_weight, Some(700.0));
+    assert_eq!(declarations[1].style().get_font_weight(), Some(700.0));
     assert_eq!(
-        declarations[2].style().white_space,
+        declarations[2].style().get_white_space(),
         Some(WhiteSpace::PreWrap)
     );
 }
@@ -321,17 +331,17 @@ fn a_single_selector_cannot_evade_matching_depth_budget_with_a_large_sheet_limit
 fn compact_declaration_storage_stays_bounded_and_send_sync() {
     fn assert_send_sync<T: Send + Sync>() {}
     assert_send_sync::<Sheet>();
+    assert_send_sync::<glory_style::Style>();
     assert_send_sync::<glory_style::sheet::Declaration>();
 
     assert!(
         std::mem::size_of::<glory_style::sheet::Declaration>() <= 96,
-        "Declaration grew to {} bytes (full Style is {} bytes)",
+        "Declaration grew to {} bytes",
         std::mem::size_of::<glory_style::sheet::Declaration>(),
-        std::mem::size_of::<glory_style::Style>(),
     );
-    assert!(
-        std::mem::size_of::<glory_style::sheet::Declaration>() * 8
-            <= std::mem::size_of::<glory_style::Style>()
+    assert_eq!(
+        std::mem::size_of::<glory_style::Style>(),
+        std::mem::size_of::<usize>(),
     );
 
     let sheet = Sheet::parse(".card { overflow: hidden auto; padding: 4px 8px }").unwrap();
@@ -340,11 +350,11 @@ fn compact_declaration_storage_stays_bounded_and_send_sync() {
     let declarations = cloned.rules()[0].declarations();
     assert_eq!(declarations[0].to_style(), *declarations[0].style());
     assert_eq!(
-        declarations[0].style().overflow_x,
+        declarations[0].style().get_overflow_x(),
         Some(glory_style::Overflow::Hidden)
     );
     assert_eq!(
-        declarations[0].style().overflow_y,
+        declarations[0].style().get_overflow_y(),
         Some(glory_style::Overflow::Auto)
     );
     assert_eq!(declarations[1].to_style(), *declarations[1].style());

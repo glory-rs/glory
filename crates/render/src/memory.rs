@@ -734,7 +734,7 @@ impl Memory {
             let Some(node) = nodes.get(&id) else {
                 return false;
             };
-            if node.descriptor.view().style.display == Some(crate::style::Display::None) {
+            if node.descriptor.view().style.get_display() == Some(crate::style::Display::None) {
                 return false;
             }
             cursor = node.parent;
@@ -1049,7 +1049,7 @@ impl Memory {
             while let Some(id) = cursor {
                 let node = get(id)?;
                 let view = node.descriptor.view();
-                if view.hidden() || view.style.display == Some(crate::style::Display::None) {
+                if view.hidden() || view.style.get_display() == Some(crate::style::Display::None) {
                     visible = false;
                     break;
                 }

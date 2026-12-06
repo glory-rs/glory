@@ -12,16 +12,16 @@ pub(crate) fn fixture() -> impl Widget {
                 input()
                     .name("Bottom keyboard value")
                     .value(value)
-                    .style(Style {
-                        font_size: Some(18.),
-                        ..Style::new()
+                    .style(
+                        (Style::new()
                             .position(Position::Fixed)
                             .left(Length::Px(24.))
                             .bottom(Length::Px(24.))
                             .width(Length::Px(260.))
                             .height(Length::Px(44.))
-                            .padding(Edges::all(8.))
-                    })
+                            .padding(Edges::all(8.)))
+                        .font_size(18.),
+                    )
                     .on(value_changed, move |event| {
                         if let Event::ValueChanged { value: next, .. } = event {
                             value.revise(|v| *v = next);

@@ -43,9 +43,9 @@ fn unrelated_fields_and_keep_preserve_large_value_and_class_buffers() {
             Patch::Focus(Change::Set(FocusMode::Programmatic)),
             Patch::Enabled(Change::Set(false)),
             Patch::Classes(Change::Keep),
-            Patch::Style(Change::Set(Box::new(
+            Patch::Style(Change::Set(
                 style::Style::new().width(style::Length::Px(10.)),
-            ))),
+            )),
         ] {
             memory.apply(&[Mutation::Patch { id, patch }]).unwrap();
             assert_eq!(
@@ -273,9 +273,9 @@ fn live_field_validation_matches_full_descriptor_validation_for_all_patch_varian
         Patch::Target(Change::Clear),
         Patch::Classes(Change::Set(vec!["bad token".into()])),
         Patch::Classes(Change::Clear),
-        Patch::Style(Change::Set(Box::new(
+        Patch::Style(Change::Set(
             style::Style::new().width(style::Length::Px(f64::NAN)),
-        ))),
+        )),
         Patch::Style(Change::Clear),
         Patch::Role(Change::Set(Some(Role::List))),
         Patch::Role(Change::Clear),
@@ -306,6 +306,12 @@ fn live_field_validation_matches_full_descriptor_validation_for_all_patch_varian
         Patch::Target(Change::Keep),
         Patch::Classes(Change::Keep),
         Patch::Style(Change::Keep),
+        Patch::StyleProp(style::StylePatch::Opacity(Some(0.5))),
+        Patch::StyleProp(style::StylePatch::Opacity(None)),
+        Patch::StyleProp(style::StylePatch::Opacity(Some(2.0))),
+        Patch::StyleProp(style::StylePatch::Position(Some(style::Position::Relative))),
+        Patch::StyleProp(style::StylePatch::Position(None)),
+        Patch::StyleProp(style::StylePatch::Grow(Some(2.0))),
         Patch::Role(Change::Keep),
         Patch::Name(Change::Keep),
         Patch::Focus(Change::Keep),

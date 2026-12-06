@@ -1186,7 +1186,7 @@ fn public_list_mounts_only_visible_rows_and_coalesces_a_tick_of_scroll_events() 
             .descriptor
             .view()
             .style
-            .height,
+            .get_height(),
         Some(glory_style::Length::Px(1_000_000.0))
     );
     let commits = observed.borrow().commits;
@@ -2196,7 +2196,15 @@ fn fractional_measurements_preserve_visual_anchor_without_accumulating_scroll_qu
             .into_iter()
             .find(|id| row_index(&app, *id) == 199)
             .unwrap();
-        let top = || match app.tree().node(anchor).unwrap().descriptor.view().style.top {
+        let top = || match app
+            .tree()
+            .node(anchor)
+            .unwrap()
+            .descriptor
+            .view()
+            .style
+            .get_top()
+        {
             Some(Length::Px(value)) => value,
             _ => panic!("absolute row top"),
         };
@@ -2292,7 +2300,15 @@ fn far_segment_roundoff_does_not_hide_a_fractional_viewport_resize() {
         app.dispatch(root, ack(requested, requested, 600.0))
             .unwrap();
         let row = rows(&app)[4];
-        let top = || match app.tree().node(row).unwrap().descriptor.view().style.top {
+        let top = || match app
+            .tree()
+            .node(row)
+            .unwrap()
+            .descriptor
+            .view()
+            .style
+            .get_top()
+        {
             Some(Length::Px(value)) => value,
             _ => panic!("row top"),
         };
@@ -2502,7 +2518,7 @@ fn single_adaptive_row_resize_updates_only_following_rows_in_window() {
             .descriptor
             .view()
             .style
-            .top
+            .get_top()
     };
     assert_eq!(
         top_of(mounted[5]),

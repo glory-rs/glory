@@ -34,24 +34,24 @@ fn mixed_lengths_and_letter_spacing_use_real_font_layout_and_keep_editor_identit
             host.set_viewport(700, 200, 1.).unwrap();
             let reference = app.scope().cage(None);
             let zero = app.scope().cage(None);
-            let style = app.scope().cage(Style {
-                font_size: Some(font),
-                ..Style::new()
+            let style = app.scope().cage(
+                (Style::new()
                     .font_family([Family::Mono])
                     .width(Length::ChPx { ch: 6., px: 180. })
                     .height(Length::Px(64.))
                     .padding(Edges::all(0.))
-                    .border_width(Edges::all(0.))
-            });
+                    .border_width(Edges::all(0.)))
+                .font_size(font),
+            );
             app.mount(
                 view().fill((
-                    view().node_ref(zero).style(Style {
-                        font_size: Some(font),
-                        ..Style::new()
+                    view().node_ref(zero).style(
+                        (Style::new()
                             .font_family([Family::Mono])
                             .width(Length::Ch(1.))
-                            .height(Length::Px(1.))
-                    }),
+                            .height(Length::Px(1.)))
+                        .font_size(font),
+                    ),
                     input()
                         .value("000000")
                         .purpose(if masked {
@@ -96,7 +96,9 @@ fn mixed_lengths_and_letter_spacing_use_real_font_layout_and_keep_editor_identit
             };
             let baseline = advances();
             assert_eq!(baseline.len(), 6);
-            style.revise(|value| value.letter_spacing = Some(12.));
+            style.revise(|value| {
+                value.apply_patch(glory_render::style::StylePatch::LetterSpacing(Some(12.)));
+            });
             app.flush().unwrap();
             app.settle(12).unwrap();
             let spaced = advances();
@@ -112,7 +114,9 @@ fn mixed_lengths_and_letter_spacing_use_real_font_layout_and_keep_editor_identit
                 "ch does not include letter spacing"
             );
             assert_eq!(host.engine_id(node, Part::Main).unwrap(), physical);
-            style.revise(|value| value.letter_spacing = None);
+            style.revise(|value| {
+                value.apply_patch(glory_render::style::StylePatch::LetterSpacing(None));
+            });
             app.flush().unwrap();
             app.settle(12).unwrap();
             assert_eq!(advances(), baseline);

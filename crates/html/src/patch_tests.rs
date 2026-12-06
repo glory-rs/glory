@@ -376,8 +376,19 @@ fn every_field_delta_matches_full_shape_difference_including_resets_and_normaliz
         busy: Some(true),
         ..Default::default()
     }));
-    inert.style.pointer_events = Some(style::PointerEvents::None);
+    inert.style = style::Style::new().pointer_events(style::PointerEvents::None);
     bases.push(inert);
+    let mut styled = Descriptor::new(Props::View);
+    styled.style = style::Style::new()
+        .display(style::Display::Block)
+        .line_clamp(3)
+        .color(style::Color(10, 20, 30, 255))
+        .text_gradient(style::LinearGradient {
+            angle: 90.0,
+            stops: vec![style::Color(0, 0, 0, 255), style::Color(255, 255, 255, 255)],
+        })
+        .grow(1.0);
+    bases.push(styled);
     let mut item = Descriptor::new(Props::View);
     item.role = Some(Role::ListItem);
     item.item = Some(ItemPosition {
@@ -621,7 +632,7 @@ fn every_field_delta_matches_full_shape_difference_including_resets_and_normaliz
         Patch::Classes(Change::Set(vec!["bad token".into()])),
         Patch::Classes(Change::Clear),
         Patch::Style(Change::Keep),
-        Patch::Style(Change::Set(Box::new(
+        Patch::Style(Change::Set(
             style::Style::new()
                 .display(style::Display::Grid)
                 .grid_columns(style::GridTracks::Tracks(vec![
@@ -634,55 +645,55 @@ fn every_field_delta_matches_full_shape_difference_including_resets_and_normaliz
                 .grid_column(style::GridPlacement::At { start: 2, span: 3 })
                 .grid_row(style::GridPlacement::Span(2))
                 .aspect_ratio(style::AspectRatio::Ratio(2.0)),
-        ))),
-        Patch::Style(Change::Set(Box::new(
+        )),
+        Patch::Style(Change::Set(
             style::Style::new()
                 .grid_columns(style::GridTracks::None)
                 .grid_rows(style::GridTracks::None)
                 .grid_column(style::GridPlacement::Auto)
                 .grid_row(style::GridPlacement::Auto)
                 .aspect_ratio(style::AspectRatio::Auto),
-        ))),
-        Patch::Style(Change::Set(Box::new(
+        )),
+        Patch::Style(Change::Set(
             style::Style::new().text_overflow(style::TextOverflow::Clip),
-        ))),
-        Patch::Style(Change::Set(Box::new(
+        )),
+        Patch::Style(Change::Set(
             style::Style::new().pointer_events(style::PointerEvents::Auto),
-        ))),
-        Patch::Style(Change::Set(Box::new(
+        )),
+        Patch::Style(Change::Set(
             style::Style::new().pointer_events(style::PointerEvents::None),
-        ))),
-        Patch::Style(Change::Set(Box::new(
+        )),
+        Patch::Style(Change::Set(
             style::Style::new().object_fit(style::ObjectFit::Fill),
-        ))),
-        Patch::Style(Change::Set(Box::new(
+        )),
+        Patch::Style(Change::Set(
             style::Style::new().object_fit(style::ObjectFit::Contain),
-        ))),
-        Patch::Style(Change::Set(Box::new(
+        )),
+        Patch::Style(Change::Set(
             style::Style::new().object_fit(style::ObjectFit::Cover),
-        ))),
-        Patch::Style(Change::Set(Box::new(
+        )),
+        Patch::Style(Change::Set(
             style::Style::new().object_fit(style::ObjectFit::None),
-        ))),
-        Patch::Style(Change::Set(Box::new(
+        )),
+        Patch::Style(Change::Set(
             style::Style::new().object_fit(style::ObjectFit::ScaleDown),
-        ))),
-        Patch::Style(Change::Set(Box::new(
+        )),
+        Patch::Style(Change::Set(
             style::Style::new().text_overflow(style::TextOverflow::Ellipsis),
-        ))),
-        Patch::Style(Change::Set(Box::new(
+        )),
+        Patch::Style(Change::Set(
             style::Style::new().flex_wrap(style::FlexWrap::Wrap),
-        ))),
-        Patch::Style(Change::Set(Box::new(
+        )),
+        Patch::Style(Change::Set(
             style::Style::new().display(style::Display::InlineFlex),
-        ))),
-        Patch::Style(Change::Set(Box::new(
+        )),
+        Patch::Style(Change::Set(
             style::Style::new().flex_wrap(style::FlexWrap::NoWrap),
-        ))),
-        Patch::Style(Change::Set(Box::new(
+        )),
+        Patch::Style(Change::Set(
             style::Style::new().box_shadow(style::BoxShadow::None),
-        ))),
-        Patch::Style(Change::Set(Box::new(style::Style::new().box_shadow(
+        )),
+        Patch::Style(Change::Set(style::Style::new().box_shadow(
             style::BoxShadow::Outset(style::Shadow {
                 x: -2.0,
                 y: 3.0,
@@ -690,44 +701,66 @@ fn every_field_delta_matches_full_shape_difference_including_resets_and_normaliz
                 spread: -1.0,
                 color: style::Color(10, 20, 30, 40),
             }),
-        )))),
-        Patch::Style(Change::Set(Box::new(
+        ))),
+        Patch::Style(Change::Set(
             style::Style::new().field_sizing(style::FieldSizing::Content),
-        ))),
-        Patch::Style(Change::Set(Box::new(
+        )),
+        Patch::Style(Change::Set(
             style::Style::new().field_sizing(style::FieldSizing::Fixed),
-        ))),
-        Patch::Style(Change::Set(Box::new(
+        )),
+        Patch::Style(Change::Set(
             style::Style::new().caption_side(style::CaptionSide::Top),
-        ))),
-        Patch::Style(Change::Set(Box::new(
+        )),
+        Patch::Style(Change::Set(
             style::Style::new().caption_side(style::CaptionSide::Bottom),
-        ))),
-        Patch::Style(Change::Set(Box::new(
+        )),
+        Patch::Style(Change::Set(
             style::Style::new().border_style(style::BorderStyle::Dashed),
-        ))),
-        Patch::Style(Change::Set(Box::new(
+        )),
+        Patch::Style(Change::Set(
             style::Style::new().border_style(style::BorderStyle::Dotted),
-        ))),
-        Patch::Style(Change::Set(Box::new(
+        )),
+        Patch::Style(Change::Set(
             style::Style::new().width(style::Length::Px(-0.0)),
-        ))),
-        Patch::Style(Change::Set(Box::new(
+        )),
+        Patch::Style(Change::Set(
             style::Style::new()
                 .position(style::Position::Fixed)
                 .right(style::Length::Px(12.0))
                 .bottom(style::Length::Percent(5.0)),
-        ))),
-        Patch::Style(Change::Set(Box::new(
+        )),
+        Patch::Style(Change::Set(
             style::Style::new()
                 .right(style::Length::Auto)
                 .bottom(style::Length::Px(-2.0)),
-        ))),
-        Patch::Style(Change::Set(Box::new(style::Style {
-            color: Some(style::Color(1, 2, 3, 255)),
-            ..Default::default()
-        }))),
+        )),
+        Patch::Style(Change::Set(
+            style::Style::new().color(style::Color(1, 2, 3, 255)),
+        )),
         Patch::Style(Change::Clear),
+        Patch::StyleProp(style::StylePatch::Display(Some(style::Display::Flex))),
+        Patch::StyleProp(style::StylePatch::Display(None)),
+        Patch::StyleProp(style::StylePatch::LineClamp(Some(2))),
+        Patch::StyleProp(style::StylePatch::LineClamp(None)),
+        Patch::StyleProp(style::StylePatch::TextGradient(Some(
+            style::LinearGradient {
+                angle: 45.0,
+                stops: vec![style::Color(255, 0, 0, 255), style::Color(0, 0, 255, 255)],
+            },
+        ))),
+        Patch::StyleProp(style::StylePatch::TextGradient(None)),
+        Patch::StyleProp(style::StylePatch::Color(Some(style::Color(1, 2, 3, 255)))),
+        Patch::StyleProp(style::StylePatch::Color(None)),
+        Patch::StyleProp(style::StylePatch::Grow(Some(2.0))),
+        Patch::StyleProp(style::StylePatch::Grow(None)),
+        Patch::StyleProp(style::StylePatch::Position(Some(style::Position::Fixed))),
+        Patch::StyleProp(style::StylePatch::Position(None)),
+        Patch::StyleProp(style::StylePatch::PointerEvents(Some(
+            style::PointerEvents::None,
+        ))),
+        Patch::StyleProp(style::StylePatch::PointerEvents(None)),
+        Patch::StyleProp(style::StylePatch::Opacity(Some(0.5))),
+        Patch::StyleProp(style::StylePatch::Opacity(None)),
         Patch::Name(Change::Keep),
         Patch::Name(Change::Set(Some("new\r\n\0".into()))),
         Patch::Name(Change::Set(Some(String::new()))),
@@ -1264,7 +1297,7 @@ fn every_field_delta_matches_full_shape_difference_including_resets_and_normaliz
         style::Style::new().letter_spacing(0.),
         style::Style::new().letter_spacing(-1.),
     ] {
-        patches.push(Patch::Style(Change::Set(Box::new(style))));
+        patches.push(Patch::Style(Change::Set(style)));
     }
     let (mut accepted, mut rejected) = (0, 0);
     patches.push(Patch::Semantics(Change::Set(Some(Box::new(Semantics {
@@ -1279,32 +1312,30 @@ fn every_field_delta_matches_full_shape_difference_including_resets_and_normaliz
         style::Limit::Px(f64::NAN),
         style::Limit::Percent(f64::INFINITY),
     ] {
-        patches.push(Patch::Style(Change::Set(Box::new(
+        patches.push(Patch::Style(Change::Set(
             style::Style::new().max_width(limit).max_height(limit),
-        ))));
+        )));
     }
     for mut base in bases {
         if !matches!(base.props, Props::Group) {
             base.classes = vec!["old".into()];
-            base.style = style::Style {
-                width: Some(style::Length::Px(0.0)),
-                background: Some(style::Color(8, 9, 10, 255)),
-                display: Some(style::Display::Grid),
-                grid_columns: Some(style::GridTracks::Tracks(vec![
+            base.style = style::Style::new()
+                .width(style::Length::Px(0.0))
+                .background(style::Color(8, 9, 10, 255))
+                .display(style::Display::Grid)
+                .grid_columns(style::GridTracks::Tracks(vec![
                     style::GridTrack::Fr(1.0),
                     style::GridTrack::Auto,
-                ])),
-                grid_rows: Some(style::GridTracks::Tracks(vec![style::GridTrack::Px(20.0)])),
-                grid_column: Some(style::GridPlacement::At { start: 1, span: 2 }),
-                grid_row: Some(style::GridPlacement::Span(1)),
-                aspect_ratio: Some(style::AspectRatio::Ratio(2.0)),
-                object_fit: Some(style::ObjectFit::Cover),
-                pointer_events: Some(style::PointerEvents::None),
-                box_shadow: Some(style::BoxShadow::None),
-                flex_wrap: Some(style::FlexWrap::Wrap),
-                text_overflow: Some(style::TextOverflow::Ellipsis),
-                ..Default::default()
-            };
+                ]))
+                .grid_rows(style::GridTracks::Tracks(vec![style::GridTrack::Px(20.0)]))
+                .grid_column(style::GridPlacement::At { start: 1, span: 2 })
+                .grid_row(style::GridPlacement::Span(1))
+                .aspect_ratio(style::AspectRatio::Ratio(2.0))
+                .object_fit(style::ObjectFit::Cover)
+                .pointer_events(style::PointerEvents::None)
+                .box_shadow(style::BoxShadow::None)
+                .flex_wrap(style::FlexWrap::Wrap)
+                .text_overflow(style::TextOverflow::Ellipsis);
         }
         for update in &patches {
             let expected = base.patched(update.clone()).and_then(|next| {

@@ -87,7 +87,9 @@ fn typed_image_fit_uses_real_native_image_pixels_for_all_values_and_reset() {
         ObjectFit::None,
         ObjectFit::ScaleDown,
     ] {
-        style.revise(|value| value.object_fit = Some(fit));
+        style.revise(|value| {
+            value.apply_patch(glory_render::style::StylePatch::ObjectFit(Some(fit)));
+        });
         app.flush().unwrap();
         raster.draw(&renderer).unwrap();
         match fit {
@@ -116,16 +118,20 @@ fn typed_image_fit_uses_real_native_image_pixels_for_all_values_and_reset() {
         );
     }
     style.revise(|value| {
-        value.width = Some(Length::Px(20.0));
-        value.height = Some(Length::Px(20.0));
-        value.object_fit = Some(ObjectFit::ScaleDown);
+        value.apply_patches([
+            glory_render::style::StylePatch::Width(Some(Length::Px(20.0))),
+            glory_render::style::StylePatch::Height(Some(Length::Px(20.0))),
+            glory_render::style::StylePatch::ObjectFit(Some(ObjectFit::ScaleDown)),
+        ]);
     });
     app.flush().unwrap();
     raster.draw(&renderer).unwrap();
     assert_eq!(pixel(&raster, 1, 1), clear);
     assert_eq!(pixel(&raster, 1, 7), blue);
     assert_eq!(pixel(&raster, 10, 7), red);
-    style.revise(|value| value.object_fit = None);
+    style.revise(|value| {
+        value.apply_patch(glory_render::style::StylePatch::ObjectFit(None));
+    });
     app.flush().unwrap();
     raster.draw(&renderer).unwrap();
     assert_eq!(pixel(&raster, 1, 1), blue);

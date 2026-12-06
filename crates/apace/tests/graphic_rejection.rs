@@ -12,7 +12,7 @@ fn native_graphic_direct_apply_and_preflight_keep_the_same_accepted_prefix() {
     #[cfg(feature = "paint")]
     let node = {
         let mut node = node;
-        node.style.padding = Some(style::Edges::all(1.0));
+        node.style = style::Style::new().padding(style::Edges::all(1.0));
         node
     };
     assert!(host.preflight(node.view(), None).is_err());

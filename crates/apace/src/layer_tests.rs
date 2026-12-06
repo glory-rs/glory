@@ -94,7 +94,7 @@ fn native_layer_registry_keeps_ordinary_and_closed_mutations_layout_lazy() {
             },
             Mutation::Patch {
                 id: ordinary,
-                patch: Patch::Style(Change::Set(Box::new(Style::new().width(Length::Px(40.))))),
+                patch: Patch::Style(Change::Set(Style::new().width(Length::Px(40.)))),
             },
         ])
         .unwrap();

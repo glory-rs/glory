@@ -34,11 +34,11 @@ fn finite_text_overflow_css_checks_original_declarations_and_rejects_other_gramm
         glory_style::Sheet::parse(".text{text-overflow:ellipsis;text-overflow:clip}").unwrap();
     let declarations = sheet.rules()[0].declarations();
     assert_eq!(
-        declarations[0].style().text_overflow,
+        declarations[0].style().get_text_overflow(),
         Some(TextOverflow::Ellipsis)
     );
     assert_eq!(
-        declarations[1].style().text_overflow,
+        declarations[1].style().get_text_overflow(),
         Some(TextOverflow::Clip)
     );
     assert!(

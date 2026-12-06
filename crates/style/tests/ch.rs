@@ -65,7 +65,7 @@ fn optional_css_preserves_ch_and_checks_overridden_originals_without_widening_ot
     use glory_style::Sheet;
     let sheet = Sheet::parse(".code{width:6ch;left:-1ch;width:20px}").unwrap();
     assert_eq!(
-        sheet.rules()[0].declarations()[0].style().width,
+        sheet.rules()[0].declarations()[0].style().get_width(),
         Some(Length::Ch(6.))
     );
     sheet.check(Profile::HTML).unwrap();

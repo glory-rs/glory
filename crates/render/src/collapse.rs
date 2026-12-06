@@ -22,31 +22,34 @@ impl CollapseConfig {
     }
     pub(crate) fn validate_style(&self, style: &crate::style::Style) -> Result<(), Error> {
         use crate::style::{BoxShadow, Display, Edges, Overflow, Position};
-        if style.height.is_some()
-            || style.min_height.is_some()
-            || style.max_height.is_some()
-            || style.aspect_ratio.is_some()
+        if style.is_empty() {
+            return Ok(());
+        }
+        if style.get_height().is_some()
+            || style.get_min_height().is_some()
+            || style.get_max_height().is_some()
+            || style.get_aspect_ratio().is_some()
             || style
-                .padding
+                .get_padding()
                 .is_some_and(|padding| padding != Edges::all(0.))
             || style
-                .border_width
+                .get_border_width()
                 .is_some_and(|width| width != Edges::all(0.))
             || style
-                .box_shadow
+                .get_box_shadow()
                 .is_some_and(|shadow| shadow != BoxShadow::None)
-            || style.grow.is_some_and(|grow| grow != 0.)
+            || style.get_grow().is_some_and(|grow| grow != 0.)
             || style
-                .position
+                .get_position()
                 .is_some_and(|position| position != Position::Relative)
             || style
-                .display
+                .get_display()
                 .is_some_and(|display| !matches!(display, Display::Block | Display::None))
             || style
-                .overflow_x
+                .get_overflow_x()
                 .is_some_and(|overflow| overflow != Overflow::Hidden)
             || style
-                .overflow_y
+                .get_overflow_y()
                 .is_some_and(|overflow| overflow != Overflow::Hidden)
         {
             return Err(Error::InvalidProps(

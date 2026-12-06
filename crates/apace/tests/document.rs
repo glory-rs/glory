@@ -184,7 +184,7 @@ fn real_css_flex_layout_and_query_barriers_update_without_reparsing_the_tree() {
     app.scope()
         .patch(
             a,
-            Patch::Style(Change::Set(Box::new(Style::new().width(Length::Px(80.0))))),
+            Patch::Style(Change::Set(Style::new().width(Length::Px(80.0)))),
         )
         .unwrap();
     // Request must apply the pending style before measuring.

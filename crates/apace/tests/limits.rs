@@ -86,7 +86,7 @@ fn explicit_unbounded_pixel_and_percent_limits_override_stylesheets_without_remo
         (preferred(), 80.0, 40.0),
     ] {
         app.scope()
-            .patch(node, Patch::Style(Change::Set(Box::new(style))))
+            .patch(node, Patch::Style(Change::Set(style)))
             .unwrap();
         let rect = bounds(&app, node);
         assert!(
@@ -109,7 +109,7 @@ fn explicit_unbounded_pixel_and_percent_limits_override_stylesheets_without_remo
         assert!(matches!(
             app.scope().patch(
                 node,
-                Patch::Style(Change::Set(Box::new(preferred().max_width(limit))))
+                Patch::Style(Change::Set(preferred().max_width(limit)))
             ),
             Err(UiError::Render(Error::InvalidProps(_)))
         ));
@@ -119,9 +119,9 @@ fn explicit_unbounded_pixel_and_percent_limits_override_stylesheets_without_remo
     app.scope()
         .patch(
             node,
-            Patch::Style(Change::Set(Box::new(
+            Patch::Style(Change::Set(
                 preferred().max_width(Limit::None).max_height(Limit::None),
-            ))),
+            )),
         )
         .unwrap();
     let rect = bounds(&app, node);

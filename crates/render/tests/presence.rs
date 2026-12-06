@@ -78,8 +78,8 @@ fn independent_finite_presence_and_each_owned_presentation_field_are_checked() {
                 3 => s.presence.as_mut().unwrap().duration_millis = 2001,
                 4 => s.presence.as_mut().unwrap().delay_millis = 2001,
                 5 => s.presence.as_mut().unwrap().distance = 201,
-                6 => d.style.opacity = Some(0.5),
-                7 => d.style.display = Some(Display::Flex),
+                6 => d.style = Style::new().opacity(0.5),
+                7 => d.style = Style::new().display(Display::Flex),
                 8 => d.props = Props::Text(TextProps::default()),
                 _ => unreachable!(),
             }
@@ -110,7 +110,7 @@ fn rejected_revision_guards_and_direct_batches_preserve_fields_prefix_and_waterm
         patch(false, 3),
         patch(false, 4),
         Patch::Semantics(Change::Clear),
-        Patch::Style(Change::Set(Box::new(Style::new().opacity(0.5)))),
+        Patch::Style(Change::Set(Style::new().opacity(0.5))),
     ] {
         let before = m.node(id).unwrap().descriptor.view().to_owned();
         let stats = m.stats();
@@ -129,7 +129,7 @@ fn rejected_revision_guards_and_direct_batches_preserve_fields_prefix_and_waterm
     m.request(Query::Bounds(id), QueryToken(1)).unwrap();
     let receipt = m.receipt();
     let mut invalid = node(false, 0);
-    invalid.style.opacity = Some(0.5);
+    invalid.style = Style::new().opacity(0.5);
     assert!(
         m.apply(&[
             Mutation::Patch {

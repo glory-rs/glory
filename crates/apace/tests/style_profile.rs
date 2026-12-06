@@ -233,7 +233,7 @@ fn staged_style_rejection_keeps_input_identity_value_and_subsequent_updates_usab
     let id = app.tree().roots()[0];
     let physical = renderer.engine_id(id, Part::Main).unwrap();
     for (style, error) in rejected() {
-        let patch = Patch::Style(Change::Set(Box::new(style)));
+        let patch = Patch::Style(Change::Set(style));
         let before = (
             app.stats(),
             app.tree().stats(),
@@ -300,7 +300,7 @@ fn direct_rejection_retains_successful_prefix_receipt_and_recovery() {
                 },
                 Mutation::Patch {
                     id,
-                    patch: Patch::Style(Change::Set(Box::new(style.clone())))
+                    patch: Patch::Style(Change::Set(style.clone()))
                 },
                 Mutation::Create {
                     id: later,
@@ -337,11 +337,11 @@ fn direct_rejection_retains_successful_prefix_receipt_and_recovery() {
         let receipt = renderer
             .apply(&[Mutation::Patch {
                 id,
-                patch: Patch::Style(Change::Set(Box::new(
+                patch: Patch::Style(Change::Set(
                     Style::new()
                         .position(Position::Relative)
                         .scroll_anchor(false),
-                ))),
+                )),
             }])
             .unwrap();
         assert_eq!(receipt.applied, 3);
@@ -372,7 +372,7 @@ fn supported_relative_offsets_and_explicit_no_anchor_reach_real_layout() {
     app.scope()
         .patch(
             id,
-            Patch::Style(Change::Set(Box::new(
+            Patch::Style(Change::Set(
                 Style::new()
                     .position(Position::Relative)
                     .left(Length::Px(25.0))
@@ -380,7 +380,7 @@ fn supported_relative_offsets_and_explicit_no_anchor_reach_real_layout() {
                     .width(Length::Px(120.0))
                     .height(Length::Px(30.0))
                     .scroll_anchor(false),
-            ))),
+            )),
         )
         .unwrap();
     let QueryValue::Bounds(after) = query(&app, Query::Bounds(id)) else {
@@ -483,8 +483,7 @@ fn interactive_host_uses_the_same_profile_and_preserves_focus_after_rejection() 
     let physical = host.renderer().engine_id(id, Part::Main).unwrap();
     for (style, error) in rejected() {
         assert_eq!(
-            app.scope()
-                .patch(id, Patch::Style(Change::Set(Box::new(style)))),
+            app.scope().patch(id, Patch::Style(Change::Set(style))),
             Err(UiError::Render(error))
         );
         assert_eq!(query(app, Query::Focus(id)), QueryValue::Focus(true));

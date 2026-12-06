@@ -44,10 +44,7 @@ pub(crate) fn fixture(service: Permissions) -> impl Widget {
                 button()
                     .label(format!("Request {label}"))
                     .enabled(busy.map(|v| !v))
-                    .style(Style {
-                        font_size: Some(16.),
-                        ..Style::new().padding(Edges::all(8.))
-                    })
+                    .style((Style::new().padding(Edges::all(8.))).font_size(16.))
                     .on(activate, move |_| {
                         let Some(scope) = weak.upgrade() else {
                             return;
@@ -76,24 +73,12 @@ pub(crate) fn fixture(service: Permissions) -> impl Widget {
         }
         let inspect = service.clone();
         col()
-            .style(Style {
-                font_size: Some(14.),
-                display: Some(Display::Flex),
-                flex_direction: Some(FlexDirection::Column),
-                align: Some(Align::Start),
-                font_family: Some(vec![Family::Sans]),
-                ..Style::new().padding(Edges::all(24.)).gap(8.)
-            })
+            .style((Style::new().padding(Edges::all(24.)).gap(8.)).font_size(14.).display(Display::Flex).flex_direction(FlexDirection::Column).align(Align::Start).font_family(vec![Family::Sans]))
             .fill((
                 text().content("Permission Probe"),
                 text().content("Checks authorization only; no images, audio, photos or coordinates are accessed."),
                 text().content(status),
-                col().style(Style {
-                    display: Some(Display::Flex),
-                    flex_direction: Some(FlexDirection::Column),
-                    align: Some(Align::Start),
-                    ..Style::new().gap(8.)
-                }).fill(rows),
+                col().style((Style::new().gap(8.)).display(Display::Flex).flex_direction(FlexDirection::Column).align(Align::Start)).fill(rows),
                 button()
                     .label("Cancel result delivery")
                     .on(activate, move |_| {

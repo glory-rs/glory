@@ -76,7 +76,7 @@ fn allowed(
         if !node.placed
             || node.suspended
             || descriptor.hidden()
-            || descriptor.style.display == Some(glory_render::style::Display::None)
+            || descriptor.style.get_display() == Some(glory_render::style::Display::None)
         {
             return false;
         }

@@ -56,7 +56,7 @@ fn allowed(tree: &Memory, id: NodeId) -> bool {
         if !node.placed
             || node.suspended
             || d.hidden()
-            || d.style.display == Some(glory_render::style::Display::None)
+            || d.style.get_display() == Some(glory_render::style::Display::None)
         {
             return false;
         }

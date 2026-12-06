@@ -101,7 +101,7 @@ fn finite_css_shadows_keep_declaration_order_and_reject_unrepresented_syntax() {
     let declarations = sheet.rules()[0].declarations();
     assert_eq!(declarations.len(), 3);
     assert_eq!(
-        declarations[0].style().box_shadow,
+        declarations[0].style().get_box_shadow(),
         Some(BoxShadow::Outset(Shadow {
             x: 0.0,
             y: 2.0,
@@ -111,10 +111,13 @@ fn finite_css_shadows_keep_declaration_order_and_reject_unrepresented_syntax() {
         }))
     );
     assert_eq!(
-        declarations[1].style().box_shadow,
+        declarations[1].style().get_box_shadow(),
         Some(BoxShadow::Outset(shadow()))
     );
-    assert_eq!(declarations[2].style().box_shadow, Some(BoxShadow::None));
+    assert_eq!(
+        declarations[2].style().get_box_shadow(),
+        Some(BoxShadow::None)
+    );
     assert!(
         sheet
             .check(Profile {

@@ -37,7 +37,7 @@ fn native_collapse_admission_preserves_shared_revisions_prefixes_and_query_water
     let mut declaration = Descriptor::new(Props::View);
     declaration.semantics = metadata(true, 0);
     let mut body = Descriptor::new(Props::View);
-    body.style.height = Some(style::Length::Px(80.));
+    body.style = style::Style::new().height(style::Length::Px(80.));
     renderer
         .apply(&[
             Mutation::Create {
@@ -199,16 +199,18 @@ mod pixels {
                             events.borrow_mut().push(revision);
                         }
                     })
-                    .fill(view().style(Style {
-                        height: Some(Length::Px(80.)),
-                        background: Some(Color(255, 0, 0, 255)),
-                        ..Style::new()
-                    })),
-                view().node_ref(following).style(Style {
-                    height: Some(Length::Px(10.)),
-                    background: Some(Color(0, 0, 255, 255)),
-                    ..Style::new()
-                }),
+                    .fill(
+                        view().style(
+                            (Style::new())
+                                .height(Length::Px(80.))
+                                .background(Color(255, 0, 0, 255)),
+                        ),
+                    ),
+                view().node_ref(following).style(
+                    (Style::new())
+                        .height(Length::Px(10.))
+                        .background(Color(0, 0, 255, 255)),
+                ),
             )),
         )
         .unwrap();
@@ -454,12 +456,12 @@ mod pixels {
         renderer.set_viewport(640, 480, 2.).unwrap();
         let config = app.scope().cage(declaration(true, 0));
         let reference = app.scope().cage(None);
-        let width = app.scope().cage(Style {
-            width: Some(Length::Px(240.)),
-            font_size: Some(16.),
-            line_height: Some(20.),
-            ..Style::new()
-        });
+        let width = app.scope().cage(
+            (Style::new())
+                .width(Length::Px(240.))
+                .font_size(16.)
+                .line_height(20.),
+        );
         app.mount(
             view()
                 .semantics(config)
@@ -483,7 +485,11 @@ mod pixels {
         app.flush().unwrap();
         renderer.advance_time(0.3).unwrap();
         near(height(&renderer, node), wide / 2.);
-        width.revise(|style| style.width = Some(Length::Px(80.)));
+        width.revise(|style| {
+            style.apply_patch(glory_render::style::StylePatch::Width(Some(Length::Px(
+                80.,
+            ))));
+        });
         app.flush().unwrap();
         near(height(&renderer, node), wide / 2.);
         renderer.advance_time(0.4).unwrap();

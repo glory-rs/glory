@@ -74,30 +74,21 @@ fn every_incompatible_outer_geometry_declaration_is_independently_rejected() {
         Style::new().min_height(Length::Px(0.)),
         Style::new().max_height(Limit::None),
         Style::new().padding(Edges::all(1.)),
-        Style {
-            grow: Some(1.),
-            ..Default::default()
-        },
+        Style::new().grow(1.),
         Style::new().position(Position::Absolute),
         Style::new().display(Display::Flex),
         Style::new().overflow_x(Overflow::Auto),
         Style::new().overflow_y(Overflow::Visible),
     ];
-    let mut ratio = Style::new();
-    ratio.aspect_ratio = Some(AspectRatio::Ratio(1.));
-    styles.push(ratio);
-    let mut border = Style::new();
-    border.border_width = Some(Edges::all(1.));
-    styles.push(border);
-    let mut shadow = Style::new();
-    shadow.box_shadow = Some(BoxShadow::Outset(Shadow {
+    styles.push(Style::new().aspect_ratio(AspectRatio::Ratio(1.)));
+    styles.push(Style::new().border_width(Edges::all(1.)));
+    styles.push(Style::new().box_shadow(BoxShadow::Outset(Shadow {
         x: 1.,
         y: 1.,
         blur: 2.,
         spread: 0.,
         color: Color(0, 0, 0, 255),
-    }));
-    styles.push(shadow);
+    })));
     for style in styles {
         let mut descriptor = node(false, 3);
         descriptor.style = style;
@@ -134,7 +125,7 @@ fn raw_live_and_direct_revision_rejection_roll_back_without_stats_or_watermark_c
         patch(false, 3),
         patch(false, 4),
         Patch::Semantics(Change::Clear),
-        Patch::Style(Change::Set(Box::new(Style::new().height(Length::Px(24.))))),
+        Patch::Style(Change::Set(Style::new().height(Length::Px(24.)))),
     ] {
         let before = memory.node(id).unwrap().descriptor.view().to_owned();
         let stats = memory.stats();

@@ -65,26 +65,26 @@ fn nested_offsets_query_self_descendants_and_real_parent_clip_opacity() {
     let reference = app.scope().cage(None);
     app.mount(
         view()
-            .style(Style {
-                width: Some(Length::Px(80.)),
-                height: Some(Length::Px(60.)),
-                overflow_x: Some(Overflow::Hidden),
-                overflow_y: Some(Overflow::Hidden),
-                opacity: Some(0.5),
-                background: Some(Color(255, 255, 255, 255)),
-                ..Style::new()
-            })
+            .style(
+                (Style::new())
+                    .width(Length::Px(80.))
+                    .height(Length::Px(60.))
+                    .overflow_x(Overflow::Hidden)
+                    .overflow_y(Overflow::Hidden)
+                    .opacity(0.5)
+                    .background(Color(255, 255, 255, 255)),
+            )
             .fill(
                 view().semantics(semantics(motion(12.))).fill(
                     view()
                         .semantics(semantics(motion(8.)))
                         .node_ref(reference)
-                        .style(Style {
-                            width: Some(Length::Px(20.)),
-                            height: Some(Length::Px(20.)),
-                            background: Some(Color(255, 0, 0, 255)),
-                            ..Style::new()
-                        }),
+                        .style(
+                            (Style::new())
+                                .width(Length::Px(20.))
+                                .height(Length::Px(20.))
+                                .background(Color(255, 0, 0, 255)),
+                        ),
                 ),
             ),
     )
@@ -111,12 +111,14 @@ fn current_clock_pause_interrupt_and_clear_match_pixels_without_application_fram
     let (app, renderer) = app();
     let source = app.scope().cage(semantics(motion(0.)));
     let reference = app.scope().cage(None);
-    app.mount(view().semantics(source).node_ref(reference).style(Style {
-        width: Some(Length::Px(20.)),
-        height: Some(Length::Px(20.)),
-        background: Some(Color(255, 0, 0, 255)),
-        ..Style::new()
-    }))
+    app.mount(
+        view().semantics(source).node_ref(reference).style(
+            (Style::new())
+                .width(Length::Px(20.))
+                .height(Length::Px(20.))
+                .background(Color(255, 0, 0, 255)),
+        ),
+    )
     .unwrap();
     let node = reference.get().unwrap();
     let physical = renderer.engine_id(node, glory_html::Part::Main).unwrap();
@@ -256,9 +258,9 @@ fn query_translation_adds_live_ancestors_without_double_counting_any_scroll() {
     app.scope()
         .patch(
             child,
-            Patch::Style(Change::Set(Box::new(
+            Patch::Style(Change::Set(
                 Style::new().width(Length::Px(30.)).height(Length::Px(200.)),
-            ))),
+            )),
         )
         .unwrap();
     app.flush().unwrap();

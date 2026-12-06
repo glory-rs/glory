@@ -31,14 +31,14 @@ pub(crate) fn fixture() -> impl Widget {
             }
         };
         col()
-            .style(Style {
-                display: Some(Display::Flex),
-                flex_direction: Some(FlexDirection::Column),
-                align: Some(Align::Start),
-                font_size: Some(18.),
-                font_family: Some(vec![Family::Sans]),
-                ..Style::new().padding(Edges::all(24.)).gap(10.)
-            })
+            .style(
+                (Style::new().padding(Edges::all(24.)).gap(10.))
+                    .display(Display::Flex)
+                    .flex_direction(FlexDirection::Column)
+                    .align(Align::Start)
+                    .font_size(18.)
+                    .font_family(vec![Family::Sans]),
+            )
             .fill((
                 text().content("Native placeholders"),
                 text().content("Text"),

@@ -66,7 +66,11 @@ fn caption_side_changes_actual_table_formatting_and_preserves_caption_identity()
     let lower = bounds(&app, caption);
     let rows = bounds(&app, body);
     assert!(lower.y >= rows.y + rows.height - 0.5, "{lower:?} {rows:?}");
-    style.revise(|s| s.caption_side = Some(CaptionSide::Top));
+    style.revise(|s| {
+        s.apply_patch(glory_render::style::StylePatch::CaptionSide(Some(
+            CaptionSide::Top,
+        )));
+    });
     app.settle(12).unwrap();
     let upper = bounds(&app, caption);
     let rows = bounds(&app, body);
@@ -75,7 +79,9 @@ fn caption_side_changes_actual_table_formatting_and_preserves_caption_identity()
         host.engine_id(caption, glory_html::Part::Main).unwrap(),
         physical
     );
-    style.revise(|s| s.caption_side = None);
+    style.revise(|s| {
+        s.apply_patch(glory_render::style::StylePatch::CaptionSide(None));
+    });
     app.settle(12).unwrap();
     let reset = bounds(&app, caption);
     assert!((reset.y - upper.y).abs() < 0.5);
@@ -95,10 +101,8 @@ fn dashed_and_dotted_borders_paint_real_gaps_on_the_same_physical_node() {
         renderer
     });
     let host = host.unwrap();
-    let style = app.scope().cage(Style {
-        background: Some(Color(255, 255, 255, 255)),
-        border_color: Some(Color(255, 0, 0, 255)),
-        ..Style::new()
+    let style = app.scope().cage(
+        (Style::new()
             .width(Length::Px(120.))
             .height(Length::Px(20.))
             .border_width(Edges {
@@ -107,15 +111,19 @@ fn dashed_and_dotted_borders_paint_real_gaps_on_the_same_physical_node() {
                 bottom: 0.,
                 left: 0.,
             })
-            .border_style(BorderStyle::Solid)
-    });
+            .border_style(BorderStyle::Solid))
+        .background(Color(255, 255, 255, 255))
+        .border_color(Color(255, 0, 0, 255)),
+    );
     let root = app.scope().cage(None);
     app.mount(view().style(style).node_ref(root)).unwrap();
     app.settle(12).unwrap();
     let root = root.get().unwrap();
     let physical = host.engine_id(root, glory_html::Part::Main).unwrap();
     for variant in [BorderStyle::Solid, BorderStyle::Dashed, BorderStyle::Dotted] {
-        style.revise(|s| s.border_style = Some(variant));
+        style.revise(|s| {
+            s.apply_patch(glory_render::style::StylePatch::BorderStyle(Some(variant)));
+        });
         app.settle(12).unwrap();
         let mut raster = Raster::new();
         raster.draw(&host).unwrap();

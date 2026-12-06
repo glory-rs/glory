@@ -30,7 +30,7 @@ fn inline_flex_has_independent_value_and_shared_display_property_rejection() {
 fn finite_css_parses_inline_flex_without_widening_other_display_values() {
     let sheet = glory_style::Sheet::parse(".pill{display:inline-flex}").unwrap();
     assert_eq!(
-        sheet.rules()[0].declarations()[0].style().display,
+        sheet.rules()[0].declarations()[0].style().get_display(),
         Some(Display::InlineFlex)
     );
     for display in ["inline", "inline-block", "inline-grid", "contents"] {

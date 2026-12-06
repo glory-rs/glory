@@ -78,7 +78,11 @@ fn rejected_values_preserve_committed_style_and_bindings_can_recover() {
     app.mount(view().style(style)).unwrap();
     let node = app.tree().roots()[0];
     applied.borrow_mut().clear();
-    style.revise(|style| style.width = Some(Length::Percent(50.0)));
+    style.revise(|style| {
+        style.apply_patch(glory_render::style::StylePatch::Width(Some(
+            Length::Percent(50.0),
+        )));
+    });
     assert!(matches!(
         app.flush(),
         Err(UiError::Render(Error::UnsupportedStyle {
@@ -91,13 +95,29 @@ fn rejected_values_preserve_committed_style_and_bindings_can_recover() {
     ));
     assert!(applied.borrow().is_empty());
     assert_eq!(
-        app.tree().node(node).unwrap().descriptor.view().style.width,
+        app.tree()
+            .node(node)
+            .unwrap()
+            .descriptor
+            .view()
+            .style
+            .get_width(),
         Some(Length::Px(10.0))
     );
-    style.revise(|style| style.width = Some(Length::Px(20.0)));
+    style.revise(|style| {
+        style.apply_patch(glory_render::style::StylePatch::Width(Some(Length::Px(
+            20.0,
+        ))));
+    });
     app.flush().unwrap();
     assert_eq!(
-        app.tree().node(node).unwrap().descriptor.view().style.width,
+        app.tree()
+            .node(node)
+            .unwrap()
+            .descriptor
+            .view()
+            .style
+            .get_width(),
         Some(Length::Px(20.0))
     );
     assert!(matches!(
@@ -118,7 +138,7 @@ fn rejected_values_preserve_committed_style_and_bindings_can_recover() {
     let invalid = Style::new().width(Length::Px(f64::NAN));
     assert!(matches!(
         app.scope()
-            .patch(node, Patch::Style(Change::Set(Box::new(invalid.clone())))),
+            .patch(node, Patch::Style(Change::Set(invalid.clone()))),
         Err(UiError::Render(Error::InvalidProps(_)))
     ));
     let mounted = text().mount(app.scope()).unwrap();
@@ -126,7 +146,7 @@ fn rejected_values_preserve_committed_style_and_bindings_can_recover() {
     drop(mounted);
     assert_eq!(
         app.scope()
-            .patch(retired, Patch::Style(Change::Set(Box::new(invalid))))
+            .patch(retired, Patch::Style(Change::Set(invalid)))
             .unwrap_err(),
         UiError::Render(Error::NodeGone(retired))
     );

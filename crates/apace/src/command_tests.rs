@@ -376,15 +376,13 @@ fn native_ch_input_assist_preserves_real_pointer_caret_keyboard_editing_and_whol
                 })
                 .node_ref(reference)
                 .style(
-                    Style {
-                        font_size: Some(24.),
-                        ..Style::new()
-                    }
-                    .font_family([Family::Mono])
-                    .width(Length::Ch(6.))
-                    .height(Length::Px(48.))
-                    .padding(Edges::all(0.))
-                    .border_width(Edges::all(0.)),
+                    (Style::new())
+                        .font_size(24.)
+                        .font_family([Family::Mono])
+                        .width(Length::Ch(6.))
+                        .height(Length::Px(48.))
+                        .padding(Edges::all(0.))
+                        .border_width(Edges::all(0.)),
                 )
                 .semantics(Some(Box::new(Semantics {
                     input_assist: Some(InputAssist {

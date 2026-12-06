@@ -6,18 +6,23 @@ use glory_render::{Change, FocusMode, ItemPosition, Patch, Props, Role, normaliz
 /// Only replace an existing declaration, so the sink never creates an empty
 /// style attribute or has to decide which author declarations to remove.
 pub(crate) fn flex_grow(next: glory_render::DescriptorView<'_>, previous: &Patch) -> Option<f64> {
-    let Patch::Style(Change::Set(old)) = previous else {
-        return None;
-    };
-    let grow = next.style.grow?;
-    if !matches!(next.props, Props::View) || old.grow.is_none() || old.grow == Some(grow) {
+    let grow = next.style.get_grow()?;
+    if !matches!(next.props, Props::View) {
         return None;
     }
-    let updated = glory_render::style::Style {
-        grow: Some(grow),
-        ..old.as_ref().clone()
-    };
-    (&updated == next.style).then_some(grow)
+    match previous {
+        Patch::Style(Change::Set(old)) => {
+            if old.get_grow().is_none() || old.get_grow() == Some(grow) {
+                return None;
+            }
+            let updated = old.clone().grow(grow);
+            (&updated == next.style).then_some(grow)
+        }
+        Patch::StyleProp(glory_render::style::StylePatch::Grow(Some(old_grow))) => {
+            (*old_grow != grow).then_some(grow)
+        }
+        _ => None,
+    }
 }
 
 fn attribute(
@@ -271,6 +276,20 @@ pub(crate) fn lower(next: glory_render::DescriptorView<'_>, inverse: &Patch) -> 
             let selectable = !matches!(&next.props, Props::Text(text) if !text.selectable);
             let translation = next.semantics.as_deref().and_then(|s| s.translation);
             let old = inline_style(old, selectable, translation);
+            let new = inline_style(next.style, selectable, translation);
+            attribute(
+                &mut edits,
+                Part::Main,
+                "style",
+                nonempty(&old),
+                nonempty(&new),
+            );
+        }
+        Patch::StyleProp(old_prop) => {
+            let selectable = !matches!(&next.props, Props::Text(text) if !text.selectable);
+            let translation = next.semantics.as_deref().and_then(|s| s.translation);
+            let old_style = next.style.clone().with_patch(old_prop.clone());
+            let old = inline_style(&old_style, selectable, translation);
             let new = inline_style(next.style, selectable, translation);
             attribute(
                 &mut edits,

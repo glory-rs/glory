@@ -157,9 +157,9 @@ fn choices_export_valid_active_options_multiselectable_state_and_retire_relation
             .scope()
             .patch(
                 f.options[2],
-                Patch::Style(Change::Set(Box::new(
+                Patch::Style(Change::Set(
                     glory_render::style::Style::new().display(glory_render::style::Display::None),
-                ))),
+                )),
             )
             .unwrap();
         let update = build(&f.host, false);

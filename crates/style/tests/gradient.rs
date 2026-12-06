@@ -58,8 +58,10 @@ fn stylesheet_accepts_only_the_typed_linear_gradient_subset() {
     let sheet =
         Sheet::parse(".a{background-image:linear-gradient(90deg,transparent,#228be6ff)}").unwrap();
     assert_eq!(
-        sheet.rules()[0].declarations()[0].style().background_image,
-        Some(gradient())
+        sheet.rules()[0].declarations()[0]
+            .style()
+            .get_background_image(),
+        Some(&gradient())
     );
     sheet.check(Profile::HTML).unwrap();
     for css in [

@@ -488,8 +488,12 @@ impl Widget for MarkdownInput {
         let style = self.style.clone();
         let style = scope.bond(move || {
             let mut style = style.get();
-            style.width.get_or_insert(Length::Percent(100.));
-            style.min_height.get_or_insert(Length::Px(180.));
+            if style.get_width().is_none() {
+                style = style.width(Length::Percent(100.));
+            }
+            if style.get_min_height().is_none() {
+                style = style.min_height(Length::Px(180.));
+            }
             style
         });
         crate::input()

@@ -13,14 +13,14 @@ pub(crate) fn fixture() -> impl Widget {
             ..Default::default()
         }));
         col()
-            .style(Style {
-                display: Some(Display::Flex),
-                flex_direction: Some(FlexDirection::Column),
-                align: Some(Align::Start),
-                font_family: Some(vec![Family::Sans]),
-                font_size: Some(18.),
-                ..Style::new().padding(Edges::all(24.)).gap(20.)
-            })
+            .style(
+                (Style::new().padding(Edges::all(24.)).gap(20.))
+                    .display(Display::Flex)
+                    .flex_direction(FlexDirection::Column)
+                    .align(Align::Start)
+                    .font_family(vec![Family::Sans])
+                    .font_size(18.),
+            )
             .fill((
                 text().content("Native checkbox states"),
                 check()

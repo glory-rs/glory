@@ -46,9 +46,9 @@ fn full_shape_and_every_field_patch_agree_for_translation_default_pause_clear_an
             Patch::Semantics(Change::Set(node(false, false).semantics)),
             Patch::Semantics(Change::Set(node(true, true).semantics)),
             Patch::Style(Change::Clear),
-            Patch::Style(Change::Set(Box::new(
+            Patch::Style(Change::Set(
                 glory_render::style::Style::new().padding(glory_render::style::Edges::all(2.)),
-            ))),
+            )),
             Patch::Classes(Change::Set(vec!["current".into()])),
         ] {
             let next = base.patched(patch.clone()).unwrap();

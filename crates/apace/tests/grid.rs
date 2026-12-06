@@ -161,7 +161,11 @@ fn grid_track_and_placement_resets_relayout_without_replacing_engine_nodes() {
         .engine_id(children[1], glory_html::Part::Main)
         .unwrap();
     near(bounds(&app, children[1]).x, 100.0);
-    style.revise(|style| style.grid_columns = Some(GridTracks::None));
+    style.revise(|style| {
+        style.apply_patch(glory_render::style::StylePatch::GridColumns(Some(
+            GridTracks::None,
+        )));
+    });
     app.flush().unwrap();
     near(bounds(&app, children[1]).x, 0.0);
     near(bounds(&app, children[1]).y, 20.0);
@@ -171,8 +175,11 @@ fn grid_track_and_placement_resets_relayout_without_replacing_engine_nodes() {
             .unwrap(),
         physical
     );
-    style
-        .revise(|style| style.grid_columns = Some(GridTracks::Tracks(vec![GridTrack::Fr(1.0); 2])));
+    style.revise(|style| {
+        style.apply_patch(glory_render::style::StylePatch::GridColumns(Some(
+            GridTracks::Tracks(vec![GridTrack::Fr(1.0); 2]),
+        )));
+    });
     app.flush().unwrap();
     near(bounds(&app, children[1]).x, 100.0);
     assert_eq!(app.tree().node(root).unwrap().children, children);
@@ -189,7 +196,11 @@ fn native_ratio_changes_geometry_and_respects_definite_axes_and_min_over_max() {
     let root = app.tree().roots()[0];
     let physical = renderer.engine_id(root, glory_html::Part::Main).unwrap();
     near(bounds(&app, root).height, 100.0);
-    style.revise(|style| style.aspect_ratio = Some(AspectRatio::Ratio(1.0)));
+    style.revise(|style| {
+        style.apply_patch(glory_render::style::StylePatch::AspectRatio(Some(
+            AspectRatio::Ratio(1.0),
+        )));
+    });
     app.flush().unwrap();
     near(bounds(&app, root).height, 200.0);
     style.revise(|style| {

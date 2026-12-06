@@ -75,17 +75,11 @@ fn flex_style_updates_reuse_physical_nodes_across_factor_axis_and_alignment_chan
         .collect();
     for case in cases {
         app.scope()
-            .patch(
-                parent,
-                Patch::Style(Change::Set(Box::new(case.parent.clone()))),
-            )
+            .patch(parent, Patch::Style(Change::Set(case.parent.clone())))
             .unwrap();
         for child in &children {
             scope
-                .patch(
-                    *child,
-                    Patch::Style(Change::Set(Box::new(case.child.clone()))),
-                )
+                .patch(*child, Patch::Style(Change::Set(case.child.clone())))
                 .unwrap();
         }
         app.flush().unwrap();

@@ -58,10 +58,9 @@ mod raster {
             200,
             120,
         );
-        let style = app.scope().cage(Style {
-            background: Some(Color(0, 0, 255, 255)),
-            ..Style::new()
-        });
+        let style = app
+            .scope()
+            .cage((Style::new()).background(Color(0, 0, 255, 255)));
         let label = app.scope().cage(String::from("Hello"));
         app.mount(view().class("box").style(style).fill(text().content(label)))
             .unwrap();
@@ -90,7 +89,11 @@ mod raster {
         assert!(raster.draw(&renderer).unwrap().rendered);
         assert_ne!(raster.pixels(), original);
         assert_eq!(raster.pixels().as_ptr(), pointer);
-        style.revise(|value| value.background = Some(Color(255, 0, 0, 255)));
+        style.revise(|value| {
+            value.apply_patch(glory_render::style::StylePatch::Background(Some(Color(
+                255, 0, 0, 255,
+            ))));
+        });
         app.flush().unwrap();
         assert!(raster.draw(&renderer).unwrap().rendered);
         assert_eq!(pixel(&raster, 150, 100), [255, 0, 0, 255]);
@@ -166,25 +169,25 @@ mod raster {
     fn typed_border_radius_and_group_opacity_paint_composited_pixels() {
         use glory_render::style::{BorderStyle, Edges};
         let (app, renderer) = fixture("", 80, 80);
-        let style = app.scope().cage(Style {
-            background: Some(Color(255, 0, 0, 255)),
-            ..Style::new()
+        let style = app.scope().cage(
+            (Style::new()
                 .width(Length::Px(60.0))
                 .height(Length::Px(60.0))
                 .border_width(Edges::all(4.0))
                 .border_color(Color(0, 0, 255, 255))
                 .border_style(BorderStyle::Solid)
                 .radius(16.0)
-                .opacity(0.5)
-        });
+                .opacity(0.5))
+            .background(Color(255, 0, 0, 255)),
+        );
         app.mount(
             view().style(style).fill(
-                view().style(Style {
-                    background: Some(Color(0, 255, 0, 255)),
-                    ..Style::new()
+                view().style(
+                    (Style::new()
                         .width(Length::Px(20.0))
-                        .height(Length::Px(20.0))
-                }),
+                        .height(Length::Px(20.0)))
+                    .background(Color(0, 255, 0, 255)),
+                ),
             ),
         )
         .unwrap();
@@ -204,9 +207,11 @@ mod raster {
             );
         }
         style.revise(|s| {
-            s.opacity = Some(1.0);
-            s.radius = Some(0.0);
-            s.border_style = Some(BorderStyle::None);
+            s.apply_patches([
+                glory_render::style::StylePatch::Opacity(Some(1.0)),
+                glory_render::style::StylePatch::Radius(Some(0.0)),
+                glory_render::style::StylePatch::BorderStyle(Some(BorderStyle::None)),
+            ]);
         });
         app.flush().unwrap();
         raster.draw(&renderer).unwrap();
@@ -313,18 +318,18 @@ mod raster {
                 },
                 move |_, key| {
                     view()
-                        .style(Style {
-                            background: Some(if key % 2 == 0 {
+                        .style(
+                            (Style::new().height(Length::Px(if adaptive {
+                                24.0 + (key % 3) as f64 * 4.0
+                            } else {
+                                24.0
+                            })))
+                            .background(if key % 2 == 0 {
                                 Color(0, 0, 255, 255)
                             } else {
                                 Color(255, 0, 0, 255)
                             }),
-                            ..Style::new().height(Length::Px(if adaptive {
-                                24.0 + (key % 3) as f64 * 4.0
-                            } else {
-                                24.0
-                            }))
-                        })
+                        )
                         .fill(text().content(format!("row {key}")))
                 },
             )
@@ -390,7 +395,7 @@ mod raster {
                             .descriptor
                             .view()
                             .style
-                            .background
+                            .get_background()
                             .unwrap();
                         Some((
                             (rect.y + rect.height - 2.0) as usize,

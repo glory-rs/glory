@@ -56,8 +56,7 @@ pub fn size_stage(stage: u8) -> Result<usize> {
                         app.tree().node(node).map_err(js)?.descriptor.clone(),
                     );
                     if !matches!(
-                        app.scope()
-                            .patch(node, Patch::Style(Change::Set(Box::new(style)))),
+                        app.scope().patch(node, Patch::Style(Change::Set(style))),
                         Err(glory::ui::Error::Render(Error::InvalidProps(_)))
                     ) || app.stats() != before.0
                         || app.tree().node(node).map_err(js)?.descriptor != before.1
@@ -72,9 +71,9 @@ pub fn size_stage(stage: u8) -> Result<usize> {
         let patch = match stage {
             5 => Change::Clear,
             6 => Change::Keep,
-            stage => Change::Set(Box::new(
-                crate::size_form::stage(stage).ok_or_else(|| js("invalid stage"))?,
-            )),
+            stage => {
+                Change::Set(crate::size_form::stage(stage).ok_or_else(|| js("invalid stage"))?)
+            }
         };
         app.scope().patch(node, Patch::Style(patch)).map_err(js)?;
         app.flush().map_err(js)?;

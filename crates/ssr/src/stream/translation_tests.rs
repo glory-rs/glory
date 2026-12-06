@@ -48,12 +48,12 @@ fn finite_translation_survives_rust_stream_patch_and_current_format_handoff() {
                                 ..Default::default()
                             }))
                         }))
-                        .style(glory_render::style::Style {
-                            background: Some(glory_render::style::Color(255, 0, 0, 255)),
-                            ..glory_render::style::Style::new()
+                        .style(
+                            (glory_render::style::Style::new()
                                 .width(glory_render::style::Length::Px(20.))
-                                .height(glory_render::style::Length::Px(20.))
-                        }),
+                                .height(glory_render::style::Length::Px(20.)))
+                            .background(glory_render::style::Color(255, 0, 0, 255)),
+                        ),
                 )
         },
     )
