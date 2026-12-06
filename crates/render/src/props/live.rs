@@ -257,6 +257,7 @@ impl Storage {
             patch,
             Patch::Classes(_)
                 | Patch::Style(_)
+                | Patch::StyleProp(_)
                 | Patch::Role(_)
                 | Patch::Name(_)
                 | Patch::Focus(_)
@@ -265,13 +266,10 @@ impl Storage {
         ) {
             match patch {
                 Patch::Classes(change) => exchange(change, self.classes_mut(), Vec::new()),
-                Patch::Style(change) => match change {
-                    Change::Keep => {}
-                    Change::Set(style) => std::mem::swap(style.as_mut(), self.style_mut()),
-                    Change::Clear => {
-                        *change = Change::Set(Box::new(std::mem::take(self.style_mut())))
-                    }
-                },
+                Patch::Style(change) => exchange(change, self.style_mut(), Style::default()),
+                Patch::StyleProp(style_patch) => {
+                    self.style_mut().swap_patch(style_patch);
+                }
                 Patch::Role(change) => exchange(change, self.role_mut(), None),
                 Patch::Name(change) => exchange(change, self.name_mut(), None),
                 Patch::Focus(change) => exchange(change, self.focus_mut(), FocusMode::default()),
@@ -392,7 +390,8 @@ impl Storage {
         let source =
             matches!(inverse, Patch::Source { source, .. } if !matches!(source, Change::Keep));
         let graphic = matches!(inverse, Patch::Graphic(change) if !matches!(change, Change::Keep));
-        let style = matches!(inverse, Patch::Style(change) if !matches!(change, Change::Keep));
+        let style = matches!(inverse, Patch::Style(change) if !matches!(change, Change::Keep))
+            || matches!(inverse, Patch::StyleProp(_));
         let classes = matches!(inverse, Patch::Classes(change) if !matches!(change, Change::Keep));
         self.swap_patch(inverse)?;
         let result = (|| {

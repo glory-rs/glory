@@ -121,9 +121,9 @@ fn rejected_dropped_and_unwound_patches_rejoin_shared_fields_without_advancing_r
             let _guard = tree
                 .prepare_patch(
                     ids[0],
-                    &Patch::Style(Change::Set(Box::new(
+                    &Patch::Style(Change::Set(
                         style::Style::new().width(style::Length::Px(190.)),
-                    ))),
+                    )),
                 )
                 .unwrap();
             panic!("exercise rollback");

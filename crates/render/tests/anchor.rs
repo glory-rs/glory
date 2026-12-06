@@ -245,9 +245,9 @@ fn named_anchor_loss_and_late_binding_use_current_ancestry_not_slot_or_history()
     memory
         .apply(&[Mutation::Patch {
             id: anchor,
-            patch: Patch::Style(Change::Set(Box::new(
+            patch: Patch::Style(Change::Set(
                 style::Style::new().display(style::Display::None),
-            ))),
+            )),
         }])
         .unwrap();
     assert!(!memory.layer_anchor_live(panel));

@@ -73,13 +73,11 @@ impl<K: Clone + Eq + Hash + 'static> Widget for List<K> {
             anchor: None,
         });
         let mut descriptor = Descriptor::new(Props::View);
-        descriptor.style = Style {
-            padding: Some(Edges::all(0.0)),
-            ..Style::new()
-                .height(Length::Px(height))
-                .overflow_y(Overflow::Auto)
-                .scroll_anchor(false)
-        };
+        descriptor.style = (Style::new()
+            .height(Length::Px(height))
+            .overflow_y(Overflow::Auto)
+            .scroll_anchor(false))
+        .padding(Edges::all(0.0));
         descriptor.role = if table_offset.is_some() {
             None
         } else {
@@ -691,8 +689,10 @@ impl<K: Clone + Eq + Hash + 'static> Widget for List<K> {
                         if row.applied_offset.get() != next_offset {
                             row.data.patch(
                                 row.mounted.roots()[0],
-                                glory_render::Patch::Style(glory_render::Change::Set(Box::new(
-                                    row_style(next_offset, row_height, adaptive),
+                                glory_render::Patch::Style(glory_render::Change::Set(row_style(
+                                    next_offset,
+                                    row_height,
+                                    adaptive,
                                 ))),
                             )?;
                             row.applied_offset.set(next_offset);

@@ -58,7 +58,7 @@ fn visible(tree: &glory_render::memory::Memory, id: NodeId, viewport: bool) -> b
     viewport
         && node.placed
         && !node.suspended
-        && node.descriptor.view().style.display != Some(glory_render::style::Display::None)
+        && node.descriptor.view().style.get_display() != Some(glory_render::style::Display::None)
         && node
             .parent
             .is_none_or(|parent| tree.active(parent) && !tree.inert(parent))

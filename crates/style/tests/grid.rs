@@ -176,22 +176,25 @@ fn finite_grid_css_parses_ordered_tracks_placements_and_ratios() {
     sheet.check(Profile::HTML).unwrap();
     let values = sheet.rules()[0].declarations();
     assert_eq!(
-        values[1].style().grid_columns,
-        Some(GridTracks::Tracks(vec![
+        values[1].style().get_grid_columns(),
+        Some(&GridTracks::Tracks(vec![
             GridTrack::Px(0.0),
             GridTrack::Percent(25.0),
             GridTrack::Fr(2.0),
             GridTrack::Auto
         ]))
     );
-    assert_eq!(values[2].style().grid_rows, Some(GridTracks::None));
+    assert_eq!(values[2].style().get_grid_rows(), Some(&GridTracks::None));
     assert_eq!(
-        values[3].style().grid_column,
+        values[3].style().get_grid_column(),
         Some(GridPlacement::At { start: 2, span: 3 })
     );
-    assert_eq!(values[4].style().grid_row, Some(GridPlacement::Span(2)));
     assert_eq!(
-        values[5].style().aspect_ratio,
+        values[4].style().get_grid_row(),
+        Some(GridPlacement::Span(2))
+    );
+    assert_eq!(
+        values[5].style().get_aspect_ratio(),
         Some(AspectRatio::Ratio(16.0 / 9.0))
     );
 }
@@ -207,7 +210,9 @@ fn css_ratio_domain_endpoints_preserve_declared_numeric_precision() {
     ] {
         let sheet = glory_style::Sheet::parse(&format!(".x{{aspect-ratio:{value}}}")).unwrap();
         assert_eq!(
-            sheet.rules()[0].declarations()[0].style().aspect_ratio,
+            sheet.rules()[0].declarations()[0]
+                .style()
+                .get_aspect_ratio(),
             Some(AspectRatio::Ratio(expected))
         );
     }

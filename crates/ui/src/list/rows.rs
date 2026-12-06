@@ -13,17 +13,16 @@ use crate::app::{Error as UiError, Mounted, Scope, WeakScope, Widget};
 use crate::{events, view};
 
 pub(super) fn row_style(offset: f64, height: f64, adaptive: bool) -> Style {
-    let mut style = Style::new()
+    let style = Style::new()
         .position(Position::Absolute)
         .top(Length::Px(offset))
         .left(Length::Px(0.0))
         .width(Length::Percent(100.0));
     if adaptive {
-        style.min_height = Some(Length::Px(1.0));
+        style.min_height(Length::Px(1.0))
     } else {
-        style.height = Some(Length::Px(height));
+        style.height(Length::Px(height))
     }
-    style
 }
 
 pub(super) struct Row {
@@ -149,14 +148,14 @@ impl<K: Clone + Eq + Hash + 'static> RowHost for Rows<K> {
             if index_changed || self.adaptive {
                 let next_offset = self.row_top(index) - self.origin;
                 if row.applied_offset.get() != next_offset {
-                    if let Err(error) =
-                        row.data.patch(
-                            row.mounted.roots()[0],
-                            glory_render::Patch::Style(glory_render::Change::Set(Box::new(
-                                row_style(next_offset, self.height, self.adaptive),
-                            ))),
-                        )
-                    {
+                    if let Err(error) = row.data.patch(
+                        row.mounted.roots()[0],
+                        glory_render::Patch::Style(glory_render::Change::Set(row_style(
+                            next_offset,
+                            self.height,
+                            self.adaptive,
+                        ))),
+                    ) {
                         self.error.get_or_insert(error);
                     } else {
                         row.applied_offset.set(next_offset);

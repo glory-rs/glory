@@ -234,7 +234,7 @@ impl PresenceConfig {
         Ok(())
     }
     pub(crate) fn validate_style(&self, style: &crate::style::Style) -> Result<(), Error> {
-        if style.opacity.is_some() || style.display.is_some() {
+        if style.get_opacity().is_some() || style.get_display().is_some() {
             return Err(Error::InvalidProps(
                 "presence owns opacity and display; put custom presentation on its child",
             ));

@@ -65,19 +65,17 @@ fn mount(text_mode: bool, measure_limit: usize) -> Result {
                     let style = changed.map(move |changed| {
                         if text_mode {
                             let wraps = changed.is_some_and(|(changed_key, _)| changed_key == key);
-                            return Style {
-                                font_size: Some(16.0),
-                                line_height: Some(20.0),
-                                ..Style::new()
-                                    .width(Length::Px(160.0))
-                                    .font_family([Family::Mono])
-                                    .font_weight(if wraps { 700.0 } else { 450.5 })
-                                    .white_space(if wraps {
-                                        WhiteSpace::PreWrap
-                                    } else {
-                                        WhiteSpace::NoWrap
-                                    })
-                            };
+                            return (Style::new()
+                                .width(Length::Px(160.0))
+                                .font_family([Family::Mono])
+                                .font_weight(if wraps { 700.0 } else { 450.5 })
+                                .white_space(if wraps {
+                                    WhiteSpace::PreWrap
+                                } else {
+                                    WhiteSpace::NoWrap
+                                }))
+                            .font_size(16.0)
+                            .line_height(20.0);
                         }
                         let height = changed
                             .filter(|(changed_key, _)| *changed_key == key)

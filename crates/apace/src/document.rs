@@ -129,9 +129,17 @@ fn check_layer<'a>(
             Some(Patch::Role(Change::Clear)) => None,
             _ => node.role,
         };
+        let next_style;
         let style = match patch {
             Some(Patch::Style(Change::Set(style))) => style,
-            Some(Patch::Style(Change::Clear)) => &glory_render::style::Style::default(),
+            Some(Patch::Style(Change::Clear)) => {
+                next_style = glory_render::style::Style::default();
+                &next_style
+            }
+            Some(Patch::StyleProp(style_patch)) => {
+                next_style = node.style.clone().with_patch(style_patch.clone());
+                &next_style
+            }
             _ => node.style,
         };
         if !matches!(
@@ -153,7 +161,7 @@ fn check_layer<'a>(
             )
             || value.is_some_and(|s| s.translation.is_some())
             || style
-                .position
+                .get_position()
                 .is_some_and(|position| position != glory_render::style::Position::Fixed)
         {
             return Err(Error::Unsupported("native top layers"));
@@ -1579,6 +1587,14 @@ impl Render for Renderer {
             Some(glory_render::Patch::Style(glory_render::Change::Set(style))) => {
                 check_style(style)?
             }
+            Some(glory_render::Patch::StyleProp(style_patch)) => STYLE_PROFILE
+                .inline
+                .check_patch(style_patch)
+                .map_err(|requirement| Error::UnsupportedStyle {
+                    profile: STYLE_PROFILE.name,
+                    version: STYLE_PROFILE.version,
+                    requirement,
+                })?,
             _ => {}
         }
         glory_html::preflight(node, patch)
@@ -1689,6 +1705,20 @@ impl Render for Renderer {
                     } => {
                         mapper.tree().node(*id)?;
                         check_style(style)?;
+                    }
+                    Mutation::Patch {
+                        id,
+                        patch: glory_render::Patch::StyleProp(style_patch),
+                    } => {
+                        mapper.tree().node(*id)?;
+                        STYLE_PROFILE
+                            .inline
+                            .check_patch(style_patch)
+                            .map_err(|requirement| Error::UnsupportedStyle {
+                                profile: STYLE_PROFILE.name,
+                                version: STYLE_PROFILE.version,
+                                requirement,
+                            })?;
                     }
                     _ => {}
                 }

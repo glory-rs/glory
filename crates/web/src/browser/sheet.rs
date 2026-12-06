@@ -75,7 +75,17 @@ impl Sheets {
         mutations: &[Mutation],
         changes: &crate::semantic_changes::Changes<'_>,
     ) {
-        if !self.live.is_empty() && mutations.iter().any(|mutation| matches!(mutation, Mutation::Patch { id, patch: glory_render::Patch::Style(_) } if self.live.contains_key(id))) {
+        if !self.live.is_empty()
+            && mutations.iter().any(|mutation| {
+                matches!(
+                    mutation,
+                    Mutation::Patch {
+                        id,
+                        patch: glory_render::Patch::Style(_) | glory_render::Patch::StyleProp(_),
+                    } if self.live.contains_key(id)
+                )
+            })
+        {
             // A mapper Style edit replaces the attribute. Reinstall only the
             // current private sheet declarations, without retaining old CSS.
             self.dirty = true;

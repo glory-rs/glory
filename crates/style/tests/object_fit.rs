@@ -3,7 +3,7 @@ use glory_style::{ObjectFit, Profile, Property, Style, Support, Unsupported, Val
 #[test]
 fn image_fit_values_have_independent_acceptance_and_valid_defaults() {
     assert_eq!(ObjectFit::default(), ObjectFit::Fill);
-    assert_eq!(Style::new().object_fit, None);
+    assert_eq!(Style::new().get_object_fit(), None);
     for (fit, value) in [
         (ObjectFit::Fill, Value::FitFill),
         (ObjectFit::Contain, Value::FitContain),
@@ -44,7 +44,7 @@ fn parser_preserves_original_fit_declarations_and_rejects_nonfinite_vocabulary()
     use glory_style::Sheet;
     let sheet = Sheet::parse(".a{object-fit:cover;object-fit:fill}").unwrap();
     assert_eq!(
-        sheet.rules()[0].declarations()[0].style().object_fit,
+        sheet.rules()[0].declarations()[0].style().get_object_fit(),
         Some(ObjectFit::Cover)
     );
     let profile = Profile {
@@ -61,7 +61,7 @@ fn parser_preserves_original_fit_declarations_and_rejects_nonfinite_vocabulary()
     ] {
         let sheet = Sheet::parse(&format!(".a{{object-fit:{css}}}")).unwrap();
         assert_eq!(
-            sheet.rules()[0].declarations()[0].style().object_fit,
+            sheet.rules()[0].declarations()[0].style().get_object_fit(),
             Some(fit)
         );
     }

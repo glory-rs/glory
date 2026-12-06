@@ -592,12 +592,12 @@ pub(super) fn modal_fixture(scale: f32) -> ModalFixture {
                 .role(Role::Dialog)
                 .name("Dialog")
                 .focus(FocusMode::Programmatic)
-                .style(Style {
-                    background: Some(Color(255, 255, 255, 255)),
-                    ..Style::new()
+                .style(
+                    (Style::new()
                         .width(Length::Px(220.))
-                        .height(Length::Px(130.))
-                })
+                        .height(Length::Px(130.)))
+                    .background(Color(255, 255, 255, 255)),
+                )
                 .semantics(Some(Box::new(Semantics {
                     id: Some(name("modal")),
                     layer: Some(Layer::default()),
@@ -619,12 +619,12 @@ pub(super) fn modal_fixture(scale: f32) -> ModalFixture {
                 .name("Context actions")
                 .focus(FocusMode::Programmatic)
                 .node_ref(panel)
-                .style(Style {
-                    background: Some(Color(240, 240, 240, 255)),
-                    ..Style::new()
+                .style(
+                    (Style::new()
                         .width(Length::Px(180.))
-                        .height(Length::Px(100.))
-                })
+                        .height(Length::Px(100.)))
+                    .background(Color(240, 240, 240, 255)),
+                )
                 .semantics(open.map(|open| {
                     let mut s = menu_metadata("panel", "trigger", !*open);
                     s.as_mut().unwrap().layer.as_mut().unwrap().placement =

@@ -76,7 +76,7 @@ fn live(state: &State, current: &Session) -> bool {
             return false;
         };
         let view = node.descriptor.view();
-        if view.hidden() || view.style.display == Some(glory_render::style::Display::None) {
+        if view.hidden() || view.style.get_display() == Some(glory_render::style::Display::None) {
             return false;
         }
         cursor = node.parent;

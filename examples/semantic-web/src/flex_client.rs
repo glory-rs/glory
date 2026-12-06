@@ -73,14 +73,11 @@ pub fn flex_case(index: usize) -> Result {
             return Err(js("text fixture cases require an explicit remount"));
         }
         app.scope()
-            .patch(
-                parent,
-                Patch::Style(Change::Set(Box::new(case.parent.clone()))),
-            )
+            .patch(parent, Patch::Style(Change::Set(case.parent.clone())))
             .map_err(js)?;
         for id in children {
             app.scope()
-                .patch(id, Patch::Style(Change::Set(Box::new(case.child.clone()))))
+                .patch(id, Patch::Style(Change::Set(case.child.clone())))
                 .map_err(js)?;
         }
         app.flush().map_err(js)

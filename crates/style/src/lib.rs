@@ -5,11 +5,13 @@
 
 mod grid;
 mod profile;
+mod style;
 pub use grid::{
     AspectRatio, GridPlacement, GridTrack, GridTracks, MAX_ASPECT_RATIO, MAX_GRID_TRACKS,
     MIN_ASPECT_RATIO,
 };
 pub use profile::{Css, Profile, Property, Support, Unsupported, Value};
+pub use style::{Style, StylePatch};
 #[cfg(feature = "css")]
 pub mod sheet;
 #[cfg(feature = "css")]
@@ -290,393 +292,6 @@ pub enum FieldSizing {
     Content,
 }
 
-/// The portable v1 style subset. An adapter diagnoses unsupported features;
-/// full HTML stylesheets are a separate resource and are not restricted to v1.
-/// None means "no inline declaration", distinct from explicit `auto`/`block`.
-/// An empty style must not override a stylesheet or turn an inline Text into a
-/// block. Engine defaults and Glory's baseline stylesheet supply initial values.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Style {
-    pub position: Option<Position>,
-    pub top: Option<Length>,
-    pub left: Option<Length>,
-    pub right: Option<Length>,
-    pub bottom: Option<Length>,
-    pub display: Option<Display>,
-    pub grid_columns: Option<GridTracks>,
-    pub grid_rows: Option<GridTracks>,
-    pub grid_column: Option<GridPlacement>,
-    pub grid_row: Option<GridPlacement>,
-    pub aspect_ratio: Option<AspectRatio>,
-    /// Replaced image content sizing within its existing box; centered position.
-    pub object_fit: Option<ObjectFit>,
-    pub pointer_events: Option<PointerEvents>,
-    pub flex_direction: Option<FlexDirection>,
-    pub flex_wrap: Option<FlexWrap>,
-    pub width: Option<Length>,
-    pub height: Option<Length>,
-    pub min_width: Option<Length>,
-    pub min_height: Option<Length>,
-    pub max_width: Option<Limit>,
-    pub max_height: Option<Limit>,
-    pub gap: Option<f64>,
-    pub padding: Option<Edges>,
-    pub margin: Option<Edges>,
-    pub grow: Option<f64>,
-    pub shrink: Option<f64>,
-    pub align: Option<Align>,
-    pub justify: Option<Justify>,
-    pub overflow_x: Option<Overflow>,
-    pub overflow_y: Option<Overflow>,
-    /// Automatic engine scroll anchoring. Virtual lists manage their own anchor.
-    pub scroll_anchor: Option<bool>,
-    pub color: Option<Color>,
-    pub background: Option<Color>,
-    pub background_image: Option<LinearGradient>,
-    /// A text fill lowered by HTML-family hosts to a clipped linear gradient.
-    pub text_gradient: Option<LinearGradient>,
-    pub font_size: Option<f64>,
-    pub line_height: Option<f64>,
-    /// Additional advance between glyphs in CSS pixels; explicit zero resets it.
-    pub letter_spacing: Option<f64>,
-    /// Ordered fallback list. An empty explicit list is invalid.
-    pub font_family: Option<Vec<Family>>,
-    /// Absolute CSS weight in [1, 1000], including variable-font fractions.
-    pub font_weight: Option<f64>,
-    pub white_space: Option<WhiteSpace>,
-    pub text_overflow: Option<TextOverflow>,
-    /// Maximum visible text lines. HTML lowers this to the interoperable
-    /// line-clamp box contract; adapters must explicitly advertise support.
-    pub line_clamp: Option<u16>,
-    pub field_sizing: Option<FieldSizing>,
-    pub border_width: Option<Edges>,
-    pub border_color: Option<Color>,
-    pub border_style: Option<BorderStyle>,
-    /// Uniform circular corners in CSS pixels.
-    pub radius: Option<f64>,
-    /// Group opacity in [0, 1], applied by the engine after compositing children.
-    pub opacity: Option<f64>,
-    pub box_shadow: Option<BoxShadow>,
-    pub caption_side: Option<CaptionSide>,
-}
-
-impl Style {
-    pub fn caption_side(mut self, side: CaptionSide) -> Self {
-        self.caption_side = Some(side);
-        self
-    }
-    pub fn pointer_events(mut self, value: PointerEvents) -> Self {
-        self.pointer_events = Some(value);
-        self
-    }
-    pub fn grid_columns(mut self, value: GridTracks) -> Self {
-        self.grid_columns = Some(value);
-        self
-    }
-    pub fn grid_rows(mut self, value: GridTracks) -> Self {
-        self.grid_rows = Some(value);
-        self
-    }
-    pub fn grid_column(mut self, value: GridPlacement) -> Self {
-        self.grid_column = Some(value);
-        self
-    }
-    pub fn grid_row(mut self, value: GridPlacement) -> Self {
-        self.grid_row = Some(value);
-        self
-    }
-    pub fn object_fit(mut self, value: ObjectFit) -> Self {
-        self.object_fit = Some(value);
-        self
-    }
-    pub fn aspect_ratio(mut self, value: AspectRatio) -> Self {
-        self.aspect_ratio = Some(value);
-        self
-    }
-    pub fn text_overflow(mut self, value: TextOverflow) -> Self {
-        self.text_overflow = Some(value);
-        self
-    }
-    pub fn text_gradient(mut self, value: LinearGradient) -> Self {
-        self.text_gradient = Some(value);
-        self
-    }
-    pub fn line_clamp(mut self, value: u16) -> Self {
-        self.line_clamp = Some(value);
-        self
-    }
-    pub fn flex_wrap(mut self, value: FlexWrap) -> Self {
-        self.flex_wrap = Some(value);
-        self
-    }
-    pub fn box_shadow(mut self, value: BoxShadow) -> Self {
-        self.box_shadow = Some(value);
-        self
-    }
-    pub fn field_sizing(mut self, value: FieldSizing) -> Self {
-        self.field_sizing = Some(value);
-        self
-    }
-    pub fn position(mut self, value: Position) -> Self {
-        self.position = Some(value);
-        self
-    }
-    pub fn top(mut self, value: Length) -> Self {
-        self.top = Some(value);
-        self
-    }
-    pub fn left(mut self, value: Length) -> Self {
-        self.left = Some(value);
-        self
-    }
-    pub fn right(mut self, value: Length) -> Self {
-        self.right = Some(value);
-        self
-    }
-    pub fn bottom(mut self, value: Length) -> Self {
-        self.bottom = Some(value);
-        self
-    }
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    pub fn display(mut self, value: Display) -> Self {
-        self.display = Some(value);
-        self
-    }
-    pub fn flex_direction(mut self, value: FlexDirection) -> Self {
-        self.flex_direction = Some(value);
-        self
-    }
-    pub fn width(mut self, value: Length) -> Self {
-        self.width = Some(value);
-        self
-    }
-    pub fn height(mut self, value: Length) -> Self {
-        self.height = Some(value);
-        self
-    }
-    pub fn min_width(mut self, value: Length) -> Self {
-        self.min_width = Some(value);
-        self
-    }
-    pub fn min_height(mut self, value: Length) -> Self {
-        self.min_height = Some(value);
-        self
-    }
-    pub fn max_width(mut self, value: Limit) -> Self {
-        self.max_width = Some(value);
-        self
-    }
-    pub fn max_height(mut self, value: Limit) -> Self {
-        self.max_height = Some(value);
-        self
-    }
-    pub fn gap(mut self, value: f64) -> Self {
-        self.gap = Some(value);
-        self
-    }
-    pub fn padding(mut self, value: Edges) -> Self {
-        self.padding = Some(value);
-        self
-    }
-    pub fn margin(mut self, value: Edges) -> Self {
-        self.margin = Some(value);
-        self
-    }
-    pub fn grow(mut self, value: f64) -> Self {
-        self.grow = Some(value);
-        self
-    }
-    pub fn shrink(mut self, value: f64) -> Self {
-        self.shrink = Some(value);
-        self
-    }
-    pub fn align(mut self, value: Align) -> Self {
-        self.align = Some(value);
-        self
-    }
-    pub fn justify(mut self, value: Justify) -> Self {
-        self.justify = Some(value);
-        self
-    }
-    pub fn overflow_x(mut self, value: Overflow) -> Self {
-        self.overflow_x = Some(value);
-        self
-    }
-    pub fn overflow_y(mut self, value: Overflow) -> Self {
-        self.overflow_y = Some(value);
-        self
-    }
-    pub fn scroll_anchor(mut self, value: bool) -> Self {
-        self.scroll_anchor = Some(value);
-        self
-    }
-    pub fn color(mut self, value: Color) -> Self {
-        self.color = Some(value);
-        self
-    }
-    pub fn background(mut self, value: Color) -> Self {
-        self.background = Some(value);
-        self
-    }
-    pub fn background_image(mut self, value: LinearGradient) -> Self {
-        self.background_image = Some(value);
-        self
-    }
-    pub fn font_size(mut self, value: f64) -> Self {
-        self.font_size = Some(value);
-        self
-    }
-    pub fn line_height(mut self, value: f64) -> Self {
-        self.line_height = Some(value);
-        self
-    }
-
-    pub fn font_family(mut self, value: impl IntoIterator<Item = Family>) -> Self {
-        self.font_family = Some(value.into_iter().collect());
-        self
-    }
-    pub fn font_weight(mut self, value: f64) -> Self {
-        self.font_weight = Some(value);
-        self
-    }
-    pub fn white_space(mut self, value: WhiteSpace) -> Self {
-        self.white_space = Some(value);
-        self
-    }
-    pub fn letter_spacing(mut self, value: f64) -> Self {
-        self.letter_spacing = Some(value);
-        self
-    }
-    pub fn border_width(mut self, value: Edges) -> Self {
-        self.border_width = Some(value);
-        self
-    }
-    pub fn border_color(mut self, value: Color) -> Self {
-        self.border_color = Some(value);
-        self
-    }
-    pub fn border_style(mut self, value: BorderStyle) -> Self {
-        self.border_style = Some(value);
-        self
-    }
-    pub fn radius(mut self, value: f64) -> Self {
-        self.radius = Some(value);
-        self
-    }
-    pub fn opacity(mut self, value: f64) -> Self {
-        self.opacity = Some(value);
-        self
-    }
-
-    /// Reject non-finite and invalid geometry at the semantic boundary instead
-    /// of letting one engine serialize NaN and another panic inside layout.
-    pub fn validate(&self) -> Result<(), &'static str> {
-        for tracks in [self.grid_columns.as_ref(), self.grid_rows.as_ref()]
-            .into_iter()
-            .flatten()
-        {
-            tracks.validate()?;
-        }
-        for placement in [self.grid_column, self.grid_row].into_iter().flatten() {
-            placement.validate()?;
-        }
-        if let Some(ratio) = self.aspect_ratio {
-            ratio.validate()?;
-        }
-        if [self.top, self.left, self.right, self.bottom]
-            .into_iter()
-            .flatten()
-            .any(|value| !value.is_finite())
-        {
-            return Err("position offsets must be finite");
-        }
-        if ![self.width, self.height, self.min_width, self.min_height]
-            .into_iter()
-            .flatten()
-            .all(Length::is_size)
-            || ![self.max_width, self.max_height]
-                .into_iter()
-                .flatten()
-                .all(Limit::is_size)
-        {
-            return Err("sizes must be finite and nonnegative");
-        }
-        if self.gap.is_some_and(|v| !v.is_finite() || v < 0.0)
-            || self.padding.is_some_and(|v| !v.is_nonnegative())
-            || self.margin.is_some_and(|v| !v.is_finite())
-        {
-            return Err("invalid gap, padding or margin");
-        }
-        if [self.grow, self.shrink]
-            .into_iter()
-            .flatten()
-            .any(|v| !v.is_finite() || v < 0.0)
-        {
-            return Err("flex factors must be finite and nonnegative");
-        }
-        if [self.font_size, self.line_height]
-            .into_iter()
-            .flatten()
-            .any(|v| !v.is_finite() || v <= 0.0)
-        {
-            return Err("text sizes must be finite and positive");
-        }
-        if self.letter_spacing.is_some_and(|value| !value.is_finite()) {
-            return Err("letter spacing must be finite");
-        }
-        if [self.background_image.as_ref(), self.text_gradient.as_ref()]
-            .into_iter()
-            .flatten()
-            .any(|gradient| !gradient.angle.is_finite() || gradient.stops.len() < 2)
-        {
-            return Err("linear gradients require a finite angle and at least two stops");
-        }
-        if self
-            .line_clamp
-            .is_some_and(|lines| lines == 0 || lines > 256)
-        {
-            return Err("line clamp must be within 1..=256 lines");
-        }
-        if self.font_family.as_ref().is_some_and(|families| {
-            families.is_empty()
-                || families
-                    .iter()
-                    .any(|family| matches!(family, Family::Named(name) if name.is_empty() || name.contains('\0')))
-        }) {
-            return Err("font families must be nonempty and names must not contain NUL");
-        }
-        if self
-            .font_weight
-            .is_some_and(|v| !v.is_finite() || !(1.0..=1000.0).contains(&v))
-        {
-            return Err("font weight must be finite and in [1, 1000]");
-        }
-        if self.border_width.is_some_and(|v| !v.is_nonnegative())
-            || self.radius.is_some_and(|v| !v.is_finite() || v < 0.0)
-        {
-            return Err("border widths and radius must be finite and nonnegative");
-        }
-        if self
-            .opacity
-            .is_some_and(|v| !v.is_finite() || !(0.0..=1.0).contains(&v))
-        {
-            return Err("opacity must be finite and in [0, 1]");
-        }
-        if let Some(BoxShadow::Outset(shadow)) = self.box_shadow
-            && (![shadow.x, shadow.y, shadow.blur, shadow.spread]
-                .into_iter()
-                .all(f64::is_finite)
-                || shadow.blur < 0.0)
-        {
-            return Err("shadow offsets/spread must be finite and blur finite and nonnegative");
-        }
-        Ok(())
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -774,17 +389,56 @@ mod tests {
 
     #[test]
     fn invalid_geometry_is_rejected_but_negative_margins_are_valid() {
-        let mut style = Style {
-            margin: Some(Edges::all(-2.0)),
-            ..Style::default()
-        };
+        let mut style = Style::new().margin(Edges::all(-2.0));
         assert!(style.validate().is_ok());
-        style.height = Some(Length::Px(f64::INFINITY));
+        assert!(style.apply_patch(StylePatch::Height(Some(Length::Px(f64::INFINITY)))));
         assert!(style.validate().is_err());
-        style.height = Some(Length::Px(-1.0));
+        assert!(style.apply_patch(StylePatch::Height(Some(Length::Px(-1.0)))));
         assert!(style.validate().is_err());
-        style.height = Some(Length::Auto);
-        style.padding = Some(Edges::all(-1.0));
+        assert!(style.apply_patch(StylePatch::Height(Some(Length::Auto))));
+        assert!(style.apply_patch(StylePatch::Padding(Some(Edges::all(-1.0)))));
         assert!(style.validate().is_err());
+    }
+
+    #[test]
+    fn style_is_pointer_sized_cow_and_patches_prune_empty_groups() {
+        assert_eq!(std::mem::size_of::<Style>(), std::mem::size_of::<usize>());
+        assert!(Style::default().is_empty());
+
+        let base = Style::new().display(Display::Flex).gap(8.0);
+        let mut copy = base.clone();
+        // No-op patch does not report a change or break equality.
+        assert!(!copy.apply_patch(StylePatch::Gap(Some(8.0))));
+        assert!(!copy.apply_patch(StylePatch::Position(None)));
+        assert_eq!(base, copy);
+
+        // Cold group set + clear returns exact canonical equality with original.
+        assert!(copy.apply_patch(StylePatch::Position(Some(Position::Absolute))));
+        assert_ne!(base, copy);
+        assert_eq!(copy.get_position(), Some(Position::Absolute));
+        assert!(copy.apply_patch(StylePatch::Position(None)));
+        assert_eq!(base, copy);
+        assert_eq!(copy.get_position(), None);
+
+        // Clearing every property prunes back to an empty zero-allocation Style.
+        assert!(copy.apply_patches([StylePatch::Display(None), StylePatch::Gap(None)]));
+        assert!(copy.is_empty());
+        assert_eq!(copy, Style::default());
+
+        // swap_patch yields the exact inverse for rollback.
+        let mut style = Style::new().opacity(0.5);
+        let mut patch = StylePatch::Opacity(Some(0.25));
+        assert!(style.swap_patch(&mut patch));
+        assert_eq!(style.get_opacity(), Some(0.25));
+        assert_eq!(patch, StylePatch::Opacity(Some(0.5)));
+        assert!(style.swap_patch(&mut patch));
+        assert_eq!(style.get_opacity(), Some(0.5));
+        assert_eq!(patch, StylePatch::Opacity(Some(0.25)));
+
+        // StylePatch::validate matches Style::validate.
+        assert!(StylePatch::Opacity(Some(1.5)).validate().is_err());
+        assert!(StylePatch::Opacity(None).validate().is_ok());
+        assert!(StylePatch::LineClamp(Some(0)).validate().is_err());
+        assert!(StylePatch::FontWeight(Some(450.0)).validate().is_ok());
     }
 }

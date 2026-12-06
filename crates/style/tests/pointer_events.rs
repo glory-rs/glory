@@ -2,7 +2,7 @@ use glory_style::{PointerEvents, Profile, Property, Style, Support, Unsupported,
 #[test]
 fn pointer_targeting_property_and_both_values_reject_independently() {
     assert_eq!(PointerEvents::default(), PointerEvents::Auto);
-    assert_eq!(Style::new().pointer_events, None);
+    assert_eq!(Style::new().get_pointer_events(), None);
     for (events, value) in [
         (PointerEvents::Auto, Value::Auto),
         (PointerEvents::None, Value::None),
@@ -41,7 +41,9 @@ fn original_pointer_declarations_are_checked_even_when_a_later_value_wins() {
     use glory_style::Sheet;
     let sheet = Sheet::parse(".mask{pointer-events:none;pointer-events:auto}").unwrap();
     assert_eq!(
-        sheet.rules()[0].declarations()[0].style().pointer_events,
+        sheet.rules()[0].declarations()[0]
+            .style()
+            .get_pointer_events(),
         Some(PointerEvents::None)
     );
     sheet.check(Profile::HTML).unwrap();

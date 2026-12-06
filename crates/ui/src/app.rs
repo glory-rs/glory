@@ -264,9 +264,24 @@ impl Session {
             .map(|profile| profile.span(Phase::Patch));
         let mut present = self.present.borrow_mut();
         present.tree.node(id)?;
-        if let Patch::Style(glory_render::Change::Set(style)) = &patch {
-            style.validate().map_err(RenderError::InvalidProps)?;
-            self.check_style(style)?;
+        match &patch {
+            Patch::Style(glory_render::Change::Set(style)) => {
+                style.validate().map_err(RenderError::InvalidProps)?;
+                self.check_style(style)?;
+            }
+            Patch::StyleProp(style_patch) => {
+                style_patch.validate().map_err(RenderError::InvalidProps)?;
+                let profile = self.style_profile;
+                profile
+                    .inline
+                    .check_patch(style_patch)
+                    .map_err(|requirement| RenderError::UnsupportedStyle {
+                        profile: profile.name,
+                        version: profile.version,
+                        requirement,
+                    })?;
+            }
+            _ => {}
         }
         self.renderer
             .borrow()

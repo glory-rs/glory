@@ -937,7 +937,7 @@ impl Semantics {
             if let Some(sheet) = &layer.sheet {
                 sheet.validate()?;
                 if d.style
-                    .position
+                    .get_position()
                     .is_some_and(|p| p != crate::style::Position::Fixed)
                 {
                     return Err(Error::InvalidProps("sheet owns fixed viewport positioning"));

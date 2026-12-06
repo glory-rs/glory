@@ -60,7 +60,8 @@ fn valid(tree: &Memory, current: Session) -> bool {
             return false;
         };
         if node.descriptor.view().hidden()
-            || node.descriptor.view().style.display == Some(glory_render::style::Display::None)
+            || node.descriptor.view().style.get_display()
+                == Some(glory_render::style::Display::None)
         {
             return false;
         }

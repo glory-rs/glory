@@ -24,21 +24,21 @@ fn native_wrap_moves_only_the_overflowing_child_to_a_new_line_and_reset_recovers
         host.set_viewport(200, 100, 1.0).unwrap();
         host
     });
-    let style = app.scope().cage(Style {
-        align: Some(Align::Start),
-        ..Style::new()
+    let style = app.scope().cage(
+        (Style::new()
             .display(Display::Flex)
             .flex_direction(FlexDirection::Row)
             .flex_wrap(FlexWrap::Wrap)
-            .width(Length::Px(60.0))
-    });
+            .width(Length::Px(60.0)))
+        .align(Align::Start),
+    );
     let child = || {
-        view().style(Style {
-            shrink: Some(0.0),
-            ..Style::new()
+        view().style(
+            (Style::new()
                 .width(Length::Px(40.0))
-                .height(Length::Px(20.0))
-        })
+                .height(Length::Px(20.0)))
+            .shrink(0.0),
+        )
     };
     app.mount(view().style(style).fill((child(), child())))
         .unwrap();
@@ -48,7 +48,11 @@ fn native_wrap_moves_only_the_overflowing_child_to_a_new_line_and_reset_recovers
     let wrapped = bounds(&app, children[1]);
     assert!((wrapped.x - first.x).abs() < 0.1);
     assert!((wrapped.y - first.y - 20.0).abs() < 0.1);
-    style.revise(|value| value.flex_wrap = Some(FlexWrap::NoWrap));
+    style.revise(|value| {
+        value.apply_patch(glory_render::style::StylePatch::FlexWrap(Some(
+            FlexWrap::NoWrap,
+        )));
+    });
     app.flush().unwrap();
     let unwrapped = bounds(&app, children[1]);
     assert!((unwrapped.y - first.y).abs() < 0.1);

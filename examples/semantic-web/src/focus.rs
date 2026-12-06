@@ -135,10 +135,10 @@ fn mount(adaptive: bool, controls: bool) -> Result {
         };
         view()
             .class("focus-panel")
-            .style(Style {
-                background: Some(glory::style::Color(1, 2, 3, 255)),
-                ..Style::new().width(Length::Px(600.0))
-            })
+            .style(
+                (Style::new().width(Length::Px(600.0)))
+                    .background(glory::style::Color(1, 2, 3, 255)),
+            )
             .fill((input().class("outside-focus").value("outside"), list))
     })
     .map_err(js)?;

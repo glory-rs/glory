@@ -732,8 +732,11 @@ impl Descriptor {
             (Patch::Style(change), _) => match change {
                 Change::Keep => {}
                 Change::Clear => self.style = Style::default(),
-                Change::Set(style) => self.style = *style,
+                Change::Set(style) => self.style = style,
             },
+            (Patch::StyleProp(style_patch), _) => {
+                self.style.apply_patch(style_patch);
+            }
             (Patch::Role(change), _) => change.apply(&mut self.role),
             (Patch::Name(change), _) => change.apply(&mut self.name),
             (Patch::Focus(change), _) => change.apply(&mut self.focus),
@@ -786,7 +789,8 @@ pub enum Patch {
     },
     Target(Change<String>),
     Classes(Change<Vec<String>>),
-    Style(Change<Box<Style>>),
+    Style(Change<Style>),
+    StyleProp(crate::style::StylePatch),
     Role(Change<Option<Role>>),
     Name(Change<Option<String>>),
     Focus(Change<FocusMode>),

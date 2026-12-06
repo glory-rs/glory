@@ -292,61 +292,165 @@ pub(super) enum ParsedProperty {
 impl ParsedProperty {
     pub(super) fn apply_to(&self, style: &mut Style) {
         match self {
-            Self::Position(v) => style.position = Some(*v),
-            Self::Top(v) => style.top = Some(*v),
-            Self::Left(v) => style.left = Some(*v),
-            Self::Right(v) => style.right = Some(*v),
-            Self::Bottom(v) => style.bottom = Some(*v),
-            Self::Display(v) => style.display = Some(*v),
-            Self::GridColumns(v) => style.grid_columns = Some((**v).clone()),
-            Self::GridRows(v) => style.grid_rows = Some((**v).clone()),
-            Self::GridColumn(v) => style.grid_column = Some(*v),
-            Self::GridRow(v) => style.grid_row = Some(*v),
-            Self::AspectRatio(v) => style.aspect_ratio = Some(*v),
-            Self::ObjectFit(v) => style.object_fit = Some(*v),
-            Self::PointerEvents(v) => style.pointer_events = Some(*v),
-            Self::FlexDirection(v) => style.flex_direction = Some(*v),
-            Self::FlexWrap(v) => style.flex_wrap = Some(*v),
-            Self::Width(v) => style.width = Some(*v),
-            Self::Height(v) => style.height = Some(*v),
-            Self::MinWidth(v) => style.min_width = Some(*v),
-            Self::MinHeight(v) => style.min_height = Some(*v),
-            Self::MaxWidth(v) => style.max_width = Some(*v),
-            Self::MaxHeight(v) => style.max_height = Some(*v),
-            Self::Gap(v) => style.gap = Some(*v),
-            Self::Padding(v) => style.padding = Some(*v),
-            Self::Margin(v) => style.margin = Some(*v),
-            Self::Grow(v) => style.grow = Some(*v),
-            Self::Shrink(v) => style.shrink = Some(*v),
-            Self::Align(v) => style.align = Some(*v),
-            Self::Justify(v) => style.justify = Some(*v),
-            Self::OverflowX(v) => style.overflow_x = Some(*v),
-            Self::OverflowY(v) => style.overflow_y = Some(*v),
-            Self::Overflow(x, y) => {
-                style.overflow_x = Some(*x);
-                style.overflow_y = Some(*y);
+            Self::Position(v) => {
+                style.apply_patch(StylePatch::Position(Some(*v)));
             }
-            Self::ScrollAnchor(v) => style.scroll_anchor = Some(*v),
-            Self::Color(v) => style.color = Some(*v),
-            Self::Background(v) => style.background = Some(*v),
-            Self::BackgroundImage(v) => style.background_image = Some((**v).clone()),
-            Self::TextGradient(v) => style.text_gradient = Some((**v).clone()),
-            Self::FontSize(v) => style.font_size = Some(*v),
-            Self::LineHeight(v) => style.line_height = Some(*v),
-            Self::LetterSpacing(v) => style.letter_spacing = Some(*v),
-            Self::FontFamily(v) => style.font_family = Some(v.to_vec()),
-            Self::FontWeight(v) => style.font_weight = Some(*v),
-            Self::WhiteSpace(v) => style.white_space = Some(*v),
-            Self::TextOverflow(v) => style.text_overflow = Some(*v),
-            Self::LineClamp(v) => style.line_clamp = Some(*v),
-            Self::FieldSizing(v) => style.field_sizing = Some(*v),
-            Self::BorderWidth(v) => style.border_width = Some(*v),
-            Self::BorderColor(v) => style.border_color = Some(*v),
-            Self::BorderStyle(v) => style.border_style = Some(*v),
-            Self::Radius(v) => style.radius = Some(*v),
-            Self::Opacity(v) => style.opacity = Some(*v),
-            Self::BoxShadow(v) => style.box_shadow = Some(**v),
-            Self::CaptionSide(v) => style.caption_side = Some(*v),
+            Self::Top(v) => {
+                style.apply_patch(StylePatch::Top(Some(*v)));
+            }
+            Self::Left(v) => {
+                style.apply_patch(StylePatch::Left(Some(*v)));
+            }
+            Self::Right(v) => {
+                style.apply_patch(StylePatch::Right(Some(*v)));
+            }
+            Self::Bottom(v) => {
+                style.apply_patch(StylePatch::Bottom(Some(*v)));
+            }
+            Self::Display(v) => {
+                style.apply_patch(StylePatch::Display(Some(*v)));
+            }
+            Self::GridColumns(v) => {
+                style.apply_patch(StylePatch::GridColumns(Some((**v).clone())));
+            }
+            Self::GridRows(v) => {
+                style.apply_patch(StylePatch::GridRows(Some((**v).clone())));
+            }
+            Self::GridColumn(v) => {
+                style.apply_patch(StylePatch::GridColumn(Some(*v)));
+            }
+            Self::GridRow(v) => {
+                style.apply_patch(StylePatch::GridRow(Some(*v)));
+            }
+            Self::AspectRatio(v) => {
+                style.apply_patch(StylePatch::AspectRatio(Some(*v)));
+            }
+            Self::ObjectFit(v) => {
+                style.apply_patch(StylePatch::ObjectFit(Some(*v)));
+            }
+            Self::PointerEvents(v) => {
+                style.apply_patch(StylePatch::PointerEvents(Some(*v)));
+            }
+            Self::FlexDirection(v) => {
+                style.apply_patch(StylePatch::FlexDirection(Some(*v)));
+            }
+            Self::FlexWrap(v) => {
+                style.apply_patch(StylePatch::FlexWrap(Some(*v)));
+            }
+            Self::Width(v) => {
+                style.apply_patch(StylePatch::Width(Some(*v)));
+            }
+            Self::Height(v) => {
+                style.apply_patch(StylePatch::Height(Some(*v)));
+            }
+            Self::MinWidth(v) => {
+                style.apply_patch(StylePatch::MinWidth(Some(*v)));
+            }
+            Self::MinHeight(v) => {
+                style.apply_patch(StylePatch::MinHeight(Some(*v)));
+            }
+            Self::MaxWidth(v) => {
+                style.apply_patch(StylePatch::MaxWidth(Some(*v)));
+            }
+            Self::MaxHeight(v) => {
+                style.apply_patch(StylePatch::MaxHeight(Some(*v)));
+            }
+            Self::Gap(v) => {
+                style.apply_patch(StylePatch::Gap(Some(*v)));
+            }
+            Self::Padding(v) => {
+                style.apply_patch(StylePatch::Padding(Some(*v)));
+            }
+            Self::Margin(v) => {
+                style.apply_patch(StylePatch::Margin(Some(*v)));
+            }
+            Self::Grow(v) => {
+                style.apply_patch(StylePatch::Grow(Some(*v)));
+            }
+            Self::Shrink(v) => {
+                style.apply_patch(StylePatch::Shrink(Some(*v)));
+            }
+            Self::Align(v) => {
+                style.apply_patch(StylePatch::Align(Some(*v)));
+            }
+            Self::Justify(v) => {
+                style.apply_patch(StylePatch::Justify(Some(*v)));
+            }
+            Self::OverflowX(v) => {
+                style.apply_patch(StylePatch::OverflowX(Some(*v)));
+            }
+            Self::OverflowY(v) => {
+                style.apply_patch(StylePatch::OverflowY(Some(*v)));
+            }
+            Self::Overflow(x, y) => {
+                style.apply_patches([
+                    StylePatch::OverflowX(Some(*x)),
+                    StylePatch::OverflowY(Some(*y)),
+                ]);
+            }
+            Self::ScrollAnchor(v) => {
+                style.apply_patch(StylePatch::ScrollAnchor(Some(*v)));
+            }
+            Self::Color(v) => {
+                style.apply_patch(StylePatch::Color(Some(*v)));
+            }
+            Self::Background(v) => {
+                style.apply_patch(StylePatch::Background(Some(*v)));
+            }
+            Self::BackgroundImage(v) => {
+                style.apply_patch(StylePatch::BackgroundImage(Some((**v).clone())));
+            }
+            Self::TextGradient(v) => {
+                style.apply_patch(StylePatch::TextGradient(Some((**v).clone())));
+            }
+            Self::FontSize(v) => {
+                style.apply_patch(StylePatch::FontSize(Some(*v)));
+            }
+            Self::LineHeight(v) => {
+                style.apply_patch(StylePatch::LineHeight(Some(*v)));
+            }
+            Self::LetterSpacing(v) => {
+                style.apply_patch(StylePatch::LetterSpacing(Some(*v)));
+            }
+            Self::FontFamily(v) => {
+                style.apply_patch(StylePatch::FontFamily(Some(v.to_vec())));
+            }
+            Self::FontWeight(v) => {
+                style.apply_patch(StylePatch::FontWeight(Some(*v)));
+            }
+            Self::WhiteSpace(v) => {
+                style.apply_patch(StylePatch::WhiteSpace(Some(*v)));
+            }
+            Self::TextOverflow(v) => {
+                style.apply_patch(StylePatch::TextOverflow(Some(*v)));
+            }
+            Self::LineClamp(v) => {
+                style.apply_patch(StylePatch::LineClamp(Some(*v)));
+            }
+            Self::FieldSizing(v) => {
+                style.apply_patch(StylePatch::FieldSizing(Some(*v)));
+            }
+            Self::BorderWidth(v) => {
+                style.apply_patch(StylePatch::BorderWidth(Some(*v)));
+            }
+            Self::BorderColor(v) => {
+                style.apply_patch(StylePatch::BorderColor(Some(*v)));
+            }
+            Self::BorderStyle(v) => {
+                style.apply_patch(StylePatch::BorderStyle(Some(*v)));
+            }
+            Self::Radius(v) => {
+                style.apply_patch(StylePatch::Radius(Some(*v)));
+            }
+            Self::Opacity(v) => {
+                style.apply_patch(StylePatch::Opacity(Some(*v)));
+            }
+            Self::BoxShadow(v) => {
+                style.apply_patch(StylePatch::BoxShadow(Some(**v)));
+            }
+            Self::CaptionSide(v) => {
+                style.apply_patch(StylePatch::CaptionSide(Some(*v)));
+            }
         }
     }
 

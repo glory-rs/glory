@@ -49,7 +49,9 @@ fn real_native_hit_testing_passes_through_none_and_resets_to_auto_without_replac
         Some(PointerEvents::Auto),
         None,
     ] {
-        mask.revise(|style| style.pointer_events = value);
+        mask.revise(|style| {
+            style.apply_patch(glory_render::style::StylePatch::PointerEvents(value));
+        });
         app.request(Query::Bounds(root), |result| {
             result.unwrap();
         })

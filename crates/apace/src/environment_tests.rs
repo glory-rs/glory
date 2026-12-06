@@ -25,13 +25,13 @@ fn native_environment_changes_real_flex_direction_without_replacing_editors_or_p
         view()
             .node_ref(root)
             .semantics(metadata(Direction::Ltr, "en-US"))
-            .style(Style {
-                display: Some(Display::Flex),
-                flex_direction: Some(FlexDirection::Row),
-                width: Some(Length::Px(400.)),
-                height: Some(Length::Px(100.)),
-                ..Default::default()
-            })
+            .style(
+                Style::new()
+                    .display(Display::Flex)
+                    .flex_direction(FlexDirection::Row)
+                    .width(Length::Px(400.))
+                    .height(Length::Px(100.)),
+            )
             .fill((
                 input()
                     .value("a🙂z")

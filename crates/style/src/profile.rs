@@ -3,7 +3,11 @@
 use crate::{
     Align, AspectRatio, BorderStyle, CaptionSide, Display, Family, FieldSizing, FlexDirection,
     FlexWrap, GridPlacement, GridTrack, GridTracks, Justify, Length, Limit, ObjectFit, Overflow,
-    PointerEvents, Position, Style, TextOverflow, WhiteSpace,
+    PointerEvents, Position, Style, StylePatch, TextOverflow, WhiteSpace,
+    style::{
+        GridGroup, OverflowGroup, PositioningGroup, SizingGroup, StyleData, TypographyGroup,
+        VisualGroup,
+    },
 };
 
 const PROPERTY_WORDS: usize = 2;
@@ -43,7 +47,7 @@ const fn clear_bit<const N: usize>(mut words: [u64; N], bit: u8) -> [u64; N] {
 }
 
 macro_rules! properties {
-    ($($variant:ident => $field:ident => $css:literal),+ $(,)?) => {
+    ($($variant:ident => $getter:ident => $css:literal),+ $(,)?) => {
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
         #[repr(u8)]
         pub enum Property { $($variant),+ }
@@ -54,48 +58,195 @@ macro_rules! properties {
         impl Style {
             /// Explicit declarations only, including an explicitly set default.
             pub fn properties(&self) -> impl Iterator<Item = Property> {
-                // Exhaustive: adding a Style field requires updating its profile.
-                let Style { $($field),+ } = self;
-                [$($field.as_ref().map(|_| Property::$variant)),+].into_iter().flatten()
+                let Some(data) = self.data() else {
+                    return [None; 51].into_iter().flatten();
+                };
+                // Exhaustive destructuring: adding any field to StyleData or its
+                // cold groups requires updating the style profile.
+                let StyleData {
+                    display: _,
+                    flex_direction: _,
+                    flex_wrap: _,
+                    width: _,
+                    height: _,
+                    gap: _,
+                    padding: _,
+                    margin: _,
+                    grow: _,
+                    shrink: _,
+                    align: _,
+                    justify: _,
+                    color: _,
+                    background: _,
+                    font_size: _,
+                    radius: _,
+                    opacity: _,
+                    positioning,
+                    grid,
+                    sizing,
+                    overflow,
+                    typography,
+                    visual,
+                } = data;
+                if let Some(PositioningGroup {
+                    position: _,
+                    top: _,
+                    left: _,
+                    right: _,
+                    bottom: _,
+                }) = positioning.as_deref()
+                {}
+                if let Some(GridGroup {
+                    grid_columns: _,
+                    grid_rows: _,
+                    grid_column: _,
+                    grid_row: _,
+                }) = grid.as_deref()
+                {}
+                if let Some(SizingGroup {
+                    min_width: _,
+                    min_height: _,
+                    max_width: _,
+                    max_height: _,
+                    aspect_ratio: _,
+                    object_fit: _,
+                    field_sizing: _,
+                }) = sizing.as_deref()
+                {}
+                if let Some(OverflowGroup {
+                    overflow_x: _,
+                    overflow_y: _,
+                    scroll_anchor: _,
+                    pointer_events: _,
+                    caption_side: _,
+                }) = overflow.as_deref()
+                {}
+                if let Some(TypographyGroup {
+                    line_height: _,
+                    letter_spacing: _,
+                    font_family: _,
+                    font_weight: _,
+                    white_space: _,
+                    text_overflow: _,
+                    line_clamp: _,
+                    text_gradient: _,
+                }) = typography.as_deref()
+                {}
+                if let Some(VisualGroup {
+                    background_image: _,
+                    border_width: _,
+                    border_color: _,
+                    border_style: _,
+                    box_shadow: _,
+                }) = visual.as_deref()
+                {}
+                [$(self.$getter().map(|_| Property::$variant)),+].into_iter().flatten()
             }
             fn property_mask(&self) -> [u64; PROPERTY_WORDS] {
-                let Style { $($field),+ } = self;
                 let mut words = [0u64; PROPERTY_WORDS];
-                $(
-                    words[(Property::$variant as usize) >> 6] |=
-                        u64::from($field.is_some()) << ((Property::$variant as u8) & 63);
-                )+
+                let Some(data) = self.data() else {
+                    return words;
+                };
+                macro_rules! mark {
+                    ($present:expr, $prop:ident) => {
+                        words[(Property::$prop as usize) >> 6] |=
+                            u64::from($present) << ((Property::$prop as u8) & 63);
+                    };
+                }
+                mark!(data.display.is_some(), Display);
+                mark!(data.flex_direction.is_some(), Direction);
+                mark!(data.flex_wrap.is_some(), FlexWrap);
+                mark!(data.width.is_some(), Width);
+                mark!(data.height.is_some(), Height);
+                mark!(data.gap.is_some(), Gap);
+                mark!(data.padding.is_some(), Padding);
+                mark!(data.margin.is_some(), Margin);
+                mark!(data.grow.is_some(), Grow);
+                mark!(data.shrink.is_some(), Shrink);
+                mark!(data.align.is_some(), Align);
+                mark!(data.justify.is_some(), Justify);
+                mark!(data.color.is_some(), Color);
+                mark!(data.background.is_some(), Background);
+                mark!(data.font_size.is_some(), FontSize);
+                mark!(data.radius.is_some(), Radius);
+                mark!(data.opacity.is_some(), Opacity);
+                if let Some(pos) = data.positioning.as_deref() {
+                    mark!(pos.position.is_some(), Position);
+                    mark!(pos.top.is_some(), Top);
+                    mark!(pos.left.is_some(), Left);
+                    mark!(pos.right.is_some(), Right);
+                    mark!(pos.bottom.is_some(), Bottom);
+                }
+                if let Some(g) = data.grid.as_deref() {
+                    mark!(g.grid_columns.is_some(), GridColumns);
+                    mark!(g.grid_rows.is_some(), GridRows);
+                    mark!(g.grid_column.is_some(), GridColumn);
+                    mark!(g.grid_row.is_some(), GridRow);
+                }
+                if let Some(s) = data.sizing.as_deref() {
+                    mark!(s.min_width.is_some(), MinWidth);
+                    mark!(s.min_height.is_some(), MinHeight);
+                    mark!(s.max_width.is_some(), MaxWidth);
+                    mark!(s.max_height.is_some(), MaxHeight);
+                    mark!(s.aspect_ratio.is_some(), AspectRatio);
+                    mark!(s.object_fit.is_some(), ObjectFit);
+                    mark!(s.field_sizing.is_some(), FieldSizing);
+                }
+                if let Some(o) = data.overflow.as_deref() {
+                    mark!(o.overflow_x.is_some(), OverflowX);
+                    mark!(o.overflow_y.is_some(), OverflowY);
+                    mark!(o.scroll_anchor.is_some(), ScrollAnchor);
+                    mark!(o.pointer_events.is_some(), PointerEvents);
+                    mark!(o.caption_side.is_some(), CaptionSide);
+                }
+                if let Some(t) = data.typography.as_deref() {
+                    mark!(t.line_height.is_some(), LineHeight);
+                    mark!(t.letter_spacing.is_some(), LetterSpacing);
+                    mark!(t.font_family.is_some(), FontFamily);
+                    mark!(t.font_weight.is_some(), FontWeight);
+                    mark!(t.white_space.is_some(), WhiteSpace);
+                    mark!(t.text_overflow.is_some(), TextOverflow);
+                    mark!(t.line_clamp.is_some(), LineClamp);
+                    mark!(t.text_gradient.is_some(), TextGradient);
+                }
+                if let Some(v) = data.visual.as_deref() {
+                    mark!(v.background_image.is_some(), BackgroundImage);
+                    mark!(v.border_width.is_some(), BorderWidth);
+                    mark!(v.border_color.is_some(), BorderColor);
+                    mark!(v.border_style.is_some(), BorderStyle);
+                    mark!(v.box_shadow.is_some(), BoxShadow);
+                }
                 words
             }
         }
     };
 }
 properties! {
-    Position => position => "position", Top => top => "top", Left => left => "left",
-    Display => display => "display",
-    GridColumns => grid_columns => "grid-template-columns", GridRows => grid_rows => "grid-template-rows",
-    GridColumn => grid_column => "grid-column", GridRow => grid_row => "grid-row", AspectRatio => aspect_ratio => "aspect-ratio",
-    ObjectFit => object_fit => "object-fit",
-    PointerEvents => pointer_events => "pointer-events",
-    Direction => flex_direction => "flex-direction",
-    FlexWrap => flex_wrap => "flex-wrap",
-    Width => width => "width", Height => height => "height",
-    MinWidth => min_width => "min-width", MinHeight => min_height => "min-height",
-    MaxWidth => max_width => "max-width", MaxHeight => max_height => "max-height",
-    Gap => gap => "gap", Padding => padding => "padding", Margin => margin => "margin",
-    Grow => grow => "flex-grow", Shrink => shrink => "flex-shrink",
-    Align => align => "align-items", Justify => justify => "justify-content",
-    OverflowX => overflow_x => "overflow-x", OverflowY => overflow_y => "overflow-y",
-    ScrollAnchor => scroll_anchor => "overflow-anchor", Color => color => "color",
-    Background => background => "background-color", BackgroundImage => background_image => "background-image", TextGradient => text_gradient => "text-gradient", FontSize => font_size => "font-size",
-    LineHeight => line_height => "line-height",
-    LetterSpacing => letter_spacing => "letter-spacing",
-    FontFamily => font_family => "font-family", FontWeight => font_weight => "font-weight",
-    WhiteSpace => white_space => "white-space", TextOverflow => text_overflow => "text-overflow", LineClamp => line_clamp => "line-clamp", FieldSizing => field_sizing => "field-sizing", BorderWidth => border_width => "border-width",
-    BorderColor => border_color => "border-color", BorderStyle => border_style => "border-style",
-    Radius => radius => "border-radius", Opacity => opacity => "opacity", BoxShadow => box_shadow => "box-shadow",
-    Right => right => "right", Bottom => bottom => "bottom",
-    CaptionSide => caption_side => "caption-side",
+    Position => get_position => "position", Top => get_top => "top", Left => get_left => "left",
+    Display => get_display => "display",
+    GridColumns => get_grid_columns => "grid-template-columns", GridRows => get_grid_rows => "grid-template-rows",
+    GridColumn => get_grid_column => "grid-column", GridRow => get_grid_row => "grid-row", AspectRatio => get_aspect_ratio => "aspect-ratio",
+    ObjectFit => get_object_fit => "object-fit",
+    PointerEvents => get_pointer_events => "pointer-events",
+    Direction => get_flex_direction => "flex-direction",
+    FlexWrap => get_flex_wrap => "flex-wrap",
+    Width => get_width => "width", Height => get_height => "height",
+    MinWidth => get_min_width => "min-width", MinHeight => get_min_height => "min-height",
+    MaxWidth => get_max_width => "max-width", MaxHeight => get_max_height => "max-height",
+    Gap => get_gap => "gap", Padding => get_padding => "padding", Margin => get_margin => "margin",
+    Grow => get_grow => "flex-grow", Shrink => get_shrink => "flex-shrink",
+    Align => get_align => "align-items", Justify => get_justify => "justify-content",
+    OverflowX => get_overflow_x => "overflow-x", OverflowY => get_overflow_y => "overflow-y",
+    ScrollAnchor => get_scroll_anchor => "overflow-anchor", Color => get_color => "color",
+    Background => get_background => "background-color", BackgroundImage => get_background_image => "background-image", TextGradient => get_text_gradient => "text-gradient", FontSize => get_font_size => "font-size",
+    LineHeight => get_line_height => "line-height",
+    LetterSpacing => get_letter_spacing => "letter-spacing",
+    FontFamily => get_font_family => "font-family", FontWeight => get_font_weight => "font-weight",
+    WhiteSpace => get_white_space => "white-space", TextOverflow => get_text_overflow => "text-overflow", LineClamp => get_line_clamp => "line-clamp", FieldSizing => get_field_sizing => "field-sizing", BorderWidth => get_border_width => "border-width",
+    BorderColor => get_border_color => "border-color", BorderStyle => get_border_style => "border-style",
+    Radius => get_radius => "border-radius", Opacity => get_opacity => "opacity", BoxShadow => get_box_shadow => "box-shadow",
+    Right => get_right => "right", Bottom => get_bottom => "bottom",
+    CaptionSide => get_caption_side => "caption-side",
 }
 
 macro_rules! values {
@@ -316,9 +467,12 @@ impl Support {
 
     /// Check support, not numeric validity; call Style::validate for the latter.
     pub fn check(self, style: &Style) -> Result<(), Unsupported> {
-        if self == Self::ALL {
+        if self == Self::ALL || style.is_empty() {
             return Ok(());
         }
+        let Some(data) = style.data() else {
+            return Ok(());
+        };
         if self.properties != Self::ALL.properties {
             let present = style.property_mask();
             for (word_index, (&present_word, &allowed_word)) in
@@ -347,187 +501,333 @@ impl Support {
                 })
             }
         };
-        if let Some(v) = style.caption_side {
-            require(Property::CaptionSide, v.into())?;
+        let check_length = |property: Property, value: Length| -> Result<(), Unsupported> {
+            require(property, value.into())?;
+            if matches!(value, Length::ChPx { .. }) {
+                require(property, Value::Px)?;
+            }
+            Ok(())
+        };
+        if let Some(o) = data.overflow.as_deref() {
+            if let Some(v) = o.caption_side {
+                require(Property::CaptionSide, v.into())?;
+            }
+            if let Some(v) = o.pointer_events {
+                require(Property::PointerEvents, v.into())?;
+            }
+            if let Some(v) = o.overflow_x {
+                require(Property::OverflowX, v.into())?;
+            }
+            if let Some(v) = o.overflow_y {
+                require(Property::OverflowY, v.into())?;
+            }
+            if let Some(v) = o.scroll_anchor {
+                require(
+                    Property::ScrollAnchor,
+                    if v {
+                        Value::AnchorAuto
+                    } else {
+                        Value::AnchorNone
+                    },
+                )?;
+            }
         }
-        if let Some(v) = style.position {
-            require(Property::Position, v.into())?;
+        if let Some(pos) = data.positioning.as_deref() {
+            if let Some(v) = pos.position {
+                require(Property::Position, v.into())?;
+            }
+            if let Some(v) = pos.top {
+                check_length(Property::Top, v)?;
+            }
+            if let Some(v) = pos.left {
+                check_length(Property::Left, v)?;
+            }
+            if let Some(v) = pos.right {
+                check_length(Property::Right, v)?;
+            }
+            if let Some(v) = pos.bottom {
+                check_length(Property::Bottom, v)?;
+            }
         }
-        if let Some(v) = style.top {
-            require(Property::Top, v.into())?;
-        }
-        if let Some(v) = style.left {
-            require(Property::Left, v.into())?;
-        }
-        if let Some(v) = style.right {
-            require(Property::Right, v.into())?;
-        }
-        if let Some(v) = style.bottom {
-            require(Property::Bottom, v.into())?;
-        }
-        if let Some(v) = style.display {
+        if let Some(v) = data.display {
             require(Property::Display, v.into())?;
         }
-        if let Some(v) = style.grid_columns.as_ref() {
-            require(Property::GridColumns, v.into())?;
+        if let Some(g) = data.grid.as_deref() {
+            if let Some(v) = g.grid_columns.as_ref() {
+                require(Property::GridColumns, v.into())?;
+                if let GridTracks::Tracks(tracks) = v {
+                    for track in tracks {
+                        require(Property::GridColumns, (*track).into())?;
+                    }
+                }
+            }
+            if let Some(v) = g.grid_rows.as_ref() {
+                require(Property::GridRows, v.into())?;
+                if let GridTracks::Tracks(tracks) = v {
+                    for track in tracks {
+                        require(Property::GridRows, (*track).into())?;
+                    }
+                }
+            }
+            if let Some(v) = g.grid_column {
+                require(Property::GridColumn, v.into())?;
+            }
+            if let Some(v) = g.grid_row {
+                require(Property::GridRow, v.into())?;
+            }
         }
-        if let Some(v) = style.grid_rows.as_ref() {
-            require(Property::GridRows, v.into())?;
+        if let Some(s) = data.sizing.as_deref() {
+            if let Some(v) = s.object_fit {
+                require(Property::ObjectFit, v.into())?;
+            }
+            if let Some(v) = s.aspect_ratio {
+                require(Property::AspectRatio, v.into())?;
+            }
+            if let Some(v) = s.min_width {
+                check_length(Property::MinWidth, v)?;
+            }
+            if let Some(v) = s.min_height {
+                check_length(Property::MinHeight, v)?;
+            }
+            if let Some(v) = s.max_width {
+                require(Property::MaxWidth, v.into())?;
+            }
+            if let Some(v) = s.max_height {
+                require(Property::MaxHeight, v.into())?;
+            }
+            if let Some(v) = s.field_sizing {
+                require(Property::FieldSizing, v.into())?;
+            }
         }
-        if let Some(v) = style.object_fit {
-            require(Property::ObjectFit, v.into())?;
-        }
-        if let Some(v) = style.pointer_events {
-            require(Property::PointerEvents, v.into())?;
-        }
-        if let Some(v) = style.grid_column {
-            require(Property::GridColumn, v.into())?;
-        }
-        if let Some(v) = style.grid_row {
-            require(Property::GridRow, v.into())?;
-        }
-        if let Some(v) = style.aspect_ratio {
-            require(Property::AspectRatio, v.into())?;
-        }
-        if let Some(v) = style.flex_direction {
+        if let Some(v) = data.flex_direction {
             require(Property::Direction, v.into())?;
         }
-        if let Some(v) = style.flex_wrap {
+        if let Some(v) = data.flex_wrap {
             require(Property::FlexWrap, v.into())?;
         }
-        if let Some(v) = style.width {
-            require(Property::Width, v.into())?;
+        if let Some(v) = data.width {
+            check_length(Property::Width, v)?;
         }
-        if let Some(v) = style.height {
-            require(Property::Height, v.into())?;
+        if let Some(v) = data.height {
+            check_length(Property::Height, v)?;
         }
-        if let Some(v) = style.min_width {
-            require(Property::MinWidth, v.into())?;
-        }
-        if let Some(v) = style.min_height {
-            require(Property::MinHeight, v.into())?;
-        }
-        if let Some(v) = style.max_width {
-            require(Property::MaxWidth, v.into())?;
-        }
-        if let Some(v) = style.max_height {
-            require(Property::MaxHeight, v.into())?;
-        }
-        if let Some(v) = style.align {
+        if let Some(v) = data.align {
             require(Property::Align, v.into())?;
         }
-        if let Some(v) = style.justify {
+        if let Some(v) = data.justify {
             require(Property::Justify, v.into())?;
         }
-        if let Some(v) = style.overflow_x {
-            require(Property::OverflowX, v.into())?;
-        }
-        if let Some(v) = style.overflow_y {
-            require(Property::OverflowY, v.into())?;
-        }
-        if let Some(v) = style.scroll_anchor {
-            require(
-                Property::ScrollAnchor,
-                if v {
-                    Value::AnchorAuto
-                } else {
-                    Value::AnchorNone
-                },
-            )?;
-        }
-        if style.gap.is_some() {
+        if data.gap.is_some() {
             require(Property::Gap, Value::Px)?;
         }
-        if style.padding.is_some() {
+        if data.padding.is_some() {
             require(Property::Padding, Value::Px)?;
         }
-        if style.margin.is_some() {
+        if data.margin.is_some() {
             require(Property::Margin, Value::Px)?;
         }
-        if style.font_size.is_some() {
+        if data.font_size.is_some() {
             require(Property::FontSize, Value::Px)?;
         }
-        if style.line_height.is_some() {
-            require(Property::LineHeight, Value::Px)?;
-        }
-        if style.letter_spacing.is_some() {
-            require(Property::LetterSpacing, Value::Px)?;
-        }
-        if let Some(v) = style.white_space {
-            require(Property::WhiteSpace, v.into())?;
-        }
-        if let Some(v) = style.text_overflow {
-            require(Property::TextOverflow, v.into())?;
-        }
-        if let Some(v) = style.field_sizing {
-            require(Property::FieldSizing, v.into())?;
-        }
-        if let Some(v) = style.border_style {
-            require(Property::BorderStyle, v.into())?;
-        }
-        if style.border_width.is_some() {
-            require(Property::BorderWidth, Value::Px)?;
-        }
-        if style.radius.is_some() {
+        if data.radius.is_some() {
             require(Property::Radius, Value::Px)?;
         }
-        if let Some(shadow) = style.box_shadow {
-            require(
-                Property::BoxShadow,
-                match shadow {
-                    crate::BoxShadow::None => Value::ShadowNone,
-                    crate::BoxShadow::Outset(_) => Value::ShadowOutset,
-                },
-            )?;
-            if matches!(shadow, crate::BoxShadow::Outset(_)) {
-                require(Property::BoxShadow, Value::Px)?;
+        if let Some(t) = data.typography.as_deref() {
+            if t.line_height.is_some() {
+                require(Property::LineHeight, Value::Px)?;
+            }
+            if t.letter_spacing.is_some() {
+                require(Property::LetterSpacing, Value::Px)?;
+            }
+            if let Some(v) = t.white_space {
+                require(Property::WhiteSpace, v.into())?;
+            }
+            if let Some(v) = t.text_overflow {
+                require(Property::TextOverflow, v.into())?;
+            }
+            for family in t.font_family.iter().flatten() {
+                require(Property::FontFamily, family.into())?;
             }
         }
-        // ChPx needs both existing unit capabilities, without treating a partial
-        // unit profile as support.
-        for (property, value) in [
-            (Property::Width, style.width),
-            (Property::Height, style.height),
-            (Property::MinWidth, style.min_width),
-            (Property::MinHeight, style.min_height),
-            (Property::Top, style.top),
-            (Property::Left, style.left),
-            (Property::Right, style.right),
-            (Property::Bottom, style.bottom),
-        ] {
-            if matches!(value, Some(Length::ChPx { .. })) && !self.supports_value(Value::Px) {
-                return Err(Unsupported {
-                    property,
-                    value: Some(Value::Px),
-                });
+        if let Some(vis) = data.visual.as_deref() {
+            if let Some(v) = vis.border_style {
+                require(Property::BorderStyle, v.into())?;
             }
-        }
-        for family in style.font_family.iter().flatten() {
-            let value = family.into();
-            if !self.supports_value(value) {
-                return Err(Unsupported {
-                    property: Property::FontFamily,
-                    value: Some(value),
-                });
+            if vis.border_width.is_some() {
+                require(Property::BorderWidth, Value::Px)?;
             }
-        }
-        for (property, tracks) in [
-            (Property::GridColumns, style.grid_columns.as_ref()),
-            (Property::GridRows, style.grid_rows.as_ref()),
-        ] {
-            if let Some(GridTracks::Tracks(tracks)) = tracks {
-                for track in tracks {
-                    let value = (*track).into();
-                    if !self.supports_value(value) {
-                        return Err(Unsupported {
-                            property,
-                            value: Some(value),
-                        });
-                    }
+            if let Some(shadow) = vis.box_shadow {
+                require(
+                    Property::BoxShadow,
+                    match shadow {
+                        crate::BoxShadow::None => Value::ShadowNone,
+                        crate::BoxShadow::Outset(_) => Value::ShadowOutset,
+                    },
+                )?;
+                if matches!(shadow, crate::BoxShadow::Outset(_)) {
+                    require(Property::BoxShadow, Value::Px)?;
                 }
             }
         }
         Ok(())
+    }
+
+    /// Check support for a single-property [`StylePatch`] without constructing
+    /// or cloning a full [`Style`]. Clearing (`None`) is always supported.
+    pub fn check_patch(self, patch: &StylePatch) -> Result<(), Unsupported> {
+        if self == Self::ALL {
+            return Ok(());
+        }
+        let property = patch.property();
+        let is_clear = matches!(
+            patch,
+            StylePatch::Position(None)
+                | StylePatch::Top(None)
+                | StylePatch::Left(None)
+                | StylePatch::Right(None)
+                | StylePatch::Bottom(None)
+                | StylePatch::Display(None)
+                | StylePatch::GridColumns(None)
+                | StylePatch::GridRows(None)
+                | StylePatch::GridColumn(None)
+                | StylePatch::GridRow(None)
+                | StylePatch::AspectRatio(None)
+                | StylePatch::ObjectFit(None)
+                | StylePatch::PointerEvents(None)
+                | StylePatch::FlexDirection(None)
+                | StylePatch::FlexWrap(None)
+                | StylePatch::Width(None)
+                | StylePatch::Height(None)
+                | StylePatch::MinWidth(None)
+                | StylePatch::MinHeight(None)
+                | StylePatch::MaxWidth(None)
+                | StylePatch::MaxHeight(None)
+                | StylePatch::Gap(None)
+                | StylePatch::Padding(None)
+                | StylePatch::Margin(None)
+                | StylePatch::Grow(None)
+                | StylePatch::Shrink(None)
+                | StylePatch::Align(None)
+                | StylePatch::Justify(None)
+                | StylePatch::OverflowX(None)
+                | StylePatch::OverflowY(None)
+                | StylePatch::ScrollAnchor(None)
+                | StylePatch::Color(None)
+                | StylePatch::Background(None)
+                | StylePatch::BackgroundImage(None)
+                | StylePatch::TextGradient(None)
+                | StylePatch::FontSize(None)
+                | StylePatch::LineHeight(None)
+                | StylePatch::LetterSpacing(None)
+                | StylePatch::FontFamily(None)
+                | StylePatch::FontWeight(None)
+                | StylePatch::WhiteSpace(None)
+                | StylePatch::TextOverflow(None)
+                | StylePatch::LineClamp(None)
+                | StylePatch::FieldSizing(None)
+                | StylePatch::BorderWidth(None)
+                | StylePatch::BorderColor(None)
+                | StylePatch::BorderStyle(None)
+                | StylePatch::Radius(None)
+                | StylePatch::Opacity(None)
+                | StylePatch::BoxShadow(None)
+                | StylePatch::CaptionSide(None)
+        );
+        if is_clear {
+            return Ok(());
+        }
+        if !self.supports_property(property) {
+            return Err(Unsupported {
+                property,
+                value: None,
+            });
+        }
+        if self.values == Self::ALL.values {
+            return Ok(());
+        }
+        let require = |value: Value| -> Result<(), Unsupported> {
+            if self.supports_value(value) {
+                Ok(())
+            } else {
+                Err(Unsupported {
+                    property,
+                    value: Some(value),
+                })
+            }
+        };
+        let check_length = |value: Length| -> Result<(), Unsupported> {
+            require(value.into())?;
+            if matches!(value, Length::ChPx { .. }) {
+                require(Value::Px)?;
+            }
+            Ok(())
+        };
+        match patch {
+            StylePatch::Position(Some(v)) => require((*v).into()),
+            StylePatch::Top(Some(v))
+            | StylePatch::Left(Some(v))
+            | StylePatch::Right(Some(v))
+            | StylePatch::Bottom(Some(v))
+            | StylePatch::Width(Some(v))
+            | StylePatch::Height(Some(v))
+            | StylePatch::MinWidth(Some(v))
+            | StylePatch::MinHeight(Some(v)) => check_length(*v),
+            StylePatch::Display(Some(v)) => require((*v).into()),
+            StylePatch::GridColumns(Some(v)) | StylePatch::GridRows(Some(v)) => {
+                require(v.into())?;
+                if let GridTracks::Tracks(tracks) = v {
+                    for track in tracks {
+                        require((*track).into())?;
+                    }
+                }
+                Ok(())
+            }
+            StylePatch::GridColumn(Some(v)) | StylePatch::GridRow(Some(v)) => require((*v).into()),
+            StylePatch::AspectRatio(Some(v)) => require((*v).into()),
+            StylePatch::ObjectFit(Some(v)) => require((*v).into()),
+            StylePatch::PointerEvents(Some(v)) => require((*v).into()),
+            StylePatch::FlexDirection(Some(v)) => require((*v).into()),
+            StylePatch::FlexWrap(Some(v)) => require((*v).into()),
+            StylePatch::MaxWidth(Some(v)) | StylePatch::MaxHeight(Some(v)) => require((*v).into()),
+            StylePatch::Gap(Some(_))
+            | StylePatch::Padding(Some(_))
+            | StylePatch::Margin(Some(_))
+            | StylePatch::FontSize(Some(_))
+            | StylePatch::LineHeight(Some(_))
+            | StylePatch::LetterSpacing(Some(_))
+            | StylePatch::BorderWidth(Some(_))
+            | StylePatch::Radius(Some(_)) => require(Value::Px),
+            StylePatch::Align(Some(v)) => require((*v).into()),
+            StylePatch::Justify(Some(v)) => require((*v).into()),
+            StylePatch::OverflowX(Some(v)) | StylePatch::OverflowY(Some(v)) => require((*v).into()),
+            StylePatch::ScrollAnchor(Some(v)) => require(if *v {
+                Value::AnchorAuto
+            } else {
+                Value::AnchorNone
+            }),
+            StylePatch::FontFamily(Some(families)) => {
+                for family in families {
+                    require(family.into())?;
+                }
+                Ok(())
+            }
+            StylePatch::WhiteSpace(Some(v)) => require((*v).into()),
+            StylePatch::TextOverflow(Some(v)) => require((*v).into()),
+            StylePatch::FieldSizing(Some(v)) => require((*v).into()),
+            StylePatch::BorderStyle(Some(v)) => require((*v).into()),
+            StylePatch::BoxShadow(Some(shadow)) => {
+                require(match shadow {
+                    crate::BoxShadow::None => Value::ShadowNone,
+                    crate::BoxShadow::Outset(_) => Value::ShadowOutset,
+                })?;
+                if matches!(shadow, crate::BoxShadow::Outset(_)) {
+                    require(Value::Px)?;
+                }
+                Ok(())
+            }
+            StylePatch::CaptionSide(Some(v)) => require((*v).into()),
+            _ => Ok(()),
+        }
     }
 }
 
@@ -613,65 +913,64 @@ mod tests {
 
     #[test]
     fn every_declared_property_can_be_queried_and_rejected_independently() {
-        let style = Style {
-            position: Some(Position::Relative),
-            top: Some(Length::Auto),
-            left: Some(Length::Px(-1.0)),
-            right: Some(Length::Auto),
-            bottom: Some(Length::Percent(12.0)),
-            display: Some(Display::Flex),
-            grid_columns: Some(GridTracks::Tracks(vec![GridTrack::Fr(1.0)])),
-            grid_rows: Some(GridTracks::None),
-            grid_column: Some(GridPlacement::At { start: 1, span: 1 }),
-            grid_row: Some(GridPlacement::Span(1)),
-            aspect_ratio: Some(AspectRatio::Ratio(2.0)),
-            object_fit: Some(ObjectFit::Cover),
-            pointer_events: Some(PointerEvents::None),
-            flex_direction: Some(FlexDirection::Row),
-            flex_wrap: Some(FlexWrap::Wrap),
-            width: Some(Length::Percent(100.0)),
-            height: Some(Length::Auto),
-            min_width: Some(Length::Px(1.0)),
-            min_height: Some(Length::Auto),
-            max_width: Some(Limit::None),
-            max_height: Some(Limit::Px(999.0)),
-            gap: Some(2.0),
-            padding: Some(Edges::all(2.0)),
-            margin: Some(Edges::all(-1.0)),
-            grow: Some(1.0),
-            shrink: Some(1.0),
-            align: Some(Align::Center),
-            justify: Some(Justify::Evenly),
-            overflow_x: Some(Overflow::Clip),
-            overflow_y: Some(Overflow::Auto),
-            scroll_anchor: Some(false),
-            color: Some(Color(0, 0, 0, 255)),
-            background: Some(Color(255, 255, 255, 255)),
-            background_image: Some(crate::LinearGradient {
+        let style = Style::new()
+            .position(Position::Relative)
+            .top(Length::Auto)
+            .left(Length::Px(-1.0))
+            .right(Length::Auto)
+            .bottom(Length::Percent(12.0))
+            .display(Display::Flex)
+            .grid_columns(GridTracks::Tracks(vec![GridTrack::Fr(1.0)]))
+            .grid_rows(GridTracks::None)
+            .grid_column(GridPlacement::At { start: 1, span: 1 })
+            .grid_row(GridPlacement::Span(1))
+            .aspect_ratio(AspectRatio::Ratio(2.0))
+            .object_fit(ObjectFit::Cover)
+            .pointer_events(PointerEvents::None)
+            .flex_direction(FlexDirection::Row)
+            .flex_wrap(FlexWrap::Wrap)
+            .width(Length::Percent(100.0))
+            .height(Length::Auto)
+            .min_width(Length::Px(1.0))
+            .min_height(Length::Auto)
+            .max_width(Limit::None)
+            .max_height(Limit::Px(999.0))
+            .gap(2.0)
+            .padding(Edges::all(2.0))
+            .margin(Edges::all(-1.0))
+            .grow(1.0)
+            .shrink(1.0)
+            .align(Align::Center)
+            .justify(Justify::Evenly)
+            .overflow_x(Overflow::Clip)
+            .overflow_y(Overflow::Auto)
+            .scroll_anchor(false)
+            .color(Color(0, 0, 0, 255))
+            .background(Color(255, 255, 255, 255))
+            .background_image(crate::LinearGradient {
                 angle: 90.0,
                 stops: vec![Color(0, 0, 0, 0), Color(255, 255, 255, 255)],
-            }),
-            text_gradient: Some(crate::LinearGradient {
+            })
+            .text_gradient(crate::LinearGradient {
                 angle: 45.0,
                 stops: vec![Color(255, 0, 0, 255), Color(0, 0, 255, 255)],
-            }),
-            font_size: Some(16.0),
-            line_height: Some(24.0),
-            letter_spacing: Some(2.0),
-            font_family: Some(vec![Family::System]),
-            font_weight: Some(450.5),
-            white_space: Some(WhiteSpace::PreWrap),
-            text_overflow: Some(TextOverflow::Ellipsis),
-            line_clamp: Some(3),
-            field_sizing: Some(FieldSizing::Content),
-            border_width: Some(Edges::all(1.0)),
-            border_color: Some(Color(0, 0, 0, 255)),
-            border_style: Some(BorderStyle::Solid),
-            radius: Some(4.0),
-            opacity: Some(0.5),
-            box_shadow: Some(crate::BoxShadow::None),
-            caption_side: Some(CaptionSide::Top),
-        };
+            })
+            .font_size(16.0)
+            .line_height(24.0)
+            .letter_spacing(2.0)
+            .font_family(vec![Family::System])
+            .font_weight(450.5)
+            .white_space(WhiteSpace::PreWrap)
+            .text_overflow(TextOverflow::Ellipsis)
+            .line_clamp(3)
+            .field_sizing(FieldSizing::Content)
+            .border_width(Edges::all(1.0))
+            .border_color(Color(0, 0, 0, 255))
+            .border_style(BorderStyle::Solid)
+            .radius(4.0)
+            .opacity(0.5)
+            .box_shadow(crate::BoxShadow::None)
+            .caption_side(CaptionSide::Top);
         style.validate().unwrap();
         assert_eq!(style.properties().collect::<Vec<_>>(), Property::ALL);
         assert_eq!(Support::ALL.check(&style), Ok(()));
@@ -720,26 +1019,17 @@ mod tests {
             (
                 Property::Justify,
                 Value::Start,
-                Style {
-                    justify: Some(Justify::Start),
-                    ..Style::new()
-                },
+                (Style::new()).justify(Justify::Start),
             ),
             (
                 Property::Justify,
                 Value::End,
-                Style {
-                    justify: Some(Justify::End),
-                    ..Style::new()
-                },
+                (Style::new()).justify(Justify::End),
             ),
             (
                 Property::Justify,
                 Value::Center,
-                Style {
-                    justify: Some(Justify::Center),
-                    ..Style::new()
-                },
+                (Style::new()).justify(Justify::Center),
             ),
             (
                 Property::FlexWrap,
@@ -878,55 +1168,13 @@ mod tests {
                 ),
                 Value::AnchorAuto => (Property::ScrollAnchor, Style::new().scroll_anchor(true)),
                 Value::AnchorNone => (Property::ScrollAnchor, Style::new().scroll_anchor(false)),
-                Value::Start => (
-                    Property::Align,
-                    Style {
-                        align: Some(Align::Start),
-                        ..Style::new()
-                    },
-                ),
-                Value::End => (
-                    Property::Align,
-                    Style {
-                        align: Some(Align::End),
-                        ..Style::new()
-                    },
-                ),
-                Value::Center => (
-                    Property::Align,
-                    Style {
-                        align: Some(Align::Center),
-                        ..Style::new()
-                    },
-                ),
-                Value::AlignStretch => (
-                    Property::Align,
-                    Style {
-                        align: Some(Align::Stretch),
-                        ..Style::new()
-                    },
-                ),
-                Value::Between => (
-                    Property::Justify,
-                    Style {
-                        justify: Some(Justify::Between),
-                        ..Style::new()
-                    },
-                ),
-                Value::Around => (
-                    Property::Justify,
-                    Style {
-                        justify: Some(Justify::Around),
-                        ..Style::new()
-                    },
-                ),
-                Value::Evenly => (
-                    Property::Justify,
-                    Style {
-                        justify: Some(Justify::Evenly),
-                        ..Style::new()
-                    },
-                ),
+                Value::Start => (Property::Align, (Style::new()).align(Align::Start)),
+                Value::End => (Property::Align, (Style::new()).align(Align::End)),
+                Value::Center => (Property::Align, (Style::new()).align(Align::Center)),
+                Value::AlignStretch => (Property::Align, (Style::new()).align(Align::Stretch)),
+                Value::Between => (Property::Justify, (Style::new()).justify(Justify::Between)),
+                Value::Around => (Property::Justify, (Style::new()).justify(Justify::Around)),
+                Value::Evenly => (Property::Justify, (Style::new()).justify(Justify::Evenly)),
                 Value::Row => (
                     Property::Direction,
                     Style::new().flex_direction(FlexDirection::Row),
@@ -1034,41 +1282,11 @@ mod tests {
                 Style::new().border_width(Edges::all(2.0)),
             ),
             (Property::Radius, Style::new().radius(4.0)),
-            (
-                Property::Gap,
-                Style {
-                    gap: Some(1.0),
-                    ..Style::new()
-                },
-            ),
-            (
-                Property::Padding,
-                Style {
-                    padding: Some(Edges::all(1.0)),
-                    ..Style::new()
-                },
-            ),
-            (
-                Property::Margin,
-                Style {
-                    margin: Some(Edges::all(-1.0)),
-                    ..Style::new()
-                },
-            ),
-            (
-                Property::FontSize,
-                Style {
-                    font_size: Some(16.0),
-                    ..Style::new()
-                },
-            ),
-            (
-                Property::LineHeight,
-                Style {
-                    line_height: Some(24.0),
-                    ..Style::new()
-                },
-            ),
+            (Property::Gap, (Style::new()).gap(1.0)),
+            (Property::Padding, (Style::new()).padding(Edges::all(1.0))),
+            (Property::Margin, (Style::new()).margin(Edges::all(-1.0))),
+            (Property::FontSize, (Style::new()).font_size(16.0)),
+            (Property::LineHeight, (Style::new()).line_height(24.0)),
             (Property::LetterSpacing, Style::new().letter_spacing(2.0)),
         ] {
             assert_eq!(

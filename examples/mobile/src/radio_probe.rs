@@ -36,11 +36,11 @@ pub(crate) fn fixture() -> impl Widget {
             ));
         }
         col()
-            .style(Style {
-                font_family: Some(vec![Family::Sans]),
-                font_size: Some(18.),
-                ..column().padding(Edges::all(24.))
-            })
+            .style(
+                (column().padding(Edges::all(24.)))
+                    .font_family(vec![Family::Sans])
+                    .font_size(18.),
+            )
             .fill((
                 text().content("Native radio group"),
                 view()

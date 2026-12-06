@@ -49,7 +49,9 @@ impl StateChanges {
                 Patch::File { .. } => self.file_configuration = true,
                 // Typed ancestor display changes must recheck animation
                 // eligibility. Keep class edits conservative, as before.
-                Patch::Style(_) | Patch::Classes(_) => self.presentation = true,
+                Patch::Style(_) | Patch::StyleProp(_) | Patch::Classes(_) => {
+                    self.presentation = true
+                }
                 Patch::Text(_)
                 | Patch::TextKind(_)
                 | Patch::Selectable(_)
@@ -128,9 +130,9 @@ mod tests {
             assert!(!state.translations());
         }
         for patch in [
-            Patch::Style(Change::Set(Box::new(
+            Patch::Style(Change::Set(
                 style::Style::new().display(style::Display::None),
-            ))),
+            )),
             Patch::Style(Change::Clear),
             Patch::Classes(Change::Set(vec!["hidden-by-css".into()])),
             Patch::Semantics(Change::Clear),
@@ -441,9 +443,9 @@ mod tests {
             },
             Mutation::Patch {
                 id: parent,
-                patch: Patch::Style(Change::Set(Box::new(
+                patch: Patch::Style(Change::Set(
                     style::Style::new().width(style::Length::Px(100.)),
-                ))),
+                )),
             },
             Mutation::Patch {
                 id: editor,

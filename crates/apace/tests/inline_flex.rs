@@ -44,12 +44,20 @@ fn native_inline_flex_shrinks_to_content_and_block_flex_reset_preserves_identity
         (rect.width - 40.0).abs() < 0.1 && (rect.height - 20.0).abs() < 0.1,
         "{rect:?}"
     );
-    style.revise(|style| style.display = Some(Display::Flex));
+    style.revise(|style| {
+        style.apply_patch(glory_render::style::StylePatch::Display(Some(
+            Display::Flex,
+        )));
+    });
     app.flush().unwrap();
     let full = bounds(&app, child);
     assert!((full.width - 240.0).abs() < 0.1, "{full:?}");
     assert_eq!(app.tree().node(parent).unwrap().children[0], child);
-    style.revise(|style| style.display = Some(Display::InlineFlex));
+    style.revise(|style| {
+        style.apply_patch(glory_render::style::StylePatch::Display(Some(
+            Display::InlineFlex,
+        )));
+    });
     app.flush().unwrap();
     assert!((bounds(&app, child).width - 40.0).abs() < 0.1);
 }

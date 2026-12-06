@@ -41,14 +41,12 @@ fn typed_ch_dimensions_minimums_and_signed_insets_follow_the_same_live_font_metr
     app.mount(
         view()
             .style(
-                Style {
-                    font_size: Some(20.),
-                    ..Style::new()
-                }
-                .font_family([Family::Mono])
-                .position(Position::Relative)
-                .width(Length::Px(400.))
-                .height(Length::Px(400.)),
+                (Style::new())
+                    .font_size(20.)
+                    .font_family([Family::Mono])
+                    .position(Position::Relative)
+                    .width(Length::Px(400.))
+                    .height(Length::Px(400.)),
             )
             .node_ref(root)
             .fill((
@@ -128,15 +126,13 @@ fn typed_ch_resolves_real_zero_and_password_projection_advances_across_fonts_wit
             host.set_viewport(600, 150, 1.).unwrap();
             let reference = app.scope().cage(None);
             let style = app.scope().cage(
-                Style {
-                    font_size: Some(font),
-                    ..Style::new()
-                }
-                .width(Length::Ch(6.))
-                .height(Length::Px(64.))
-                .font_family([Family::Mono])
-                .padding(Edges::all(0.))
-                .border_width(Edges::all(0.)),
+                (Style::new())
+                    .font_size(font)
+                    .width(Length::Ch(6.))
+                    .height(Length::Px(64.))
+                    .font_family([Family::Mono])
+                    .padding(Edges::all(0.))
+                    .border_width(Edges::all(0.)),
             );
             app.mount(
                 input()
@@ -176,7 +172,9 @@ fn typed_ch_resolves_real_zero_and_password_projection_advances_across_fonts_wit
                 (rect.width - f64::from(advance)).abs() < 0.2,
                 "font geometry and display projection must agree"
             );
-            style.revise(|s| s.width = Some(Length::Ch(3.)));
+            style.revise(|s| {
+                s.apply_patch(glory_render::style::StylePatch::Width(Some(Length::Ch(3.))));
+            });
             app.flush().unwrap();
             let half = bounds(&app, id);
             assert!((half.width * 2. - rect.width).abs() < 0.1);

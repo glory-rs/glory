@@ -392,10 +392,10 @@ macro_rules! common {
                 self.inner.set_fn(Slot::Classes, read, |value: String| Patch::Classes(Change::Set(value.split_whitespace().map(str::to_owned).collect()))); self
             }
             pub fn style_fn(mut self, read: impl FnMut() -> Style + 'static) -> Self {
-                self.inner.set_fn(Slot::Style, read, |value| Patch::Style(Change::Set(Box::new(value)))); self
+                self.inner.set_fn(Slot::Style, read, |value| Patch::Style(Change::Set(value))); self
             }
             pub fn style(mut self, value: impl Into<Vary<Style>>) -> Self {
-                self.inner.set(Slot::Style, value, |value| Patch::Style(Change::Set(Box::new(value)))); self
+                self.inner.set(Slot::Style, value, |value| Patch::Style(Change::Set(value))); self
             }
             /// Accessible name. Plain inline/paragraph text uses content;
             /// decorative images have no accessible name. A named generic View

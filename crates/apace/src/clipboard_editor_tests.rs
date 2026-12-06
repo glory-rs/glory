@@ -433,9 +433,9 @@ fn pending_paste_survives_presentation_updates_without_using_layout_generation_a
         .scope()
         .patch(
             f.id,
-            Patch::Style(Change::Set(Box::new(
+            Patch::Style(Change::Set(
                 glory_render::style::Style::new().width(glory_render::style::Length::Px(210.)),
-            ))),
+            )),
         )
         .unwrap();
     f.host.app.flush().unwrap();

@@ -86,10 +86,7 @@ pub fn flex_cases() -> Vec<FlexCase> {
             };
             cases.push(FlexCase {
                 name: format!("{direction:?}-{justify:?}"),
-                parent: Style {
-                    justify: Some(justify),
-                    ..parent.clone()
-                },
+                parent: (parent.clone()).justify(justify),
                 child: child.clone(),
                 text: false,
                 expected: [
@@ -107,10 +104,7 @@ pub fn flex_cases() -> Vec<FlexCase> {
             };
             cases.push(FlexCase {
                 name: format!("{direction:?}-{align:?}-align"),
-                parent: Style {
-                    align: Some(align),
-                    ..parent.clone()
-                },
+                parent: (parent.clone()).align(align),
                 child: if row {
                     Style::new().width(Length::Px(size))
                 } else {
@@ -136,17 +130,12 @@ pub fn flex_cases() -> Vec<FlexCase> {
                 // of initial free space. The fixed gap is already subtracted.
                 let used = base + (main - 2.0 * base - 10.0) * (2.0_f64 * factor).min(1.0) / 2.0;
                 let child = if grow {
-                    Style {
-                        grow: Some(factor),
-                        ..child.clone()
-                    }
+                    (child.clone()).grow(factor)
                 } else {
-                    Style {
-                        shrink: Some(factor),
-                        ..Style::new()
-                            .width(Length::Px(250.0))
-                            .height(Length::Px(180.0))
-                    }
+                    (Style::new()
+                        .width(Length::Px(250.0))
+                        .height(Length::Px(180.0)))
+                    .shrink(factor)
                 };
                 cases.push(FlexCase {
                     name: format!(
@@ -176,16 +165,14 @@ pub fn flex_cases() -> Vec<FlexCase> {
             } else {
                 (main - 10.0) / 2.0
             };
-            let child = Style {
-                font_size: Some(16.0),
-                line_height: Some(400.0),
-                ..Style::new()
-                    .display(Display::Block)
-                    .width(Length::Px(250.0))
-                    .height(Length::Px(180.0))
-                    .overflow_x(overflow)
-                    .overflow_y(overflow)
-            };
+            let child = (Style::new()
+                .display(Display::Block)
+                .width(Length::Px(250.0))
+                .height(Length::Px(180.0))
+                .overflow_x(overflow)
+                .overflow_y(overflow))
+            .font_size(16.0)
+            .line_height(400.0);
             cases.push(FlexCase {
                 name: format!("{direction:?}-auto-min-{overflow:?}"),
                 parent: parent.clone(),

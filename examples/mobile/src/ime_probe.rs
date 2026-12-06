@@ -23,20 +23,17 @@ pub(crate) fn fixture() -> impl Widget {
                 scope.report_error(error);
             }
         });
-        let controls = Style {
-            font_size: Some(16.),
-            ..Style::new().padding(Edges::all(8.))
-        };
+        let controls = (Style::new().padding(Edges::all(8.))).font_size(16.);
         col()
-            .style(Style {
-                font_size: Some(16.),
-                align: Some(Align::Start),
-                ..Style::new()
+            .style(
+                (Style::new()
                     .padding(Edges::all(24.))
                     .gap(12.)
                     .display(Display::Flex)
-                    .flex_direction(FlexDirection::Column)
-            })
+                    .flex_direction(FlexDirection::Column))
+                .font_size(16.)
+                .align(Align::Start),
+            )
             .fill((
                 text().content("IME Probe"),
                 text().content(value.map(|value| format!("Value: {value}"))),

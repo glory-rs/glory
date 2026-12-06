@@ -120,7 +120,7 @@ impl Motion {
                 if !node.placed
                     || node.suspended
                     || d.hidden()
-                    || d.style.display == Some(glory_render::style::Display::None)
+                    || d.style.get_display() == Some(glory_render::style::Display::None)
                 {
                     allowed = false;
                     break;
@@ -144,7 +144,7 @@ impl Motion {
                 if !node.placed
                     || node.suspended
                     || descriptor.hidden()
-                    || descriptor.style.display == Some(glory_render::style::Display::None)
+                    || descriptor.style.get_display() == Some(glory_render::style::Display::None)
                 {
                     allowed = false;
                     break;

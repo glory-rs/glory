@@ -35,22 +35,21 @@ fn bounds(app: &App, id: NodeId) -> Rect {
     rect
 }
 fn type_style(mode: WhiteSpace) -> Style {
-    Style {
-        font_size: Some(16.0),
-        line_height: Some(20.0),
-        ..Style::new().width(Length::Px(160.0))
-    }
-    .font_family([
-        Family::Named("Glory deliberately missing face".into()),
-        Family::Mono,
-    ])
-    .font_weight(450.5)
-    .white_space(mode)
-    .border_width(Edges::all(2.0))
-    .border_style(BorderStyle::Solid)
-    .border_color(Color(1, 2, 3, 255))
-    .radius(8.0)
-    .opacity(0.5)
+    Style::new()
+        .width(Length::Px(160.0))
+        .font_size(16.0)
+        .line_height(20.0)
+        .font_family([
+            Family::Named("Glory deliberately missing face".into()),
+            Family::Mono,
+        ])
+        .font_weight(450.5)
+        .white_space(mode)
+        .border_width(Edges::all(2.0))
+        .border_style(BorderStyle::Solid)
+        .border_color(Color(1, 2, 3, 255))
+        .radius(8.0)
+        .opacity(0.5)
 }
 const WORDS: &str = "alpha beta gamma delta epsilon zeta eta theta";
 
@@ -75,7 +74,9 @@ fn typed_whitespace_reflows_inherited_text_without_replacing_control_parts() {
         WhiteSpace::PreWrap,
         WhiteSpace::NoWrap,
     ] {
-        style.revise(|s| s.white_space = Some(mode));
+        style.revise(|s| {
+            s.apply_patch(glory_render::style::StylePatch::WhiteSpace(Some(mode)));
+        });
         app.flush().unwrap();
         let rect = bounds(&app, ids[0]);
         if matches!(mode, WhiteSpace::Normal | WhiteSpace::PreWrap) {
@@ -96,7 +97,9 @@ fn typed_whitespace_reflows_inherited_text_without_replacing_control_parts() {
         WhiteSpace::PreWrap,
         WhiteSpace::NoWrap,
     ] {
-        style.revise(|s| s.white_space = Some(mode));
+        style.revise(|s| {
+            s.apply_patch(glory_render::style::StylePatch::WhiteSpace(Some(mode)));
+        });
         app.flush().unwrap();
         let expected = if matches!(mode, WhiteSpace::Pre | WhiteSpace::PreWrap) {
             40.0
@@ -184,14 +187,13 @@ fn typography_growth_above_a_hundred_million_row_anchor_stays_bounded() {
                     .style(
                         changed
                             .map(move |changed| {
-                                let mut s = type_style(if *changed == Some(key) {
+                                let s = type_style(if *changed == Some(key) {
                                     WhiteSpace::PreWrap
                                 } else {
                                     WhiteSpace::NoWrap
                                 });
                                 // Keep the initial estimate exact; decorations are tested separately.
-                                s.border_width = Some(Edges::all(0.0));
-                                s
+                                s.border_width(Edges::all(0.0))
                             })
                             .with_partial_eq(),
                     )

@@ -116,7 +116,7 @@ fn optional_css_accepts_only_the_finite_two_term_form_and_checks_overridden_orig
     use glory_style::Sheet;
     let sheet=Sheet::parse(".code{width:calc(6ch + 144px);left:calc(-1ch - 4px);letter-spacing:12px;letter-spacing:normal;width:20px}").unwrap();
     assert_eq!(
-        sheet.rules()[0].declarations()[0].style().width,
+        sheet.rules()[0].declarations()[0].style().get_width(),
         Some(Length::ChPx { ch: 6., px: 144. })
     );
     sheet.check(Profile::HTML).unwrap();

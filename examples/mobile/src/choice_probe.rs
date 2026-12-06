@@ -61,11 +61,11 @@ pub(crate) fn fixture() -> impl Widget {
             ));
         }
         col()
-            .style(Style {
-                font_family: Some(vec![Family::Sans]),
-                font_size: Some(18.),
-                ..column().padding(Edges::all(24.))
-            })
+            .style(
+                (column().padding(Edges::all(24.)))
+                    .font_family(vec![Family::Sans])
+                    .font_size(18.),
+            )
             .fill((
                 text().content("Native combobox and typeahead"),
                 button()
@@ -131,10 +131,10 @@ pub(crate) fn fixture() -> impl Widget {
                     }),
                 view()
                     .role(Role::Listbox)
-                    .style(Style {
-                        background: Some(Color(245, 245, 245, 255)),
-                        ..column().width(Length::Px(280.)).padding(Edges::all(4.))
-                    })
+                    .style(
+                        (column().width(Length::Px(280.)).padding(Edges::all(4.)))
+                            .background(Color(245, 245, 245, 255)),
+                    )
                     .semantics(open.map(move |open| {
                         Some(Box::new(Semantics {
                             id: Some(name("choice-options")),

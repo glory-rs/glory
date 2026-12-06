@@ -60,10 +60,8 @@ fn virtual_item_positions_use_logical_totals_and_focus_policy() {
 
 #[test]
 fn typed_background_color_does_not_emit_a_resetting_shorthand() {
-    let style = glory_render::style::Style {
-        background: Some(glory_render::style::Color(1, 2, 3, 255)),
-        ..Default::default()
-    };
+    let style =
+        glory_render::style::Style::new().background(glory_render::style::Color(1, 2, 3, 255));
     let html = glory_ssr::render(view().class("background").style(style)).unwrap();
     assert!(html.contains("background-color:#010203ff;"));
     assert!(!html.contains("background:"));

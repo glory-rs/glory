@@ -124,7 +124,7 @@ pub fn translation_stage(stage: u8) -> Result {
         match stage {
             0 => app.scope().patch(
                 parent,
-                Patch::Style(Change::Set(Box::new(Style::new().display(Display::None)))),
+                Patch::Style(Change::Set(Style::new().display(Display::None))),
             ),
             1 => app.scope().patch(parent, Patch::Style(Change::Clear)),
             2 => app.scope().patch(

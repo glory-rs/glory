@@ -60,11 +60,14 @@ fn family(value: &Family) -> String {
     out
 }
 pub fn style(style: &Style) -> String {
+    if style.is_empty() {
+        return String::new();
+    }
     let mut out = String::new();
     let mut declaration = |name: &str, value: String| {
         write!(out, "{name}:{value};").expect("string write");
     };
-    if let Some(value) = style.pointer_events {
+    if let Some(value) = style.get_pointer_events() {
         declaration(
             "pointer-events",
             match value {
@@ -75,8 +78,8 @@ pub fn style(style: &Style) -> String {
         );
     }
     for (name, value) in [
-        ("grid-template-columns", style.grid_columns.as_ref()),
-        ("grid-template-rows", style.grid_rows.as_ref()),
+        ("grid-template-columns", style.get_grid_columns()),
+        ("grid-template-rows", style.get_grid_rows()),
     ] {
         if let Some(value) = value {
             declaration(
@@ -98,8 +101,8 @@ pub fn style(style: &Style) -> String {
         }
     }
     for (name, value) in [
-        ("grid-column", style.grid_column),
-        ("grid-row", style.grid_row),
+        ("grid-column", style.get_grid_column()),
+        ("grid-row", style.get_grid_row()),
     ] {
         if let Some(value) = value {
             declaration(
@@ -112,7 +115,7 @@ pub fn style(style: &Style) -> String {
             );
         }
     }
-    if let Some(value) = style.object_fit {
+    if let Some(value) = style.get_object_fit() {
         declaration(
             "object-fit",
             match value {
@@ -125,7 +128,7 @@ pub fn style(style: &Style) -> String {
             .into(),
         );
     }
-    if let Some(value) = style.aspect_ratio {
+    if let Some(value) = style.get_aspect_ratio() {
         declaration(
             "aspect-ratio",
             match value {
@@ -134,7 +137,7 @@ pub fn style(style: &Style) -> String {
             },
         );
     }
-    if let Some(value) = style.flex_wrap {
+    if let Some(value) = style.get_flex_wrap() {
         declaration(
             "flex-wrap",
             match value {
@@ -145,34 +148,34 @@ pub fn style(style: &Style) -> String {
         );
     }
     for (name, value) in [
-        ("width", style.width),
-        ("height", style.height),
-        ("min-width", style.min_width),
-        ("min-height", style.min_height),
+        ("width", style.get_width()),
+        ("height", style.get_height()),
+        ("min-width", style.get_min_width()),
+        ("min-height", style.get_min_height()),
     ] {
         if let Some(value) = value {
             declaration(name, length(value));
         }
     }
     for (name, value) in [
-        ("max-width", style.max_width),
-        ("max-height", style.max_height),
+        ("max-width", style.get_max_width()),
+        ("max-height", style.get_max_height()),
     ] {
         if let Some(value) = value {
             declaration(name, limit(value));
         }
     }
     for (name, value) in [
-        ("top", style.top),
-        ("left", style.left),
-        ("right", style.right),
-        ("bottom", style.bottom),
+        ("top", style.get_top()),
+        ("left", style.get_left()),
+        ("right", style.get_right()),
+        ("bottom", style.get_bottom()),
     ] {
         if let Some(value) = value {
             declaration(name, length(value));
         }
     }
-    if let Some(value) = style.position {
+    if let Some(value) = style.get_position() {
         declaration(
             "position",
             match value {
@@ -185,8 +188,8 @@ pub fn style(style: &Style) -> String {
             .into(),
         );
     }
-    if let Some(value) = style.display
-        && (style.line_clamp.is_none() || value == Display::None)
+    if let Some(value) = style.get_display()
+        && (style.get_line_clamp().is_none() || value == Display::None)
     {
         declaration(
             "display",
@@ -200,7 +203,7 @@ pub fn style(style: &Style) -> String {
             .into(),
         );
     }
-    if let Some(value) = style.flex_direction {
+    if let Some(value) = style.get_flex_direction() {
         declaration(
             "flex-direction",
             match value {
@@ -211,20 +214,20 @@ pub fn style(style: &Style) -> String {
         );
     }
     for (name, value) in [
-        ("gap", style.gap),
-        ("font-size", style.font_size),
-        ("line-height", style.line_height),
-        ("letter-spacing", style.letter_spacing),
-        ("border-radius", style.radius),
+        ("gap", style.get_gap()),
+        ("font-size", style.get_font_size()),
+        ("line-height", style.get_line_height()),
+        ("letter-spacing", style.get_letter_spacing()),
+        ("border-radius", style.get_radius()),
     ] {
         if let Some(value) = value {
             declaration(name, format!("{value}px"));
         }
     }
     for (name, value) in [
-        ("padding", style.padding),
-        ("margin", style.margin),
-        ("border-width", style.border_width),
+        ("padding", style.get_padding()),
+        ("margin", style.get_margin()),
+        ("border-width", style.get_border_width()),
     ] {
         if let Some(value) = value {
             declaration(
@@ -237,10 +240,10 @@ pub fn style(style: &Style) -> String {
         }
     }
     for (name, value) in [
-        ("flex-grow", style.grow),
-        ("flex-shrink", style.shrink),
-        ("font-weight", style.font_weight),
-        ("opacity", style.opacity),
+        ("flex-grow", style.get_grow()),
+        ("flex-shrink", style.get_shrink()),
+        ("font-weight", style.get_font_weight()),
+        ("opacity", style.get_opacity()),
     ] {
         if let Some(value) = value {
             declaration(name, value.to_string());
@@ -249,21 +252,21 @@ pub fn style(style: &Style) -> String {
     for (name, value) in [
         (
             "color",
-            if style.text_gradient.is_some() {
+            if style.get_text_gradient().is_some() {
                 None
             } else {
-                style.color
+                style.get_color()
             },
         ),
-        ("background-color", style.background),
-        ("border-color", style.border_color),
+        ("background-color", style.get_background()),
+        ("border-color", style.get_border_color()),
     ] {
         if let Some(value) = value {
             declaration(name, color(value));
         }
     }
-    if let Some(value) = &style.background_image
-        && style.text_gradient.is_none()
+    if let Some(value) = &style.get_background_image()
+        && style.get_text_gradient().is_none()
     {
         declaration(
             "background-image",
@@ -279,7 +282,7 @@ pub fn style(style: &Style) -> String {
             ),
         );
     }
-    if let Some(value) = &style.text_gradient {
+    if let Some(value) = &style.get_text_gradient() {
         declaration(
             "background-image",
             format!(
@@ -297,13 +300,13 @@ pub fn style(style: &Style) -> String {
         declaration("-webkit-background-clip", "text".into());
         declaration("color", "transparent".into());
     }
-    if let Some(value) = &style.font_family {
+    if let Some(value) = &style.get_font_family() {
         declaration(
             "font-family",
             value.iter().map(family).collect::<Vec<_>>().join(","),
         );
     }
-    if let Some(value) = style.field_sizing {
+    if let Some(value) = style.get_field_sizing() {
         declaration(
             "field-sizing",
             match value {
@@ -313,7 +316,7 @@ pub fn style(style: &Style) -> String {
             .into(),
         );
     }
-    if let Some(value) = style.text_overflow {
+    if let Some(value) = style.get_text_overflow() {
         declaration(
             "text-overflow",
             match value {
@@ -323,15 +326,15 @@ pub fn style(style: &Style) -> String {
             .into(),
         );
     }
-    if let Some(value) = style.line_clamp {
-        if style.display != Some(Display::None) {
+    if let Some(value) = style.get_line_clamp() {
+        if style.get_display() != Some(Display::None) {
             declaration("display", "-webkit-box".into());
         }
         declaration("-webkit-box-orient", "vertical".into());
         declaration("-webkit-line-clamp", value.to_string());
         declaration("overflow", "hidden".into());
     }
-    if let Some(value) = style.white_space {
+    if let Some(value) = style.get_white_space() {
         declaration(
             "white-space",
             match value {
@@ -343,7 +346,7 @@ pub fn style(style: &Style) -> String {
             .into(),
         );
     }
-    if let Some(value) = style.border_style {
+    if let Some(value) = style.get_border_style() {
         declaration(
             "border-style",
             match value {
@@ -355,7 +358,7 @@ pub fn style(style: &Style) -> String {
             .into(),
         );
     }
-    if let Some(side) = style.caption_side {
+    if let Some(side) = style.get_caption_side() {
         declaration(
             "caption-side",
             match side {
@@ -365,10 +368,10 @@ pub fn style(style: &Style) -> String {
             .into(),
         );
     }
-    if style.line_clamp.is_none() {
+    if style.get_line_clamp().is_none() {
         for (name, value) in [
-            ("overflow-x", style.overflow_x),
-            ("overflow-y", style.overflow_y),
+            ("overflow-x", style.get_overflow_x()),
+            ("overflow-y", style.get_overflow_y()),
         ] {
             if let Some(value) = value {
                 declaration(
@@ -385,7 +388,7 @@ pub fn style(style: &Style) -> String {
             }
         }
     }
-    if let Some(value) = style.align {
+    if let Some(value) = style.get_align() {
         declaration(
             "align-items",
             match value {
@@ -397,13 +400,13 @@ pub fn style(style: &Style) -> String {
             .into(),
         );
     }
-    if let Some(value) = style.scroll_anchor {
+    if let Some(value) = style.get_scroll_anchor() {
         declaration(
             "overflow-anchor",
             if value { "auto" } else { "none" }.into(),
         );
     }
-    if let Some(value) = style.justify {
+    if let Some(value) = style.get_justify() {
         declaration(
             "justify-content",
             match value {
@@ -417,7 +420,7 @@ pub fn style(style: &Style) -> String {
             .into(),
         );
     }
-    if let Some(shadow) = style.box_shadow {
+    if let Some(shadow) = style.get_box_shadow() {
         declaration(
             "box-shadow",
             match shadow {

@@ -17,9 +17,14 @@ pub(super) fn check(
     }
     #[cfg(feature = "paint")]
     {
+        let next_style;
         let style = match patch {
-            Some(glory_render::Patch::Style(glory_render::Change::Set(style))) => style.as_ref(),
+            Some(glory_render::Patch::Style(glory_render::Change::Set(style))) => style,
             Some(glory_render::Patch::Style(glory_render::Change::Clear)) => return Ok(()),
+            Some(glory_render::Patch::StyleProp(style_patch)) => {
+                next_style = node.style.clone().with_patch(style_patch.clone());
+                &next_style
+            }
             Some(_) => return Ok(()),
             None => node.style,
         };
@@ -27,18 +32,18 @@ pub(super) fn check(
         // places the recording at the content origin. Until that callback has
         // a separate content size, reject these independent typed declarations.
         if style
-            .padding
+            .get_padding()
             .is_some_and(|edges| edges != glory_render::style::Edges::all(0.0))
         {
             return Err(Error::Unsupported("Apace graphic padding"));
         }
         if style
-            .border_width
+            .get_border_width()
             .is_some_and(|edges| edges != glory_render::style::Edges::all(0.0))
         {
             return Err(Error::Unsupported("Apace graphic border widths"));
         }
-        if style.object_fit.is_some() {
+        if style.get_object_fit().is_some() {
             return Err(Error::Unsupported("Apace graphic object fit"));
         }
         Ok(())
