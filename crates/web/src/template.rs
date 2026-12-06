@@ -47,31 +47,40 @@ fn error(value: impl std::fmt::Display) -> Error {
 }
 type Handler = Rc<RefCell<Box<dyn FnMut()>>>;
 // Sparse-only apps do not retain a semantic renderer's methods or drop graph.
-trait Island {
+trait SharedIslandSession {
     fn stop_input(&self);
     fn needs_flush(&self) -> bool;
     fn needs_presentation(&self) -> bool;
     fn flush(&self) -> Result<()>;
+    fn as_any(&self) -> &dyn std::any::Any;
 }
-impl Island for crate::WebApp {
+impl SharedIslandSession for crate::browser::SharedIslandHost {
     fn stop_input(&self) {
         self.stop_host_input();
     }
     fn needs_flush(&self) -> bool {
-        self.app().scope().is_alive() && crate::WebApp::needs_flush(self)
+        crate::browser::SharedIslandHost::needs_flush(self)
     }
     fn needs_presentation(&self) -> bool {
-        self.app().scope().is_alive() && self.app().has_pending_presentation()
+        crate::browser::SharedIslandHost::needs_presentation(self)
     }
     fn flush(&self) -> Result<()> {
-        if self.app().scope().is_alive() {
-            crate::WebApp::flush(self).map_err(error)?;
-        }
-        Ok(())
+        crate::browser::SharedIslandHost::flush(self).map_err(error)
+    }
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
     }
 }
-type PendingWidget =
-    Box<dyn FnOnce(web_sys::Element, Rc<Runtime>, InstanceId) -> Result<Rc<dyn Island>>>;
+type IslandGuard = Box<dyn std::any::Any>;
+type PendingWidget = Box<
+    dyn FnOnce(
+        web_sys::Element,
+        &web_sys::Element,
+        &RefCell<Option<Rc<dyn SharedIslandSession>>>,
+        Rc<Runtime>,
+        InstanceId,
+    ) -> Result<IslandGuard>,
+>;
 struct Record {
     template: Arc<Compiled>,
     owner: InstanceId,
@@ -119,6 +128,7 @@ struct State {
     runtime: Rc<Runtime>,
     bridge: Rc<Bridge>,
     scope: Rc<Scope>,
+    host_root: web_sys::Element,
     host: JsValue,
     ingress: RefCell<Option<Closure<dyn FnMut(u32, u32)>>>,
     pending: Cell<bool>,
@@ -126,7 +136,8 @@ struct State {
     fault: RefCell<Option<Error>>,
     events: RefCell<VecDeque<(u32, u16)>>,
     records: RefCell<HashMap<u32, Record>>,
-    widgets: RefCell<BTreeMap<u32, Rc<dyn Island>>>,
+    shared_host: RefCell<Option<Rc<dyn SharedIslandSession>>>,
+    widgets: RefCell<BTreeMap<u32, IslandGuard>>,
     island_flushes: Cell<u64>,
     pending_widgets: RefCell<HashMap<u32, PendingWidget>>,
     owners: RefCell<HashMap<InstanceId, u32>>,
@@ -213,6 +224,7 @@ impl App {
             runtime,
             bridge: bridge.clone(),
             scope,
+            host_root: root,
             host,
             ingress: RefCell::new(Some(ingress)),
             pending: Cell::new(false),
@@ -220,6 +232,7 @@ impl App {
             fault: RefCell::new(None),
             events: RefCell::new(VecDeque::new()),
             records: RefCell::new(HashMap::new()),
+            shared_host: RefCell::new(None),
             widgets: RefCell::new(BTreeMap::new()),
             island_flushes: Cell::new(0),
             pending_widgets: RefCell::new(HashMap::new()),
@@ -285,10 +298,27 @@ impl App {
         let instance = self.mount(owner, &ISLAND)?;
         self.0.pending_widgets.borrow_mut().insert(
             instance.id,
-            Box::new(move |root, runtime, owner| {
-                crate::browser::launch_in_runtime(root, runtime, owner, widget)
-                    .map(|app| Rc::new(app) as Rc<dyn Island>)
-                    .map_err(error)
+            Box::new(move |root, host_root, shared_host, runtime, root_owner| {
+                let host = if let Some(existing) = shared_host.borrow().clone() {
+                    existing
+                } else {
+                    let created: Rc<dyn SharedIslandSession> = Rc::new(
+                        crate::browser::SharedIslandHost::new(
+                            host_root.clone(),
+                            runtime,
+                            root_owner,
+                        )
+                        .map_err(error)?,
+                    );
+                    *shared_host.borrow_mut() = Some(created.clone());
+                    created
+                };
+                let concrete = host
+                    .as_any()
+                    .downcast_ref::<crate::browser::SharedIslandHost>()
+                    .ok_or_else(|| error("shared island host type mismatch"))?;
+                let mounted = concrete.mount_slot(root, widget).map_err(error)?;
+                Ok(Box::new(mounted) as IslandGuard)
             }),
         );
         Ok(instance)
@@ -325,9 +355,8 @@ impl State {
         *self.fault.borrow_mut() = Some(e);
         // Keep the committed DOM prefix until close, but revoke autonomous
         // island input just as the template ingress is revoked on fault.
-        let islands: Vec<_> = self.widgets.borrow().values().cloned().collect();
-        for island in islands {
-            island.stop_input();
+        if let Some(host) = self.shared_host.borrow().clone() {
+            host.stop_input();
         }
     }
     fn schedule(self: &Rc<Self>) {
@@ -525,12 +554,16 @@ impl State {
             }
         }
         self.runtime.flush().map_err(error)?;
-        if self.widgets.borrow().is_empty() && self.pending_widgets.borrow().is_empty() {
+        if self.widgets.borrow().is_empty()
+            && self.pending_widgets.borrow().is_empty()
+            && self.shared_host.borrow().is_none()
+        {
             return self.flush_host();
         }
         self.flush_host()?;
         // Only actual Widget islands enter these indices; raw-row updates
-        // never scan the template instance table.
+        // never scan the template instance table. All islands inside one
+        // display::App share a single underlying semantic WebApp host session.
         loop {
             let mut pending: Vec<_> = self.pending_widgets.borrow_mut().drain().collect();
             if pending.is_empty() {
@@ -545,7 +578,13 @@ impl State {
                 let root = child_container(&self.host, id, 0).map_err(backend)?;
                 root.set_attribute("style", "display:contents")
                     .map_err(backend)?;
-                let guard = build(root, self.runtime.clone(), owner)?;
+                let guard = build(
+                    root,
+                    &self.host_root,
+                    &self.shared_host,
+                    self.runtime.clone(),
+                    self.scope.id(),
+                )?;
                 self.check()?;
                 if owner.is_alive() && self.records.borrow().contains_key(&id) {
                     self.widgets.borrow_mut().insert(id, guard);
@@ -553,35 +592,23 @@ impl State {
             }
             self.flush_host()?;
         }
-        // Keep deterministic ID order without sorting or cloning idle islands.
-        // Readiness is O(live islands); only pending presentations/host turns
-        // enter the snapshot, so retirement/reentry cannot invalidate iteration.
         for pass in 0..glory_ui::App::DEFAULT_SETTLE_PASSES {
-            let widgets: Vec<_> = self
-                .widgets
-                .borrow()
-                .values()
-                .filter(|widget| {
-                    if pass == 0 {
-                        widget.needs_flush()
-                    } else {
-                        widget.needs_presentation()
-                    }
-                })
-                .cloned()
-                .collect();
-            if widgets.is_empty() {
+            let host = self.shared_host.borrow().clone();
+            let Some(host) = host else {
+                break;
+            };
+            let needs = if pass == 0 {
+                host.needs_flush()
+            } else {
+                host.needs_presentation()
+            };
+            if !needs {
                 break;
             }
-            for widget in widgets {
-                self.check()?;
-                self.island_flushes
-                    .set(self.island_flushes.get().saturating_add(1));
-                widget.flush()?;
-            }
-            // A host event can dirty an island that was idle at the snapshot.
-            // Commit that presentation before returning. An outstanding RAF
-            // is considered only on the first pass; it is not another input.
+            self.check()?;
+            self.island_flushes
+                .set(self.island_flushes.get().saturating_add(1));
+            host.flush()?;
             if pass + 1 == glory_ui::App::DEFAULT_SETTLE_PASSES {
                 self.bridge.wake();
             }
@@ -709,8 +736,10 @@ impl State {
         drop(records);
         let pending = std::mem::take(&mut *self.pending_widgets.borrow_mut());
         let widgets = std::mem::take(&mut *self.widgets.borrow_mut());
+        let shared_host = self.shared_host.borrow_mut().take();
         drop(pending);
         drop(widgets);
+        drop(shared_host);
         self.owners.borrow_mut().clear();
         drop(std::mem::take(&mut *self.commands.borrow_mut()));
         drop(std::mem::take(&mut *self.texts.borrow_mut()));

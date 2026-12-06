@@ -708,31 +708,107 @@ pub fn launch_with<W: Widget>(
     guard.app.mount_with(|| factory(guard.app.scope()))?;
     Ok(guard)
 }
-pub(crate) fn launch_in_runtime(
-    root: Element,
-    runtime: Rc<glory_core::Runtime>,
-    parent: glory_core::InstanceId,
-    widget: impl Widget,
-) -> glory_ui::Result<WebApp> {
-    if root.has_child_nodes() || root.has_attribute("data-gly-app") {
-        return Err(Error::InvalidProps("web mount requires an empty, unclaimed element").into());
+/// Single semantic WebApp session shared across all semantic widget islands
+/// mounted inside one `display::App`.
+pub(crate) struct SharedIslandHost {
+    web: WebApp,
+    dom: Rc<Dom>,
+}
+
+pub(crate) struct MountedIsland {
+    _child: glory_ui::Mounted,
+    _child_scope: glory_ui::Scope,
+    _slot: glory_ui::Mounted,
+}
+
+impl SharedIslandHost {
+    pub(crate) fn new(
+        host_root: Element,
+        runtime: Rc<glory_core::Runtime>,
+        parent: glory_core::InstanceId,
+    ) -> glory_ui::Result<Self> {
+        if host_root.has_attribute("data-gly-app") {
+            return Err(Error::InvalidProps("web mount requires an unclaimed host element").into());
+        }
+        let document = host_root
+            .owner_document()
+            .ok_or(Error::Unsupported("mount has no document"))?;
+        let window = document
+            .default_view()
+            .ok_or(Error::Unsupported("document has no window"))?;
+        base_style(&document)?;
+        let frame = Frame::new(window);
+        let dom = Dom::new(document, host_root, frame.clone(), dom::RootKind::Island)?;
+        let app = Rc::new(App::in_owner(runtime, parent, |id| {
+            Renderer::new(id, dom.clone())
+        })?);
+        frame.attach(&app);
+        Ok(Self {
+            web: WebApp { app, frame },
+            dom,
+        })
     }
-    let document = root
-        .owner_document()
-        .ok_or(Error::Unsupported("mount has no document"))?;
-    let window = document
-        .default_view()
-        .ok_or(Error::Unsupported("document has no window"))?;
-    base_style(&document)?;
-    let frame = Frame::new(window);
-    let dom = Dom::new(document, root, frame.clone(), dom::RootKind::Island)?;
-    let app = Rc::new(App::in_owner(runtime, parent, |id| {
-        Renderer::new(id, dom.clone())
-    })?);
-    frame.attach(&app);
-    let guard = WebApp { app, frame };
-    guard.app.mount(widget)?;
-    Ok(guard)
+
+    pub(crate) fn mount_slot(
+        &self,
+        root: Element,
+        widget: impl Widget,
+    ) -> glory_ui::Result<MountedIsland> {
+        if root.has_child_nodes()
+            || root.has_attribute("data-gly-app")
+            || root.has_attribute("data-gly-island")
+        {
+            return Err(
+                Error::InvalidProps("web mount requires an empty, unclaimed element").into(),
+            );
+        }
+        // Create the boxless Group wrapper alone first so no construction-time
+        // query barrier can flush before the island container is registered.
+        let slot = self.web.app.scope().mount_with(glory_ui::group)?;
+        let slot_id = *slot
+            .roots()
+            .first()
+            .ok_or(Error::InvalidPlacement("island root missing"))?;
+        self.dom.register_slot_root(slot_id, root)?;
+        let child_result = (|| -> glory_ui::Result<(glory_ui::Mounted, glory_ui::Scope)> {
+            let child_scope = slot.scope().child_in(slot_id)?;
+            let child = child_scope.mount_with(move || widget)?;
+            self.web.app.flush()?;
+            Ok((child, child_scope))
+        })();
+        match child_result {
+            Ok((child, child_scope)) => Ok(MountedIsland {
+                _child: child,
+                _child_scope: child_scope,
+                _slot: slot,
+            }),
+            Err(err) => {
+                drop(slot);
+                let _ = self.web.app.flush();
+                self.dom.unregister_slot_root(slot_id);
+                Err(err)
+            }
+        }
+    }
+
+    pub(crate) fn stop_host_input(&self) {
+        self.web.stop_host_input();
+    }
+
+    pub(crate) fn needs_flush(&self) -> bool {
+        self.web.app.scope().is_alive() && self.web.needs_flush()
+    }
+
+    pub(crate) fn needs_presentation(&self) -> bool {
+        self.web.app.scope().is_alive() && self.web.app.has_pending_presentation()
+    }
+
+    pub(crate) fn flush(&self) -> glory_ui::Result {
+        if self.web.app.scope().is_alive() {
+            self.web.flush()?;
+        }
+        Ok(())
+    }
 }
 fn base_style(document: &web_sys::Document) -> Result<(), Error> {
     if document

@@ -334,6 +334,7 @@ pub(super) struct Dom {
     pub suppress_click: Cell<bool>,
     pub document: Document,
     pub root: Element,
+    slot_roots: RefCell<glory_render::NodeMap<Element>>,
     pub frame: Rc<Frame>,
     pub entries: RefCell<glory_render::NodeMap<Rc<Entry>>>,
     pub display_queue: Rc<glory_html::display::Queue>,
@@ -366,6 +367,7 @@ impl Dom {
             RootKind::Standalone => Some(document_layers.reserve_standalone()?),
             RootKind::Island => None,
         };
+        let owned = matches!(kind, RootKind::Standalone);
         let error = root.set_attribute("data-gly-app", "").err().map(backend);
         let files = super::files::Files::new(&document)?;
         let dom = Rc::new(Self {
@@ -389,6 +391,7 @@ impl Dom {
             suppress_click: Cell::new(false),
             document,
             root,
+            slot_roots: RefCell::new(glory_render::NodeMap::default()),
             frame,
             entries: RefCell::new(glory_render::NodeMap::default()),
             display_queue: Rc::new(glory_html::display::Queue::default()),
@@ -403,7 +406,7 @@ impl Dom {
             cleared: Cell::new(false),
             staging: Cell::new(false),
             live: Cell::new(true),
-            owned: Cell::new(true),
+            owned: Cell::new(owned),
             hold_actions: Cell::new(false),
             listeners: RefCell::new(BTreeMap::new()),
             actions: RefCell::new(Vec::new()),
@@ -411,6 +414,24 @@ impl Dom {
         });
         document_layers.register(&dom);
         Ok(dom)
+    }
+    pub(super) fn register_slot_root(&self, id: NodeId, root: Element) -> Result<(), Error> {
+        if root.has_child_nodes()
+            || root.has_attribute("data-gly-app")
+            || root.has_attribute("data-gly-island")
+        {
+            return Err(Error::InvalidProps(
+                "web mount requires an empty, unclaimed element",
+            ));
+        }
+        root.set_attribute("data-gly-island", "").map_err(backend)?;
+        self.slot_roots.borrow_mut().insert(id, root);
+        Ok(())
+    }
+    pub(super) fn unregister_slot_root(&self, id: NodeId) {
+        if let Some(root) = self.slot_roots.borrow_mut().remove(&id) {
+            let _ = root.remove_attribute("data-gly-island");
+        }
     }
     pub fn entry(&self, id: NodeId) -> Result<Rc<Entry>, Error> {
         self.entries
@@ -893,6 +914,8 @@ impl Dom {
             } else {
                 return Err(Error::InvalidProps("node has no HTML child slot"));
             }
+        } else if let Some(slot_root) = self.slot_roots.borrow().get(&id).cloned() {
+            (slot_root.into(), None)
         } else {
             (self.root.clone().into(), self.root_end.borrow().clone())
         };
@@ -1028,6 +1051,7 @@ impl Dom {
             let mut sizes = self.sizes.borrow_mut();
             for id in &subtree {
                 sizes.remove(id);
+                self.unregister_slot_root(*id);
                 self.images.borrow_mut().retire(*id);
                 self.clipboards.borrow_mut().retire(*id);
                 self.collapses.borrow_mut().retire(*id);
@@ -1116,6 +1140,7 @@ impl Dom {
         self.inputs.borrow_mut().clear();
         self.images.borrow_mut().clear();
         self.clipboards.borrow_mut().clear();
+        let slot_roots = std::mem::take(&mut *self.slot_roots.borrow_mut());
         // Root is claimed exclusively. Clear ranges even after a failed prefix.
         if self.owned.get() {
             self.root.set_text_content(None);
@@ -1128,6 +1153,10 @@ impl Dom {
                     }
                 }
             }
+        }
+        for slot_root in slot_roots.values() {
+            slot_root.set_text_content(None);
+            let _ = slot_root.remove_attribute("data-gly-island");
         }
         let _ = self.root.remove_attribute("data-gly-app");
         drop(entries);
