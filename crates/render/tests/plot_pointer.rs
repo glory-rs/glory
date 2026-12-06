@@ -21,7 +21,7 @@ fn add(memory: &mut Memory, ids: &mut NodeIds, parent: Option<NodeId>) -> NodeId
         .apply(&[
             Mutation::Create {
                 id,
-                node: Box::new(Descriptor::new(Props::View)),
+                node: std::rc::Rc::new(Descriptor::new(Props::View)),
             },
             Mutation::Place {
                 id,

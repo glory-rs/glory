@@ -48,7 +48,7 @@ fn pipelined_batches_stream_within_window_enforce_fifo_acks_and_share_byte_budge
         .apply(&[
             Mutation::Create {
                 id: node,
-                node: Box::new(Descriptor::new(Props::Text(TextProps {
+                node: std::rc::Rc::new(Descriptor::new(Props::Text(TextProps {
                     content: "step-0".into(),
                     ..Default::default()
                 }))),
@@ -167,7 +167,7 @@ fn pipelined_in_flight_bytes_count_against_total_pending_command_budget() {
     renderer
         .apply(&[Mutation::Create {
             id: a,
-            node: Box::new(Descriptor::new(Props::Text(TextProps {
+            node: std::rc::Rc::new(Descriptor::new(Props::Text(TextProps {
                 content: chunk.clone(),
                 ..Default::default()
             }))),
@@ -184,7 +184,7 @@ fn pipelined_in_flight_bytes_count_against_total_pending_command_budget() {
         renderer
             .apply(&[Mutation::Create {
                 id: b,
-                node: Box::new(Descriptor::new(Props::Text(TextProps {
+                node: std::rc::Rc::new(Descriptor::new(Props::Text(TextProps {
                     content: chunk,
                     ..Default::default()
                 }))),

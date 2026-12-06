@@ -46,7 +46,7 @@ fn configuration_guard_revokes_only_on_committed_change_and_never_reuses_request
     tree.apply(&[
         Mutation::Create {
             id,
-            node: Box::new(Descriptor::new(Props::File(FileProps::default()))),
+            node: std::rc::Rc::new(Descriptor::new(Props::File(FileProps::default()))),
         },
         Mutation::Place {
             id,
@@ -123,11 +123,11 @@ fn document_identity_target_lifetime_inert_disabled_and_clear_have_explicit_boun
     tree.apply(&[
         Mutation::Create {
             id: parent,
-            node: Box::new(Descriptor::new(Props::View)),
+            node: std::rc::Rc::new(Descriptor::new(Props::View)),
         },
         Mutation::Create {
             id,
-            node: Box::new(Descriptor::new(Props::File(FileProps::default()))),
+            node: std::rc::Rc::new(Descriptor::new(Props::File(FileProps::default()))),
         },
         Mutation::Place {
             id: parent,
@@ -182,7 +182,7 @@ fn disabling_selection_keeps_selected_file_queries_but_blocks_picker_and_removal
     tree.apply(&[
         Mutation::Create {
             id,
-            node: Box::new(Descriptor::new(Props::File(FileProps {
+            node: std::rc::Rc::new(Descriptor::new(Props::File(FileProps {
                 configuration: FileConfig {
                     preview: Some(Default::default()),
                     ..Default::default()
@@ -241,7 +241,7 @@ fn adoption_is_fresh_lifetime_only_and_reuses_neither_picker_requests_nor_retire
     tree.apply(&[
         Mutation::Create {
             id,
-            node: Box::new(Descriptor::new(Props::File(FileProps::default()))),
+            node: std::rc::Rc::new(Descriptor::new(Props::File(FileProps::default()))),
         },
         Mutation::Place {
             id,

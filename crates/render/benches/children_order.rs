@@ -10,7 +10,7 @@ fn run(count: usize, scenario: &str) -> u128 {
     let parent = ids.allocate();
     tree.apply(&[Mutation::Create {
         id: parent,
-        node: Box::new(Descriptor::new(Props::View)),
+        node: std::rc::Rc::new(Descriptor::new(Props::View)),
     }])
     .unwrap();
     let original: Vec<_> = (0..count).map(|_| ids.allocate()).collect();
@@ -18,7 +18,7 @@ fn run(count: usize, scenario: &str) -> u128 {
         tree.apply(&[
             Mutation::Create {
                 id,
-                node: Box::new(Descriptor::new(Props::View)),
+                node: std::rc::Rc::new(Descriptor::new(Props::View)),
             },
             Mutation::Place {
                 id,
@@ -36,7 +36,7 @@ fn run(count: usize, scenario: &str) -> u128 {
             for &id in &incoming {
                 tree.apply(&[Mutation::Create {
                     id,
-                    node: Box::new(Descriptor::new(Props::View)),
+                    node: std::rc::Rc::new(Descriptor::new(Props::View)),
                 }])
                 .unwrap();
                 commands.push(Mutation::Place {

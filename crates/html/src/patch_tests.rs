@@ -27,7 +27,7 @@ fn unsafe_link_targets_never_reach_html_edits_and_safe_updates_recover() {
             .apply(
                 &[Mutation::Create {
                     id,
-                    node: Box::new(link("javascript:alert(1)"))
+                    node: std::rc::Rc::new(link("javascript:alert(1)"))
                 }],
                 &mut sink
             )
@@ -39,7 +39,7 @@ fn unsafe_link_targets_never_reach_html_edits_and_safe_updates_recover() {
             &[
                 Mutation::Create {
                     id,
-                    node: Box::new(link("/safe")),
+                    node: std::rc::Rc::new(link("/safe")),
                 },
                 Mutation::Place {
                     id,
@@ -1373,7 +1373,7 @@ fn every_field_delta_matches_full_shape_difference_including_resets_and_normaliz
                             } else {
                                 Mutation::Create {
                                     id,
-                                    node: Box::new(base.clone()),
+                                    node: std::rc::Rc::new(base.clone()),
                                 }
                             },
                             Mutation::Place {
@@ -1442,7 +1442,7 @@ fn mapper_metadata_keeps_large_unrelated_payloads_and_emits_no_value_property() 
                 &[
                     Mutation::Create {
                         id,
-                        node: Box::new(Descriptor::new(props)),
+                        node: std::rc::Rc::new(Descriptor::new(props)),
                     },
                     Mutation::Place {
                         id,

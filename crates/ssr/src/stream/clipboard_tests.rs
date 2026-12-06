@@ -25,7 +25,7 @@ fn stream_private_renderer_refuses_clipboard_actions_and_nonphysical_source_patc
     let nodes = [
         Mutation::Create {
             id,
-            node: Box::new(node),
+            node: std::rc::Rc::new(node),
         },
         Mutation::Place {
             id,

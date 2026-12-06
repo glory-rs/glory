@@ -56,7 +56,8 @@ fn memories_share_declaration_fields_but_never_editable_values_or_overrides() {
         Props::Input(p) => (p.value.clone(), p.revision, p.value.as_ptr()),
         _ => panic!(),
     };
-    assert_ne!(input(&staged).2, input(&committed).2);
+    // Initial immutable Props are shared lazily with the Plan declaration until edited.
+    assert_eq!(input(&staged).2, input(&committed).2);
     staged
         .apply(&[Mutation::Patch {
             id: ids[1],
@@ -66,6 +67,7 @@ fn memories_share_declaration_fields_but_never_editable_values_or_overrides() {
             },
         }])
         .unwrap();
+    assert_ne!(input(&staged).2, input(&committed).2);
     assert_eq!((input(&staged).0, input(&staged).1), ("changed".into(), 1));
     assert_eq!(
         (input(&committed).0, input(&committed).1),
@@ -328,7 +330,7 @@ fn plan_and_memory_enforce_identical_parent_and_ancestor_context_rules() {
         tree.apply(&[
             Mutation::Create {
                 id: parent_id,
-                node: Box::new(parent_desc),
+                node: std::rc::Rc::new(parent_desc),
             },
             Mutation::Place {
                 id: parent_id,
@@ -337,7 +339,7 @@ fn plan_and_memory_enforce_identical_parent_and_ancestor_context_rules() {
             },
             Mutation::Create {
                 id: child_id,
-                node: Box::new(child_desc),
+                node: std::rc::Rc::new(child_desc),
             },
         ])
         .unwrap();
@@ -366,7 +368,7 @@ fn plan_and_memory_enforce_identical_parent_and_ancestor_context_rules() {
     tree.apply(&[
         Mutation::Create {
             id: fs_id,
-            node: Box::new(fieldset),
+            node: std::rc::Rc::new(fieldset),
         },
         Mutation::Place {
             id: fs_id,

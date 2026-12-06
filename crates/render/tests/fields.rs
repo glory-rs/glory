@@ -32,7 +32,7 @@ fn field_state_targets_validate_and_failed_patches_roll_back() {
     let mut tree = Memory::new(runtime);
     tree.apply(&[Mutation::Create {
         id,
-        node: Box::new(Descriptor::new(Props::View)),
+        node: std::rc::Rc::new(Descriptor::new(Props::View)),
     }])
     .unwrap();
     let stats = tree.stats();
@@ -67,7 +67,7 @@ fn readonly_validates_revisions_before_discarding_edits_and_allows_program_write
     tree.apply(&[
         Mutation::Create {
             id,
-            node: Box::new(d),
+            node: std::rc::Rc::new(d),
         },
         Mutation::Place {
             id,
@@ -126,7 +126,7 @@ fn form_label_and_legend_have_finite_content_and_placement_rules() {
     tree.apply(&[
         Mutation::Create {
             id: label,
-            node: Box::new(d),
+            node: std::rc::Rc::new(d),
         },
         Mutation::Place {
             id: label,
@@ -135,7 +135,7 @@ fn form_label_and_legend_have_finite_content_and_placement_rules() {
         },
         Mutation::Create {
             id: input,
-            node: Box::new(Descriptor::new(Props::Input(InputProps::default()))),
+            node: std::rc::Rc::new(Descriptor::new(Props::Input(InputProps::default()))),
         },
     ])
     .unwrap();
@@ -155,7 +155,7 @@ fn form_label_and_legend_have_finite_content_and_placement_rules() {
     }));
     tree.apply(&[Mutation::Create {
         id: legend,
-        node: Box::new(d),
+        node: std::rc::Rc::new(d),
     }])
     .unwrap();
     assert!(
@@ -178,7 +178,7 @@ fn structural_form_patches_recheck_existing_children_and_roll_back() {
     tree.apply(&[
         Mutation::Create {
             id: parent,
-            node: Box::new(Descriptor::new(Props::View)),
+            node: std::rc::Rc::new(Descriptor::new(Props::View)),
         },
         Mutation::Place {
             id: parent,
@@ -187,7 +187,7 @@ fn structural_form_patches_recheck_existing_children_and_roll_back() {
         },
         Mutation::Create {
             id: child,
-            node: Box::new(Descriptor::new(Props::Input(InputProps::default()))),
+            node: std::rc::Rc::new(Descriptor::new(Props::Input(InputProps::default()))),
         },
         Mutation::Place {
             id: child,

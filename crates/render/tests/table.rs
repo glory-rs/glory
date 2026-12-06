@@ -59,7 +59,7 @@ fn create(tree: &mut Memory, ids: &mut NodeIds, part: DocumentPart) -> NodeId {
     let id = ids.allocate();
     tree.apply(&[Mutation::Create {
         id,
-        node: Box::new(self::part(part)),
+        node: std::rc::Rc::new(self::part(part)),
     }])
     .unwrap();
     id
@@ -91,7 +91,7 @@ fn table_parts_validate_nearest_boxed_parent_including_transparent_groups() {
     let group = ids.allocate();
     tree.apply(&[Mutation::Create {
         id: group,
-        node: Box::new(Descriptor::new(Props::Group)),
+        node: std::rc::Rc::new(Descriptor::new(Props::Group)),
     }])
     .unwrap();
     place(&mut tree, group, Some(row)).unwrap();

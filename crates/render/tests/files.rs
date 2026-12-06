@@ -32,7 +32,7 @@ fn file_configuration_live_guard_is_one_field_rollback_default_keep_and_prefix_s
     tree.apply(&[
         Mutation::Create {
             id,
-            node: Box::new(descriptor()),
+            node: std::rc::Rc::new(descriptor()),
         },
         Mutation::Place {
             id,
@@ -121,7 +121,7 @@ fn file_label_and_enabled_patch_do_not_detach_configuration_and_reject_invalid_l
     let mut tree = Memory::new(runtime);
     tree.apply(&[Mutation::Create {
         id,
-        node: Box::new(descriptor()),
+        node: std::rc::Rc::new(descriptor()),
     }])
     .unwrap();
     let pointer = match tree.node(id).unwrap().descriptor.view().props {
@@ -210,11 +210,11 @@ fn raw_revision_validation_and_construction_rules_match_live_file_guards() {
     tree.apply(&[
         Mutation::Create {
             id: button,
-            node: Box::new(Descriptor::new(Props::Button(ButtonProps::default()))),
+            node: std::rc::Rc::new(Descriptor::new(Props::Button(ButtonProps::default()))),
         },
         Mutation::Create {
             id: file,
-            node: Box::new(descriptor()),
+            node: std::rc::Rc::new(descriptor()),
         },
     ])
     .unwrap();

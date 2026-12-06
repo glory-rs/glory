@@ -57,7 +57,7 @@ fn nonphysical_clipboard_semantics_create_patch_clear_keep_match_full_shape_zero
                     &[
                         Mutation::Create {
                             id,
-                            node: Box::new(base.clone()),
+                            node: std::rc::Rc::new(base.clone()),
                         },
                         Mutation::Place {
                             id,
@@ -92,7 +92,7 @@ fn clipboard_revision_and_payload_reject_before_sink_and_preserve_accepted_prefi
         .apply(
             &[Mutation::Create {
                 id,
-                node: Box::new(node("original", 4)),
+                node: std::rc::Rc::new(node("original", 4)),
             }],
             &mut sink,
         )

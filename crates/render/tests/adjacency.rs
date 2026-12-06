@@ -20,7 +20,7 @@ fn adjacency_survives_moves_suspension_rejection_removal_and_identity_reuse() {
     for id in &nodes {
         tree.apply(&[Mutation::Create {
             id: *id,
-            node: Box::new(Descriptor::new(Props::View)),
+            node: std::rc::Rc::new(Descriptor::new(Props::View)),
         }])
         .unwrap();
         assert_eq!(tree.next_sibling(*id).unwrap(), None);
@@ -78,7 +78,7 @@ fn adjacency_survives_moves_suspension_rejection_removal_and_identity_reuse() {
     tree.apply(&[
         Mutation::Create {
             id: replacement,
-            node: Box::new(Descriptor::new(Props::View)),
+            node: std::rc::Rc::new(Descriptor::new(Props::View)),
         },
         Mutation::Place {
             id: replacement,
@@ -102,7 +102,7 @@ fn front_retirement_compaction_preserves_live_order_and_rejects_retired_generati
         tree.apply(&[
             Mutation::Create {
                 id: *id,
-                node: Box::new(Descriptor::new(Props::View)),
+                node: std::rc::Rc::new(Descriptor::new(Props::View)),
             },
             Mutation::Place {
                 id: *id,
@@ -125,7 +125,7 @@ fn front_retirement_compaction_preserves_live_order_and_rejects_retired_generati
     tree.apply(&[
         Mutation::Create {
             id: fresh,
-            node: Box::new(Descriptor::new(Props::View)),
+            node: std::rc::Rc::new(Descriptor::new(Props::View)),
         },
         Mutation::Place {
             id: fresh,

@@ -48,7 +48,7 @@ fn direction_language_keep_set_clear_match_full_shape_difference_without_control
                 &[
                     Mutation::Create {
                         id,
-                        node: Box::new(base.clone()),
+                        node: std::rc::Rc::new(base.clone()),
                     },
                     Mutation::Place {
                         id,

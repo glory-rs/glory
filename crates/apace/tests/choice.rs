@@ -60,7 +60,7 @@ fn combobox_kinds_and_options_admit_through_preflight_and_direct_apply_with_shar
             .apply(&[
                 Mutation::Create {
                     id: trigger,
-                    node: Box::new(d),
+                    node: std::rc::Rc::new(d),
                 },
                 Mutation::Place {
                     id: trigger,
@@ -69,7 +69,7 @@ fn combobox_kinds_and_options_admit_through_preflight_and_direct_apply_with_shar
                 },
                 Mutation::Create {
                     id: panel,
-                    node: Box::new(box_node),
+                    node: std::rc::Rc::new(box_node),
                 },
                 Mutation::Place {
                     id: panel,
@@ -78,7 +78,7 @@ fn combobox_kinds_and_options_admit_through_preflight_and_direct_apply_with_shar
                 },
                 Mutation::Create {
                     id: option,
-                    node: Box::new(item),
+                    node: std::rc::Rc::new(item),
                 },
                 Mutation::Place {
                     id: option,

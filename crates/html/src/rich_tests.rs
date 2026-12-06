@@ -91,7 +91,7 @@ fn every_rich_field_and_reset_matches_full_shape_oracle() {
                         &[
                             Mutation::Create {
                                 id,
-                                node: Box::new(base.clone()),
+                                node: std::rc::Rc::new(base.clone()),
                             },
                             Mutation::Place {
                                 id,
@@ -163,7 +163,7 @@ fn rich_contextual_shape_and_serialization_follow_current_fieldset_ancestry() {
     tree.apply(&[
         Mutation::Create {
             id: fieldset,
-            node: Box::new(parent),
+            node: std::rc::Rc::new(parent),
         },
         Mutation::Place {
             id: fieldset,
@@ -172,7 +172,7 @@ fn rich_contextual_shape_and_serialization_follow_current_fieldset_ancestry() {
         },
         Mutation::Create {
             id: editor,
-            node: Box::new(descriptor),
+            node: std::rc::Rc::new(descriptor),
         },
         Mutation::Place {
             id: editor,

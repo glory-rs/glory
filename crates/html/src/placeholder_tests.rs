@@ -39,7 +39,7 @@ fn placeholder_patch_matches_full_shape_without_editor_writes() {
             memory
                 .apply(&[Mutation::Create {
                     id,
-                    node: Box::new(node.clone()),
+                    node: std::rc::Rc::new(node.clone()),
                 }])
                 .unwrap();
             let guard = memory.prepare_patch(id, &patch).unwrap();

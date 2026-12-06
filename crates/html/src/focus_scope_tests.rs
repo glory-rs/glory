@@ -73,7 +73,7 @@ fn every_focus_scope_field_and_reset_matches_full_shape_difference() {
                     &[
                         Mutation::Create {
                             id,
-                            node: Box::new(before.clone()),
+                            node: std::rc::Rc::new(before.clone()),
                         },
                         Mutation::Place {
                             id,

@@ -22,7 +22,7 @@ fn name_and_role_deltas_preserve_identity_and_keep_clear_differ() {
             &[
                 Mutation::Create {
                     id,
-                    node: Box::new(Descriptor::new(Props::View)),
+                    node: std::rc::Rc::new(Descriptor::new(Props::View)),
                 },
                 Mutation::Place {
                     id,
@@ -135,7 +135,7 @@ fn control_names_use_the_control_part_and_do_not_replace_content_or_value() {
                 &[
                     Mutation::Create {
                         id,
-                        node: Box::new(Descriptor::new(props)),
+                        node: std::rc::Rc::new(Descriptor::new(props)),
                     },
                     Mutation::Place {
                         id,

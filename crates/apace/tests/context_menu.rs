@@ -21,7 +21,7 @@ fn native_context_policy_admission_keeps_later_rejection_prefix_watermark() {
         renderer.apply(&[
             Mutation::Create {
                 id,
-                node: Box::new(region)
+                node: std::rc::Rc::new(region)
             },
             Mutation::Place {
                 id,
@@ -30,7 +30,7 @@ fn native_context_policy_admission_keeps_later_rejection_prefix_watermark() {
             },
             Mutation::Create {
                 id: rejected,
-                node: Box::new(Descriptor::new(Props::File(Default::default())))
+                node: std::rc::Rc::new(Descriptor::new(Props::File(Default::default())))
             }
         ]),
         Err(glory_render::ApplyError::new(

@@ -291,7 +291,7 @@ fn direct_rejection_retains_successful_prefix_receipt_and_recovery() {
             renderer.apply(&[
                 Mutation::Create {
                     id,
-                    node: Box::new(Descriptor::new(Props::View))
+                    node: std::rc::Rc::new(Descriptor::new(Props::View))
                 },
                 Mutation::Place {
                     id,
@@ -304,7 +304,7 @@ fn direct_rejection_retains_successful_prefix_receipt_and_recovery() {
                 },
                 Mutation::Create {
                     id: later,
-                    node: Box::new(Descriptor::new(Props::View))
+                    node: std::rc::Rc::new(Descriptor::new(Props::View))
                 },
             ]),
             Err(glory_render::ApplyError::new(
@@ -333,7 +333,7 @@ fn direct_rejection_retains_successful_prefix_receipt_and_recovery() {
         assert_eq!(
             renderer.apply(&[Mutation::Create {
                 id: later,
-                node: Box::new(node)
+                node: std::rc::Rc::new(node)
             }]),
             Err(glory_render::ApplyError::new(
                 error,

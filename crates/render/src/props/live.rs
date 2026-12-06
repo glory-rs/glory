@@ -1,20 +1,23 @@
 //! Independent instance payloads over immutable declarations. Field patches
-//! detach metadata separately; ordinary nodes retain a single owned descriptor.
+//! detach metadata separately; `Create` nodes share a copy-on-write `Rc<Descriptor>`
+//! across `Session.present.tree`, `Mutation::Create`, and host `Mapper.tree`
+//! until mutated.
 use super::*;
 use crate::Plan;
+use std::rc::Rc;
 
 #[derive(Clone, Debug)]
 enum Storage {
-    // No shared declaration exists for a one-off Create.
-    Owned(Box<Descriptor>),
+    /// Copy-on-write shared descriptor for `Mutation::Create` nodes.
+    Shared(Rc<Descriptor>),
     Planned(Instance),
 }
 
-/// Instance state contains no Style, class strings, options or semantics until
-/// that particular field changes. Every Memory owns its own mutable payload.
+/// Instance state contains no Props, Style, class strings, options or semantics
+/// until that particular field changes. Every Memory owns its own mutable payload.
 #[derive(Clone, Debug)]
 struct Instance {
-    props: Props,
+    props: Option<Box<Props>>,
     plan: Plan,
     index: usize,
     fields: Option<Box<Fields>>,
@@ -23,7 +26,7 @@ struct Instance {
 #[derive(Clone, Debug, Default)]
 struct Fields {
     classes: Option<Vec<String>>,
-    style: Option<Box<Style>>,
+    style: Option<Style>,
     role: Option<Option<Role>>,
     name: Option<Option<String>>,
     focus: Option<FocusMode>,
@@ -39,9 +42,9 @@ impl Instance {
         let base = self.declaration();
         let f = self.fields.as_deref();
         DescriptorView {
-            props: &self.props,
+            props: self.props.as_deref().unwrap_or(&base.props),
             classes: f.and_then(|f| f.classes.as_ref()).unwrap_or(&base.classes),
-            style: f.and_then(|f| f.style.as_deref()).unwrap_or(&base.style),
+            style: f.and_then(|f| f.style.as_ref()).unwrap_or(&base.style),
             role: f.and_then(|f| f.role).unwrap_or(base.role),
             name: f.and_then(|f| f.name.as_ref()).unwrap_or(&base.name),
             focus: f.and_then(|f| f.focus).unwrap_or(base.focus),
@@ -54,12 +57,12 @@ impl Instance {
     }
 }
 impl Storage {
-    pub(crate) fn owned(d: Descriptor) -> Self {
-        Self::Owned(Box::new(d))
+    pub(crate) fn shared(d: Rc<Descriptor>) -> Self {
+        Self::Shared(d)
     }
     pub(crate) fn plan(plan: &Plan, index: usize) -> Self {
         Self::Planned(Instance {
-            props: plan.nodes()[index].descriptor.props.clone(),
+            props: None,
             plan: plan.clone(),
             index,
             fields: None,
@@ -68,32 +71,40 @@ impl Storage {
     #[inline]
     pub fn view(&self) -> DescriptorView<'_> {
         match self {
-            Self::Owned(d) => d.view(),
+            Self::Shared(d) => d.view(),
             Self::Planned(i) => i.view(),
         }
     }
     fn props_mut(&mut self) -> &mut Props {
         match self {
-            Self::Owned(d) => &mut d.props,
-            Self::Planned(i) => &mut i.props,
+            Self::Shared(d) => &mut Rc::make_mut(d).props,
+            Self::Planned(i) => i
+                .props
+                .get_or_insert_with(|| Box::new(i.plan.nodes()[i.index].descriptor.props.clone())),
         }
     }
     pub(crate) fn field_mask(&self) -> u8 {
         match self {
-            Self::Owned(_) => 0,
-            Self::Planned(i) => i.fields.as_ref().map_or(0, |f| {
-                u8::from(f.classes.is_some())
-                    | u8::from(f.style.is_some()) << 1
-                    | u8::from(f.role.is_some()) << 2
-                    | u8::from(f.name.is_some()) << 3
-                    | u8::from(f.focus.is_some()) << 4
-                    | u8::from(f.item.is_some()) << 5
-                    | u8::from(f.semantics.is_some()) << 6
-            }),
+            Self::Shared(_) => 0,
+            Self::Planned(i) => {
+                let fields = i.fields.as_ref().map_or(0, |f| {
+                    u8::from(f.classes.is_some())
+                        | u8::from(f.style.is_some()) << 1
+                        | u8::from(f.role.is_some()) << 2
+                        | u8::from(f.name.is_some()) << 3
+                        | u8::from(f.focus.is_some()) << 4
+                        | u8::from(f.item.is_some()) << 5
+                        | u8::from(f.semantics.is_some()) << 6
+                });
+                fields | (u8::from(i.props.is_some()) << 7)
+            }
         }
     }
     pub(crate) fn restore_fields(&mut self, mask: u8) {
         if let Self::Planned(i) = self {
+            if mask & 128 == 0 {
+                i.props = None;
+            }
             if let Some(f) = i.fields.as_mut() {
                 if mask & 1 == 0 {
                     f.classes = None;
@@ -117,14 +128,14 @@ impl Storage {
                     f.semantics = None;
                 }
             }
-            if mask == 0 {
+            if mask & 0x7f == 0 {
                 i.fields = None;
             }
         }
     }
     fn classes_mut(&mut self) -> &mut Vec<String> {
         match self {
-            Self::Owned(d) => &mut d.classes,
+            Self::Shared(d) => &mut Rc::make_mut(d).classes,
             Self::Planned(i) => i
                 .fields
                 .get_or_insert_with(Default::default)
@@ -134,18 +145,17 @@ impl Storage {
     }
     fn style_mut(&mut self) -> &mut Style {
         match self {
-            Self::Owned(d) => &mut d.style,
+            Self::Shared(d) => &mut Rc::make_mut(d).style,
             Self::Planned(i) => i
                 .fields
                 .get_or_insert_with(Default::default)
                 .style
-                .get_or_insert_with(|| Box::new(i.plan.nodes()[i.index].descriptor.style.clone()))
-                .as_mut(),
+                .get_or_insert_with(|| i.plan.nodes()[i.index].descriptor.style.clone()),
         }
     }
     fn role_mut(&mut self) -> &mut Option<Role> {
         match self {
-            Self::Owned(d) => &mut d.role,
+            Self::Shared(d) => &mut Rc::make_mut(d).role,
             Self::Planned(i) => i
                 .fields
                 .get_or_insert_with(Default::default)
@@ -155,7 +165,7 @@ impl Storage {
     }
     fn name_mut(&mut self) -> &mut Option<String> {
         match self {
-            Self::Owned(d) => &mut d.name,
+            Self::Shared(d) => &mut Rc::make_mut(d).name,
             Self::Planned(i) => i
                 .fields
                 .get_or_insert_with(Default::default)
@@ -165,7 +175,7 @@ impl Storage {
     }
     fn focus_mut(&mut self) -> &mut FocusMode {
         match self {
-            Self::Owned(d) => &mut d.focus,
+            Self::Shared(d) => &mut Rc::make_mut(d).focus,
             Self::Planned(i) => i
                 .fields
                 .get_or_insert_with(Default::default)
@@ -175,7 +185,7 @@ impl Storage {
     }
     fn item_mut(&mut self) -> &mut Option<ItemPosition> {
         match self {
-            Self::Owned(d) => &mut d.item,
+            Self::Shared(d) => &mut Rc::make_mut(d).item,
             Self::Planned(i) => i
                 .fields
                 .get_or_insert_with(Default::default)
@@ -185,7 +195,7 @@ impl Storage {
     }
     fn semantics_mut(&mut self) -> &mut Option<Box<crate::Semantics>> {
         match self {
-            Self::Owned(d) => &mut d.semantics,
+            Self::Shared(d) => &mut Rc::make_mut(d).semantics,
             Self::Planned(i) => i
                 .fields
                 .get_or_insert_with(Default::default)
@@ -197,12 +207,20 @@ impl Storage {
 
 #[derive(Clone, Debug)]
 pub struct LiveDescriptor(Storage);
+const _: () = assert!(std::mem::size_of::<LiveDescriptor>() <= 40);
 impl LiveDescriptor {
-    pub(crate) fn owned(d: Descriptor) -> Self {
-        Self(Storage::owned(d))
+    pub(crate) fn shared(d: Rc<Descriptor>) -> Self {
+        Self(Storage::shared(d))
     }
     pub(crate) fn plan(plan: &Plan, index: usize) -> Self {
         Self(Storage::plan(plan, index))
+    }
+    #[cfg(test)]
+    pub(crate) fn shares_descriptor_with(&self, other: &Self) -> bool {
+        match (&self.0, &other.0) {
+            (Storage::Shared(a), Storage::Shared(b)) => Rc::ptr_eq(a, b),
+            _ => false,
+        }
     }
     #[inline]
     pub fn view(&self) -> DescriptorView<'_> {

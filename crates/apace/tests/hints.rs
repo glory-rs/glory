@@ -41,7 +41,7 @@ fn native_hint_layers_keep_explicit_rejection_while_pointer_within_admission_pre
         renderer.apply(&[
             Mutation::Create {
                 id: first,
-                node: Box::new(bare)
+                node: std::rc::Rc::new(bare)
             },
             Mutation::Place {
                 id: first,
@@ -50,7 +50,7 @@ fn native_hint_layers_keep_explicit_rejection_while_pointer_within_admission_pre
             },
             Mutation::Create {
                 id: later,
-                node: Box::new(tip)
+                node: std::rc::Rc::new(tip)
             }
         ]),
         Err(glory_render::ApplyError::new(

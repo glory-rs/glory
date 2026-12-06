@@ -116,7 +116,7 @@ fn range_proposals_validate_exact_identity_enabled_state_and_accepted_bounds() {
         .apply(&[
             Mutation::Create {
                 id,
-                node: Box::new(disabled),
+                node: std::rc::Rc::new(disabled),
             },
             Mutation::Place {
                 id,

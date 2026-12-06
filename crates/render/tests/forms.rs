@@ -62,7 +62,7 @@ fn nested_form_moves_are_transactional_and_submit_origins_are_live_descendants()
     tree.apply(&[
         Mutation::Create {
             id: outer,
-            node: Box::new(form()),
+            node: std::rc::Rc::new(form()),
         },
         Mutation::Place {
             id: outer,
@@ -71,7 +71,7 @@ fn nested_form_moves_are_transactional_and_submit_origins_are_live_descendants()
         },
         Mutation::Create {
             id: wrapper,
-            node: Box::new(Descriptor::new(Props::Group)),
+            node: std::rc::Rc::new(Descriptor::new(Props::Group)),
         },
         Mutation::Place {
             id: wrapper,
@@ -80,7 +80,7 @@ fn nested_form_moves_are_transactional_and_submit_origins_are_live_descendants()
         },
         Mutation::Create {
             id: inner,
-            node: Box::new(form()),
+            node: std::rc::Rc::new(form()),
         },
         Mutation::Place {
             id: inner,
@@ -89,7 +89,7 @@ fn nested_form_moves_are_transactional_and_submit_origins_are_live_descendants()
         },
         Mutation::Create {
             id: button,
-            node: Box::new(submit()),
+            node: std::rc::Rc::new(submit()),
         },
         Mutation::Place {
             id: button,
@@ -147,7 +147,7 @@ fn nested_form_moves_are_transactional_and_submit_origins_are_live_descendants()
     tree.apply(&[
         Mutation::Create {
             id: new_button,
-            node: Box::new(submit()),
+            node: std::rc::Rc::new(submit()),
         },
         Mutation::Place {
             id: new_button,

@@ -23,7 +23,7 @@ pub fn verify_collapse(mut renderer: impl Render, runtime: RuntimeId, supported:
         .apply(&[
             Mutation::Create {
                 id: plain,
-                node: Box::new(Descriptor::new(Props::View)),
+                node: std::rc::Rc::new(Descriptor::new(Props::View)),
             },
             Mutation::Place {
                 id: plain,
@@ -39,7 +39,7 @@ pub fn verify_collapse(mut renderer: impl Render, runtime: RuntimeId, supported:
             renderer
                 .apply(&[Mutation::Create {
                     id: motion,
-                    node: Box::new(descriptor)
+                    node: std::rc::Rc::new(descriptor)
                 }])
                 .is_err()
         );
@@ -63,7 +63,7 @@ pub fn verify_collapse(mut renderer: impl Render, runtime: RuntimeId, supported:
         .apply(&[
             Mutation::Create {
                 id: motion,
-                node: Box::new(descriptor.clone()),
+                node: std::rc::Rc::new(descriptor.clone()),
             },
             Mutation::Place {
                 id: motion,
@@ -108,7 +108,7 @@ pub fn verify_collapse(mut renderer: impl Render, runtime: RuntimeId, supported:
                 },
                 Mutation::Create {
                     id: bad,
-                    node: Box::new(invalid)
+                    node: std::rc::Rc::new(invalid)
                 }
             ])
             .is_err()

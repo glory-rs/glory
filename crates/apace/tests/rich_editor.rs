@@ -25,7 +25,7 @@ fn rich_native_preflight_direct_plan_and_prefix_refuse_before_engine_allocation(
         renderer.apply(&[
             Mutation::Create {
                 id: good,
-                node: Box::new(Descriptor::new(Props::View))
+                node: std::rc::Rc::new(Descriptor::new(Props::View))
             },
             Mutation::Place {
                 id: good,
@@ -34,7 +34,7 @@ fn rich_native_preflight_direct_plan_and_prefix_refuse_before_engine_allocation(
             },
             Mutation::Create {
                 id: editor,
-                node: Box::new(descriptor.clone())
+                node: std::rc::Rc::new(descriptor.clone())
             }
         ]),
         Err(glory_render::ApplyError::new(

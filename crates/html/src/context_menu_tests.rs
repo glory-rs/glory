@@ -69,7 +69,7 @@ fn context_policy_and_point_default_resets_match_the_full_shape_oracle() {
                     &[
                         Mutation::Create {
                             id,
-                            node: Box::new(base.clone()),
+                            node: std::rc::Rc::new(base.clone()),
                         },
                         Mutation::Place {
                             id,

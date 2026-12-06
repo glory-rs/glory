@@ -64,7 +64,7 @@ fn planned_and_ordinary_construction_have_identical_html_and_finite_host_operati
             .apply(
                 &[Mutation::Create {
                     id: ids[index],
-                    node: Box::new(node.descriptor.view().to_owned()),
+                    node: std::rc::Rc::new(node.descriptor.view().to_owned()),
                 }],
                 &mut b,
             )
@@ -120,7 +120,7 @@ fn an_internal_html_override_is_checked_before_host_work_and_keeps_the_prefix() 
                 &[
                     Mutation::Create {
                         id: prefix,
-                        node: Box::new(Descriptor::new(Props::View))
+                        node: std::rc::Rc::new(Descriptor::new(Props::View))
                     },
                     Mutation::CreatePlan {
                         plan,

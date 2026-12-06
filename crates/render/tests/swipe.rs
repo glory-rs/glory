@@ -18,7 +18,7 @@ fn setup() -> (Memory, NodeId) {
     tree.apply(&[
         Mutation::Create {
             id,
-            node: Box::new(capture(2, Orientation::Horizontal)),
+            node: std::rc::Rc::new(capture(2, Orientation::Horizontal)),
         },
         Mutation::Place {
             id,

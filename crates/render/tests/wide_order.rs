@@ -4,7 +4,7 @@ use std::collections::HashMap;
 fn create(tree: &mut Memory, id: NodeId) {
     tree.apply(&[Mutation::Create {
         id,
-        node: Box::new(Descriptor::new(Props::View)),
+        node: std::rc::Rc::new(Descriptor::new(Props::View)),
     }])
     .unwrap();
 }

@@ -15,7 +15,7 @@ fn create(tree: &mut Memory, ids: &mut NodeIds, d: Descriptor) -> NodeId {
     let id = ids.allocate();
     tree.apply(&[Mutation::Create {
         id,
-        node: Box::new(d),
+        node: std::rc::Rc::new(d),
     }])
     .unwrap();
     id

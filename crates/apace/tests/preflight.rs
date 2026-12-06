@@ -68,7 +68,7 @@ fn direct_password_calls_and_rejected_structure_keep_prefix_query_watermarks() {
             .apply(&[
                 Mutation::Create {
                     id: rejected,
-                    node: Box::new(password())
+                    node: std::rc::Rc::new(password())
                 },
                 Mutation::Place {
                     id: rejected,

@@ -156,7 +156,7 @@ fn add(tree: &mut Memory, ids: &mut NodeIds, d: Descriptor, parent: Option<NodeI
     tree.apply(&[
         Mutation::Create {
             id,
-            node: Box::new(d),
+            node: std::rc::Rc::new(d),
         },
         Mutation::Place {
             id,

@@ -112,7 +112,7 @@ fn raw_live_and_direct_revision_rejection_roll_back_without_stats_or_watermark_c
         .apply(&[
             Mutation::Create {
                 id,
-                node: Box::new(node(true, 4)),
+                node: std::rc::Rc::new(node(true, 4)),
             },
             Mutation::Place {
                 id,
@@ -205,7 +205,7 @@ fn direct_batches_preserve_a_successful_prefix_and_pending_query_watermark() {
         .apply(&[
             Mutation::Create {
                 id,
-                node: Box::new(node(true, 0)),
+                node: std::rc::Rc::new(node(true, 0)),
             },
             Mutation::Place {
                 id,
@@ -227,7 +227,7 @@ fn direct_batches_preserve_a_successful_prefix_and_pending_query_watermark() {
                 },
                 Mutation::Create {
                     id: bad,
-                    node: Box::new(invalid)
+                    node: std::rc::Rc::new(invalid)
                 }
             ])
             .is_err()

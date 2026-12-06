@@ -42,7 +42,7 @@ fn native_collapse_admission_preserves_shared_revisions_prefixes_and_query_water
         .apply(&[
             Mutation::Create {
                 id: root,
-                node: Box::new(declaration),
+                node: std::rc::Rc::new(declaration),
             },
             Mutation::Place {
                 id: root,
@@ -51,7 +51,7 @@ fn native_collapse_admission_preserves_shared_revisions_prefixes_and_query_water
             },
             Mutation::Create {
                 id: child,
-                node: Box::new(body),
+                node: std::rc::Rc::new(body),
             },
             Mutation::Place {
                 id: child,

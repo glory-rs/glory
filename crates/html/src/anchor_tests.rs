@@ -101,7 +101,7 @@ fn every_anchor_field_and_reset_matches_the_full_shape_differential_oracle() {
                     &[
                         Mutation::Create {
                             id,
-                            node: Box::new(base.clone()),
+                            node: std::rc::Rc::new(base.clone()),
                         },
                         Mutation::Place {
                             id,

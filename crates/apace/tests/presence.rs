@@ -27,7 +27,7 @@ fn native_preflight_and_direct_rejection_preserve_successful_prefix_and_query_wa
     r.apply(&[
         Mutation::Create {
             id: root,
-            node: Box::new(node(true, 0, PresenceEffect::Fade)),
+            node: std::rc::Rc::new(node(true, 0, PresenceEffect::Fade)),
         },
         Mutation::Place {
             id: root,
@@ -63,7 +63,7 @@ fn native_preflight_and_direct_rejection_preserve_successful_prefix_and_query_wa
             },
             Mutation::Create {
                 id: bad,
-                node: Box::new(node(true, 0, PresenceEffect::Scale))
+                node: std::rc::Rc::new(node(true, 0, PresenceEffect::Scale))
             }
         ])
         .is_err()
@@ -94,7 +94,7 @@ fn suspended_and_zero_viewport_settle_once_without_replay_or_retained_disposal()
         r.apply(&[
             Mutation::Create {
                 id,
-                node: Box::new(node(true, 0, PresenceEffect::Fade)),
+                node: std::rc::Rc::new(node(true, 0, PresenceEffect::Fade)),
             },
             Mutation::Place {
                 id,

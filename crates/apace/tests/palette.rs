@@ -10,7 +10,7 @@ fn native_palette_interest_is_admitted_and_preserves_prefix_query_watermark() {
         .apply(&[
             Mutation::Create {
                 id,
-                node: Box::new(Descriptor::new(Props::View)),
+                node: std::rc::Rc::new(Descriptor::new(Props::View)),
             },
             Mutation::Place {
                 id,

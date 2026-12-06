@@ -83,7 +83,7 @@ fn guard_rollback_prefix_and_source_cancellation_preserve_request_watermark() {
     tree.apply(&[
         Mutation::Create {
             id,
-            node: Box::new(descriptor("one", 3)),
+            node: std::rc::Rc::new(descriptor("one", 3)),
         },
         Mutation::Place {
             id,

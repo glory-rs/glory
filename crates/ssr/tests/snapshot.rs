@@ -109,7 +109,7 @@ fn canonical_snapshot_keys_ignore_completion_order_and_hidden_history() {
         let mut mutations = vec![
             Mutation::Create {
                 id: root,
-                node: Box::new(Descriptor::new(Props::Group)),
+                node: std::rc::Rc::new(Descriptor::new(Props::Group)),
             },
             Mutation::Place {
                 id: root,
@@ -124,14 +124,14 @@ fn canonical_snapshot_keys_ignore_completion_order_and_hidden_history() {
         } {
             mutations.push(Mutation::Create {
                 id,
-                node: text(label),
+                node: text(label).into(),
             });
         }
         if hidden {
             mutations.extend([
                 Mutation::Create {
                     id: ghost,
-                    node: text("hidden"),
+                    node: text("hidden").into(),
                 },
                 Mutation::Place {
                     id: ghost,
@@ -210,7 +210,7 @@ fn updates_clear_false_empty_and_remove_only_the_intrinsic_text_slot() {
         .apply(&[
             Mutation::Create {
                 id: button,
-                node: Box::new(Descriptor::new(Props::Button(Default::default()))),
+                node: std::rc::Rc::new(Descriptor::new(Props::Button(Default::default()))),
             },
             Mutation::Place {
                 id: button,
@@ -219,7 +219,7 @@ fn updates_clear_false_empty_and_remove_only_the_intrinsic_text_slot() {
             },
             Mutation::Create {
                 id: label,
-                node: Box::new(Descriptor::new(Props::Text(TextProps {
+                node: std::rc::Rc::new(Descriptor::new(Props::Text(TextProps {
                     content: "child".into(),
                     ..Default::default()
                 }))),
@@ -231,7 +231,7 @@ fn updates_clear_false_empty_and_remove_only_the_intrinsic_text_slot() {
             },
             Mutation::Create {
                 id: check,
-                node: Box::new(Descriptor::new(Props::Check(glory_render::CheckProps {
+                node: std::rc::Rc::new(Descriptor::new(Props::Check(glory_render::CheckProps {
                     checked: true,
                     ..Default::default()
                 }))),
@@ -243,7 +243,7 @@ fn updates_clear_false_empty_and_remove_only_the_intrinsic_text_slot() {
             },
             Mutation::Create {
                 id: input,
-                node: Box::new(Descriptor::new(Props::Input(InputProps {
+                node: std::rc::Rc::new(Descriptor::new(Props::Input(InputProps {
                     value: "original".into(),
                     ..Default::default()
                 }))),
@@ -302,7 +302,7 @@ fn mapper_rejects_conflicting_tags_and_live_tag_changes_before_applying() {
         .apply(&[
             Mutation::Create {
                 id,
-                node: Box::new(Descriptor::new(Props::Text(Default::default()))),
+                node: std::rc::Rc::new(Descriptor::new(Props::Text(Default::default()))),
             },
             Mutation::Place {
                 id,
@@ -434,7 +434,7 @@ fn empty_commits_preserve_the_query_watermark_and_snapshots_skip_suspended_ancho
     for (id, content) in [(a, "aaa"), (b, "bbb"), (c, "ccc")] {
         commands.push(Mutation::Create {
             id,
-            node: Box::new(Descriptor::new(Props::Text(TextProps {
+            node: std::rc::Rc::new(Descriptor::new(Props::Text(TextProps {
                 content: content.into(),
                 ..Default::default()
             }))),
@@ -448,7 +448,7 @@ fn empty_commits_preserve_the_query_watermark_and_snapshots_skip_suspended_ancho
     commands.push(Mutation::Suspend { id: b });
     commands.push(Mutation::Create {
         id: x,
-        node: Box::new(Descriptor::new(Props::Text(TextProps {
+        node: std::rc::Rc::new(Descriptor::new(Props::Text(TextProps {
             content: "xxx".into(),
             ..Default::default()
         }))),

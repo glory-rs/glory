@@ -237,7 +237,7 @@ mod raster {
         let commands = [
             Mutation::Create {
                 id: node,
-                node: Box::new(descriptor),
+                node: std::rc::Rc::new(descriptor),
             },
             Mutation::Place {
                 id: node,

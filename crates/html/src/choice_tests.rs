@@ -73,7 +73,7 @@ fn select_typeahead_without_navigation_has_a_real_host_interest_attribute_and_de
             &[
                 Mutation::Create {
                     id,
-                    node: Box::new(base),
+                    node: std::rc::Rc::new(base),
                 },
                 Mutation::Place {
                     id,
@@ -181,7 +181,7 @@ fn every_choice_semantics_delta_matches_the_full_shape_oracle_with_option_owners
                         &[
                             Mutation::Create {
                                 id: owner,
-                                node: Box::new(box_descriptor()),
+                                node: std::rc::Rc::new(box_descriptor()),
                             },
                             Mutation::Place {
                                 id: owner,
@@ -198,7 +198,7 @@ fn every_choice_semantics_delta_matches_the_full_shape_oracle_with_option_owners
                     &[
                         Mutation::Create {
                             id,
-                            node: Box::new(base.clone()),
+                            node: std::rc::Rc::new(base.clone()),
                         },
                         Mutation::Place {
                             id,
@@ -293,7 +293,7 @@ fn editable_choice_modes_required_and_defaults_match_full_shape_delta_oracle() {
                     &[
                         Mutation::Create {
                             id,
-                            node: Box::new(base.clone()),
+                            node: std::rc::Rc::new(base.clone()),
                         },
                         Mutation::Place {
                             id,

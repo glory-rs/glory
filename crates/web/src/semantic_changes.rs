@@ -263,11 +263,11 @@ mod tests {
             },
             Mutation::Create {
                 id: ordinary,
-                node: Box::new(descriptor(false)),
+                node: std::rc::Rc::new(descriptor(false)),
             },
             Mutation::Create {
                 id: retired,
-                node: Box::new(descriptor(true)),
+                node: std::rc::Rc::new(descriptor(true)),
             },
             Mutation::Dispose { id: retired },
             Mutation::Patch {
@@ -307,7 +307,7 @@ mod tests {
         tree.apply(&[
             Mutation::Create {
                 id: old,
-                node: Box::new(descriptor(true)),
+                node: std::rc::Rc::new(descriptor(true)),
             },
             Mutation::Dispose { id: old },
         ])
@@ -322,7 +322,7 @@ mod tests {
         let commands = vec![
             Mutation::Create {
                 id: current,
-                node: Box::new(descriptor(true)),
+                node: std::rc::Rc::new(descriptor(true)),
             },
             Mutation::CreatePlan { plan, ids: vec![] },
             Mutation::Patch {
@@ -419,7 +419,7 @@ mod tests {
         ] {
             initial.push(Mutation::Create {
                 id,
-                node: Box::new(descriptor),
+                node: std::rc::Rc::new(descriptor),
             });
             initial.push(Mutation::Place {
                 id,
@@ -565,7 +565,7 @@ mod tests {
         tree.apply(&[
             Mutation::Create {
                 id: parent,
-                node: Box::new(descriptor),
+                node: std::rc::Rc::new(descriptor),
             },
             Mutation::Place {
                 id: parent,
@@ -574,7 +574,7 @@ mod tests {
             },
             Mutation::Create {
                 id: child,
-                node: Box::new(Descriptor::new(Props::RichEditor(Default::default()))),
+                node: std::rc::Rc::new(Descriptor::new(Props::RichEditor(Default::default()))),
             },
             Mutation::Place {
                 id: child,

@@ -32,7 +32,7 @@ fn setup() -> (Memory, NodeId) {
     tree.apply(&[
         Mutation::Create {
             id,
-            node: Box::new(descriptor()),
+            node: std::rc::Rc::new(descriptor()),
         },
         Mutation::Place {
             id,
@@ -154,7 +154,7 @@ fn rich_events_validate_finite_selection_and_old_future_readonly_inert_rules() {
     tree.apply(&[
         Mutation::Create {
             id: parent,
-            node: Box::new(inert),
+            node: std::rc::Rc::new(inert),
         },
         Mutation::Place {
             id: parent,

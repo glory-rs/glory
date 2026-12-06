@@ -1033,7 +1033,7 @@ mod handoff_tests {
         tree.apply(&[
             Mutation::Create {
                 id,
-                node: Box::new(descriptor),
+                node: std::rc::Rc::new(descriptor),
             },
             Mutation::Place {
                 id,
@@ -1094,7 +1094,7 @@ mod handoff_tests {
         tree.apply(&[
             Mutation::Create {
                 id: parent,
-                node: Box::new(Descriptor::new(Props::View)),
+                node: std::rc::Rc::new(Descriptor::new(Props::View)),
             },
             Mutation::Place {
                 id: parent,

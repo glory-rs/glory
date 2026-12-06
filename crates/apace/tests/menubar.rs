@@ -22,7 +22,7 @@ fn native_menubar_role_and_intrinsic_root_refinement_admit_with_later_rejection_
         renderer.apply(&[
             Mutation::Create {
                 id: accepted,
-                node: Box::new(bar)
+                node: std::rc::Rc::new(bar)
             },
             Mutation::Place {
                 id: accepted,
@@ -31,7 +31,7 @@ fn native_menubar_role_and_intrinsic_root_refinement_admit_with_later_rejection_
             },
             Mutation::Create {
                 id: rejected,
-                node: Box::new(Descriptor::new(Props::File(Default::default())))
+                node: std::rc::Rc::new(Descriptor::new(Props::File(Default::default())))
             },
         ]),
         Err(glory_render::ApplyError::new(

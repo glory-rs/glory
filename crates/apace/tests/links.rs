@@ -37,7 +37,7 @@ fn native_new_context_is_rejected_before_app_creation_and_preserves_direct_prefi
         renderer.apply(&[
             Mutation::Create {
                 id: link,
-                node: Box::new(descriptor)
+                node: std::rc::Rc::new(descriptor)
             },
             Mutation::Place {
                 id: link,
@@ -47,7 +47,7 @@ fn native_new_context_is_rejected_before_app_creation_and_preserves_direct_prefi
             Mutation::Patch { id: link, patch },
             Mutation::Create {
                 id: later,
-                node: Box::new(Descriptor::new(Props::View))
+                node: std::rc::Rc::new(Descriptor::new(Props::View))
             }
         ]),
         Err(glory_render::ApplyError::new(

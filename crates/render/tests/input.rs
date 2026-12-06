@@ -14,7 +14,7 @@ fn canonical_text_is_borrowed_and_host_normalization_handles_crlf_nul_and_unicod
     memory
         .apply(&[Mutation::Create {
             id,
-            node: Box::new(Descriptor::new(Props::Input(InputProps {
+            node: std::rc::Rc::new(Descriptor::new(Props::Input(InputProps {
                 value: "\r\ninitial\r\0🙂".into(),
                 multiline: true,
                 ..Default::default()
@@ -116,7 +116,7 @@ fn rejected_program_writes_preserve_the_reference_node_and_next_commit_can_progr
         .apply(&[
             Mutation::Create {
                 id: parent,
-                node: Box::new(form),
+                node: std::rc::Rc::new(form),
             },
             Mutation::Place {
                 id: parent,
@@ -125,7 +125,7 @@ fn rejected_program_writes_preserve_the_reference_node_and_next_commit_can_progr
             },
             Mutation::Create {
                 id,
-                node: Box::new(Descriptor::new(Props::Input(InputProps {
+                node: std::rc::Rc::new(Descriptor::new(Props::Input(InputProps {
                     value: "initial".into(),
                     ..Default::default()
                 }))),

@@ -24,7 +24,7 @@ impl Host {
             .apply(&[
                 Mutation::Create {
                     id: root,
-                    node: Box::new(Descriptor::new(Props::View)),
+                    node: std::rc::Rc::new(Descriptor::new(Props::View)),
                 },
                 Mutation::Place {
                     id: root,
@@ -73,7 +73,7 @@ impl RowHost for Host {
         self.memory
             .apply(&[Mutation::Create {
                 id,
-                node: Box::new(Descriptor::new(Props::Text(TextProps {
+                node: std::rc::Rc::new(Descriptor::new(Props::Text(TextProps {
                     content: format!("{key}:{index}"),
                     ..TextProps::default()
                 }))),

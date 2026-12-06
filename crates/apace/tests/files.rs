@@ -18,7 +18,7 @@ fn native_file_controls_reject_before_engine_allocation_and_keep_the_valid_prefi
         renderer.apply(&[
             Mutation::Create {
                 id: good,
-                node: Box::new(Descriptor::new(Props::View))
+                node: std::rc::Rc::new(Descriptor::new(Props::View))
             },
             Mutation::Place {
                 id: good,
@@ -27,7 +27,7 @@ fn native_file_controls_reject_before_engine_allocation_and_keep_the_valid_prefi
             },
             Mutation::Create {
                 id: file,
-                node: Box::new(file_node)
+                node: std::rc::Rc::new(file_node)
             }
         ]),
         Err(glory_render::ApplyError::new(

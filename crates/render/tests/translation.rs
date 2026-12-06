@@ -44,7 +44,7 @@ fn prepared_rollback_clear_and_direct_apply_preflight_share_validation() {
     memory
         .apply(&[Mutation::Create {
             id,
-            node: Box::new(node()),
+            node: std::rc::Rc::new(node()),
         }])
         .unwrap();
     let before = memory.stats();

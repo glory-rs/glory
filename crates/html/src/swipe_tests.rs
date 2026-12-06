@@ -51,7 +51,7 @@ fn swipe_axis_revision_keep_clear_and_reset_match_full_shape_oracle() {
                 &[
                     Mutation::Create {
                         id,
-                        node: Box::new(base.clone()),
+                        node: std::rc::Rc::new(base.clone()),
                     },
                     Mutation::Place {
                         id,

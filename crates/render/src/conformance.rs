@@ -36,7 +36,7 @@ pub fn verify(mut renderer: impl Render, runtime: RuntimeId, geometry: bool) {
             .apply(&[
                 Mutation::Create {
                     id,
-                    node: Box::new(descriptor),
+                    node: std::rc::Rc::new(descriptor),
                 },
                 Mutation::Place {
                     id,

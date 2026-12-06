@@ -76,7 +76,7 @@ fn finite_presence_attributes_and_every_accepted_field_patch_match_full_shape_or
                     &[
                         Mutation::Create {
                             id,
-                            node: Box::new(base.clone()),
+                            node: std::rc::Rc::new(base.clone()),
                         },
                         Mutation::Place {
                             id,

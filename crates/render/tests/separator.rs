@@ -55,7 +55,7 @@ fn separators_reject_children_and_container_to_separator_patches_without_side_ef
     tree.apply(&[
         Mutation::Create {
             id: parent,
-            node: Box::new(Descriptor::new(Props::View)),
+            node: std::rc::Rc::new(Descriptor::new(Props::View)),
         },
         Mutation::Place {
             id: parent,
@@ -64,7 +64,7 @@ fn separators_reject_children_and_container_to_separator_patches_without_side_ef
         },
         Mutation::Create {
             id: child,
-            node: Box::new(Descriptor::new(Props::View)),
+            node: std::rc::Rc::new(Descriptor::new(Props::View)),
         },
         Mutation::Place {
             id: child,
@@ -73,7 +73,7 @@ fn separators_reject_children_and_container_to_separator_patches_without_side_ef
         },
         Mutation::Create {
             id: separator_id,
-            node: Box::new(separator(Orientation::Vertical)),
+            node: std::rc::Rc::new(separator(Orientation::Vertical)),
         },
         Mutation::Place {
             id: separator_id,

@@ -69,7 +69,7 @@ fn full_shape_and_every_field_patch_agree_for_translation_default_pause_clear_an
                     &[
                         Mutation::Create {
                             id,
-                            node: Box::new(base.clone()),
+                            node: std::rc::Rc::new(base.clone()),
                         },
                         Mutation::Place {
                             id,
@@ -110,7 +110,7 @@ fn invalid_translation_never_reaches_sink_and_retains_successful_prefix() {
         .apply(
             &[Mutation::Create {
                 id,
-                node: Box::new(node(false, false)),
+                node: std::rc::Rc::new(node(false, false)),
             }],
             &mut sink,
         )

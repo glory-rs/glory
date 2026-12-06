@@ -109,7 +109,7 @@ fn navigation_commands_follow_the_actual_mounted_level_and_exact_origin() {
         .apply(&[
             Mutation::Create {
                 id: header,
-                node: Box::new(trigger()),
+                node: std::rc::Rc::new(trigger()),
             },
             Mutation::Place {
                 id: header,
@@ -118,7 +118,7 @@ fn navigation_commands_follow_the_actual_mounted_level_and_exact_origin() {
             },
             Mutation::Create {
                 id: panel,
-                node: Box::new(content(false)),
+                node: std::rc::Rc::new(content(false)),
             },
             Mutation::Place {
                 id: panel,
@@ -127,7 +127,7 @@ fn navigation_commands_follow_the_actual_mounted_level_and_exact_origin() {
             },
             Mutation::Create {
                 id: nested,
-                node: Box::new(nested_node),
+                node: std::rc::Rc::new(nested_node),
             },
             Mutation::Place {
                 id: nested,
@@ -136,7 +136,7 @@ fn navigation_commands_follow_the_actual_mounted_level_and_exact_origin() {
             },
             Mutation::Create {
                 id: link,
-                node: Box::new(leaf),
+                node: std::rc::Rc::new(leaf),
             },
             Mutation::Place {
                 id: link,

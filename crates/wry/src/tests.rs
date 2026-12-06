@@ -115,7 +115,7 @@ fn create(renderer: &mut Renderer, id: NodeId, props: Props) -> Receipt {
         .apply(&[
             Mutation::Create {
                 id,
-                node: Box::new(Descriptor::new(props)),
+                node: std::rc::Rc::new(Descriptor::new(props)),
             },
             Mutation::Place {
                 id,
@@ -392,11 +392,11 @@ fn preflight_and_direct_apply_reject_unsupported_metadata_with_accepted_prefix()
             .apply(&[
                 Mutation::Create {
                     id,
-                    node: Box::new(Descriptor::new(Props::View))
+                    node: std::rc::Rc::new(Descriptor::new(Props::View))
                 },
                 Mutation::Create {
                     id: bad,
-                    node: Box::new(unsupported)
+                    node: std::rc::Rc::new(unsupported)
                 }
             ])
             .is_err()
@@ -430,7 +430,7 @@ fn menu_search_maps_its_declared_editor_and_owner() {
     renderer
         .apply(&[Mutation::Create {
             id,
-            node: Box::new(editor),
+            node: std::rc::Rc::new(editor),
         }])
         .unwrap();
     ready(&renderer);
@@ -460,7 +460,7 @@ fn presence_accepts_only_the_current_terminal_revision_while_hidden() {
         .apply(&[
             Mutation::Create {
                 id,
-                node: Box::new(descriptor),
+                node: std::rc::Rc::new(descriptor),
             },
             Mutation::Place {
                 id,
@@ -499,7 +499,7 @@ fn captured_drag_is_supported_and_rejects_nonfinite_coordinates_and_unknown_phas
         .apply(&[
             Mutation::Create {
                 id,
-                node: Box::new(descriptor),
+                node: std::rc::Rc::new(descriptor),
             },
             Mutation::Place {
                 id,
@@ -606,7 +606,7 @@ fn hit_tested_drop_preserves_the_threshold_source() {
         .apply(&[
             Mutation::Create {
                 id: source,
-                node: Box::new(descriptor),
+                node: std::rc::Rc::new(descriptor),
             },
             Mutation::Place {
                 id: source,
@@ -615,7 +615,7 @@ fn hit_tested_drop_preserves_the_threshold_source() {
             },
             Mutation::Create {
                 id: target,
-                node: Box::new(Descriptor::new(Props::View)),
+                node: std::rc::Rc::new(Descriptor::new(Props::View)),
             },
             Mutation::Place {
                 id: target,
@@ -772,7 +772,7 @@ fn clipboard_opt_in_revision_and_original_receipts_refuse_stale_duplicate_and_re
                 } else {
                     Mutation::Create {
                         id,
-                        node: Box::new(descriptor),
+                        node: std::rc::Rc::new(descriptor),
                     }
                 },
                 Mutation::Place {
@@ -987,7 +987,7 @@ fn sparse_display_templates_share_declarations_patch_slots_and_dispatch_clicks()
         renderer
             .apply(&[Mutation::Create {
                 id: orphan_outlet,
-                node: Box::new(bad_outlet),
+                node: std::rc::Rc::new(bad_outlet),
             }])
             .is_err()
     );
@@ -1008,7 +1008,7 @@ fn sparse_display_templates_share_declarations_patch_slots_and_dispatch_clicks()
         .apply(&[
             Mutation::Create {
                 id: first,
-                node: Box::new(make_root(frame_a.clone())),
+                node: std::rc::Rc::new(make_root(frame_a.clone())),
             },
             Mutation::Place {
                 id: first,
@@ -1017,11 +1017,11 @@ fn sparse_display_templates_share_declarations_patch_slots_and_dispatch_clicks()
             },
             Mutation::Create {
                 id: second,
-                node: Box::new(make_root(frame_b)),
+                node: std::rc::Rc::new(make_root(frame_b)),
             },
             Mutation::Create {
                 id: child_outlet,
-                node: Box::new(outlet_desc),
+                node: std::rc::Rc::new(outlet_desc),
             },
             Mutation::Place {
                 id: child_outlet,
@@ -1243,7 +1243,7 @@ fn large_batches_stage_single_use_pull_payloads_and_protect_session_and_sequence
         .apply(&[
             Mutation::Create {
                 id: node,
-                node: Box::new(Descriptor::new(Props::Text(TextProps {
+                node: std::rc::Rc::new(Descriptor::new(Props::Text(TextProps {
                     content: large_text.clone(),
                     ..Default::default()
                 }))),
