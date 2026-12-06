@@ -117,7 +117,26 @@ final class GloryAccessibilityTree {
         for node in parsed {
             nodes[node.id] = node
         }
+        pruneUnreachable()
         return true
+    }
+
+    private func pruneUnreachable() {
+        guard nodes[rootId] != nil else {
+            nodes.removeAll(keepingCapacity: true)
+            return
+        }
+        var reachable: Set<UInt64> = []
+        var stack: [UInt64] = [rootId]
+        while let current = stack.popLast() {
+            guard reachable.insert(current).inserted, let node = nodes[current] else { continue }
+            for child in node.children where !reachable.contains(child) {
+                stack.append(child)
+            }
+        }
+        if reachable.count < nodes.count {
+            nodes = nodes.filter { reachable.contains($0.key) }
+        }
     }
 
     static func encodeAction(kind: UInt8, target: UInt64, text: String? = nil) -> Data? {
@@ -146,7 +165,7 @@ final class GloryVoiceOverElement: UIAccessibilityElement {
     let nodeId: UInt64
     private let onAction: (Data) -> Void
 
-    init(container: Any, node: GloryAxNode, onAction: @escaping (Data) -> Void) {
+    init(container: Any, node: GloryAxNode, containerScale: CGFloat? = nil, onAction: @escaping (Data) -> Void) {
         self.nodeId = node.id
         self.onAction = onAction
         super.init(accessibilityContainer: container)
@@ -155,11 +174,13 @@ final class GloryVoiceOverElement: UIAccessibilityElement {
         self.accessibilityValue = node.value.isEmpty ? nil : node.value
         self.accessibilityHint = node.description.isEmpty ? nil : node.description
         if let rect = node.bounds {
+            let resolvedScale = containerScale ?? (container as? UIView)?.contentScaleFactor ?? 1.0
+            let scale = resolvedScale > 0 ? resolvedScale : 1.0
             self.accessibilityFrameInContainerSpace = CGRect(
-                x: rect.x0,
-                y: rect.y0,
-                width: max(0, rect.x1 - rect.x0),
-                height: max(0, rect.y1 - rect.y0)
+                x: CGFloat(rect.x0) / scale,
+                y: CGFloat(rect.y0) / scale,
+                width: max(0, CGFloat(rect.x1 - rect.x0) / scale),
+                height: max(0, CGFloat(rect.y1 - rect.y0) / scale)
             )
         }
         var traits: UIAccessibilityTraits = .none

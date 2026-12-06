@@ -65,8 +65,15 @@ do {
     pkt.append(1) // has_tree
     appendBE(UInt64(0)) // root
     appendBE(UInt64(1)) // focus
-    appendBE(UInt32(1)) // 1 node
+    appendBE(UInt32(2)) // 2 nodes (root + button)
     pkt.append(contentsOf: [0, 0, 0]) // reserved
+    // Node 0: Window root with child 1
+    appendBE(UInt64(0))
+    appendBE(UInt16(1)) // Window
+    appendBE(UInt32(0)) // flags
+    appendBE(UInt32(0)) // actions
+    appendBE(UInt16(0)); appendBE(UInt16(0)); appendBE(UInt16(0))
+    appendBE(UInt32(1)); appendBE(UInt64(1))
     // Node 1: Button "Tap" with bounds
     appendBE(UInt64(1))
     appendBE(UInt16(6)) // Button
@@ -86,6 +93,26 @@ do {
     check(tree.focusId == 1, "accessibility focusId")
     check(tree.nodes[1]?.label == "Tap", "accessibility node label")
     check(tree.nodes[1]?.bounds == GloryAxRect(x0: 10, y0: 20, x1: 110, y1: 60), "accessibility bounds")
+
+    // Incremental update removing child 1 from root must prune node 1 from cache.
+    var inc = Data()
+    func appendInc(_ v: UInt32) { var x = v.bigEndian; inc.append(Data(bytes: &x, count: 4)) }
+    func appendInc(_ v: UInt64) { var x = v.bigEndian; inc.append(Data(bytes: &x, count: 8)) }
+    func appendInc(_ v: UInt16) { var x = v.bigEndian; inc.append(Data(bytes: &x, count: 2)) }
+    appendInc(UInt32(1))
+    inc.append(0) // incremental (has_tree = 0)
+    appendInc(UInt64(0))
+    appendInc(UInt64(0))
+    appendInc(UInt32(1)) // updated root with 0 children
+    inc.append(contentsOf: [0, 0, 0])
+    appendInc(UInt64(0))
+    appendInc(UInt16(1))
+    appendInc(UInt32(0))
+    appendInc(UInt32(0))
+    appendInc(UInt16(0)); appendInc(UInt16(0)); appendInc(UInt16(0))
+    appendInc(UInt32(0)) // no children
+    check(tree.applyUpdate(inc), "incremental AX update applies")
+    check(tree.nodes.count == 1 && tree.nodes[1] == nil, "unreachable removed node pruned")
 
     let action = GloryAccessibilityTree.encodeAction(kind: 4, target: 7, text: "hi")
     check(action != nil && action!.count == 17, "accessibility SetValue action packet")

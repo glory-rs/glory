@@ -5,7 +5,7 @@
 //! incoming `ActionRequest`s on the UI thread.
 use super::*;
 use ::accesskit::{
-    Action as AxAction, ActionData, ActionRequest, Live, Node, NodeId as AxId, Rect,
+    Action as AxAction, ActionData, ActionRequest, Affine, Live, Node, NodeId as AxId, Rect,
     Role as AxRole, Toggled, TreeUpdate,
 };
 use std::fmt;
@@ -396,8 +396,62 @@ fn node_actions(node: &Node) -> u32 {
     mask
 }
 
+fn transform_rect(affine: Affine, rect: Rect) -> Result<Rect, AccessibilityProtocolError> {
+    let c = affine.as_coeffs();
+    if !c.iter().all(|v| v.is_finite())
+        || !rect.x0.is_finite()
+        || !rect.y0.is_finite()
+        || !rect.x1.is_finite()
+        || !rect.y1.is_finite()
+    {
+        return Err(AccessibilityProtocolError::NonFiniteBounds);
+    }
+    let map = |x: f64, y: f64| (c[0] * x + c[2] * y + c[4], c[1] * x + c[3] * y + c[5]);
+    let corners = [
+        map(rect.x0, rect.y0),
+        map(rect.x1, rect.y0),
+        map(rect.x0, rect.y1),
+        map(rect.x1, rect.y1),
+    ];
+    let x0 = corners.iter().map(|p| p.0).fold(f64::INFINITY, f64::min);
+    let y0 = corners.iter().map(|p| p.1).fold(f64::INFINITY, f64::min);
+    let x1 = corners
+        .iter()
+        .map(|p| p.0)
+        .fold(f64::NEG_INFINITY, f64::max);
+    let y1 = corners
+        .iter()
+        .map(|p| p.1)
+        .fold(f64::NEG_INFINITY, f64::max);
+    if !x0.is_finite() || !y0.is_finite() || !x1.is_finite() || !y1.is_finite() {
+        return Err(AccessibilityProtocolError::NonFiniteBounds);
+    }
+    Ok(Rect::new(x0, y0, x1, y1))
+}
+
+fn find_root_transform(update: &TreeUpdate) -> Option<Affine> {
+    let root_id = update.tree.as_ref().map_or(AxId(0), |tree| tree.root);
+    update
+        .nodes
+        .iter()
+        .find(|(id, _)| *id == root_id)
+        .and_then(|(_, node)| node.transform().copied())
+}
+
 /// Encode an `accesskit::TreeUpdate` into a bounded big-endian v1 packet for
 /// safe transfer across Android JNI (`byte[]`) or iOS Swift (`Data`).
+///
+/// Any root node affine transform (viewport scale + safe-area translation from
+/// `accessibility::Tree::build`) is applied to serialized node bounds so
+/// platform hosts receive resolved physical coordinates.
+pub fn encode_tree_update(update: &TreeUpdate) -> Result<Vec<u8>, AccessibilityProtocolError> {
+    let root_transform = find_root_transform(update).unwrap_or(Affine::IDENTITY);
+    encode_tree_update_with_transform(update, root_transform)
+}
+
+/// Encode an `accesskit::TreeUpdate` applying an explicit root coordinate
+/// transform to descendant bounds (useful when caching the root transform
+/// across incremental updates that omit the root node).
 ///
 /// Header (28 bytes):
 /// - `u32` version (`1`)
@@ -412,23 +466,27 @@ fn node_actions(node: &Node) -> u32 {
 /// - `u16` role_code
 /// - `u32` flags
 /// - `u32` actions
-/// - `f64 x0, y0, x1, y1` (only if `FLAG_HAS_BOUNDS` is set)
+/// - `f64 x0, y0, x1, y1` (only if `FLAG_HAS_BOUNDS` is set; resolved via root transform)
 /// - `u16` label_len + UTF-8 bytes
 /// - `u16` value_len + UTF-8 bytes (omitted for `PasswordInput`)
 /// - `u16` description_len + UTF-8 bytes
 /// - `u32` child_count + `child_count * u64` child IDs
-pub fn encode_tree_update(update: &TreeUpdate) -> Result<Vec<u8>, AccessibilityProtocolError> {
+pub fn encode_tree_update_with_transform(
+    update: &TreeUpdate,
+    root_transform: Affine,
+) -> Result<Vec<u8>, AccessibilityProtocolError> {
     if update.nodes.len() > MAX_PROTOCOL_NODES {
         return Err(AccessibilityProtocolError::TooManyNodes);
     }
+    let root_id = update.tree.as_ref().map_or(AxId(0), |tree| tree.root);
     let mut out = Vec::with_capacity(28 + update.nodes.len() * 64);
     push_bytes(&mut out, &ACCESSIBILITY_PROTOCOL_VERSION.to_be_bytes())?;
-    let (has_tree, root_id) = match &update.tree {
+    let (has_tree, header_root_id) = match &update.tree {
         Some(tree) => (1u8, tree.root.0),
         None => (0u8, 0u64),
     };
     push_bytes(&mut out, &[has_tree])?;
-    push_bytes(&mut out, &root_id.to_be_bytes())?;
+    push_bytes(&mut out, &header_root_id.to_be_bytes())?;
     push_bytes(&mut out, &update.focus.0.to_be_bytes())?;
     push_bytes(&mut out, &(update.nodes.len() as u32).to_be_bytes())?;
     push_bytes(&mut out, &[0u8; 3])?;
@@ -440,17 +498,15 @@ pub fn encode_tree_update(update: &TreeUpdate) -> Result<Vec<u8>, AccessibilityP
         push_bytes(&mut out, &flags.to_be_bytes())?;
         push_bytes(&mut out, &node_actions(node).to_be_bytes())?;
         if let Some(rect) = node.bounds() {
-            if !rect.x0.is_finite()
-                || !rect.y0.is_finite()
-                || !rect.x1.is_finite()
-                || !rect.y1.is_finite()
-            {
-                return Err(AccessibilityProtocolError::NonFiniteBounds);
-            }
-            push_bytes(&mut out, &rect.x0.to_be_bytes())?;
-            push_bytes(&mut out, &rect.y0.to_be_bytes())?;
-            push_bytes(&mut out, &rect.x1.to_be_bytes())?;
-            push_bytes(&mut out, &rect.y1.to_be_bytes())?;
+            let resolved = if *id == root_id {
+                transform_rect(Affine::IDENTITY, rect)?
+            } else {
+                transform_rect(root_transform, rect)?
+            };
+            push_bytes(&mut out, &resolved.x0.to_be_bytes())?;
+            push_bytes(&mut out, &resolved.y0.to_be_bytes())?;
+            push_bytes(&mut out, &resolved.x1.to_be_bytes())?;
+            push_bytes(&mut out, &resolved.y1.to_be_bytes())?;
         }
         push_str(&mut out, node.label())?;
         // Never export PasswordInput values across the native bridge.
@@ -537,6 +593,7 @@ pub struct AndroidAccessibilityHost {
     vm: jni::JavaVM,
     host: jni::objects::Global<jni::objects::JObject<'static>>,
     handle: std::sync::Mutex<Option<MobileAccessibilityHandle>>,
+    root_transform: std::sync::Mutex<Affine>,
 }
 
 #[cfg(target_os = "android")]
@@ -575,6 +632,7 @@ impl AndroidAccessibilityHost {
                 .new_global_ref(host)
                 .map_err(|_| AccessibilityProtocolError::MalformedPacket)?,
             handle: std::sync::Mutex::new(None),
+            root_transform: std::sync::Mutex::new(Affine::IDENTITY),
         })
     }
 
@@ -645,7 +703,17 @@ impl MobileAccessibilityHost for AndroidAccessibilityHost {
 
     fn update(&self, update: TreeUpdate) {
         use jni::{jni_sig, jni_str, objects::JValue};
-        let Ok(packet) = encode_tree_update(&update) else {
+        let transform = {
+            let mut slot = self
+                .root_transform
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            if let Some(next) = find_root_transform(&update) {
+                *slot = next;
+            }
+            *slot
+        };
+        let Ok(packet) = encode_tree_update_with_transform(&update, transform) else {
             return;
         };
         let _ = self.call(|env, host| {
@@ -744,6 +812,31 @@ mod tests {
                 .windows(b"secret-1234".len())
                 .any(|w| w == b"secret-1234")
         );
+    }
+
+    #[test]
+    fn tree_update_protocol_applies_root_scale_and_safe_area_transform_to_bounds() {
+        let mut root = Node::new(AxRole::Window);
+        root.set_transform(Affine::new([2.5, 0.0, 0.0, 2.5, 12.0, 48.0]));
+        root.set_children(vec![AxId(1)]);
+
+        let mut button = Node::new(AxRole::Button);
+        button.set_bounds(Rect::new(10.0, 20.0, 110.0, 60.0));
+
+        let update = TreeUpdate {
+            nodes: vec![(AxId(0), root), (AxId(1), button)],
+            tree: Some(TreeInfo::new(AxId(0))),
+            tree_id: TreeId::ROOT,
+            focus: AxId(1),
+        };
+        let packet = encode_tree_update(&update).unwrap();
+        // Header (28) + Root node: id(8)+role(2)+flags(4)+actions(4)+label(2)+value(2)+desc(2)+children_len(4)+child(8) = 36
+        // Button node starts at offset 64; bounds start at 64 + 18 = 82.
+        let read_f64 = |off: usize| f64::from_be_bytes(packet[off..off + 8].try_into().unwrap());
+        assert_eq!(read_f64(82), 10.0 * 2.5 + 12.0);
+        assert_eq!(read_f64(90), 20.0 * 2.5 + 48.0);
+        assert_eq!(read_f64(98), 110.0 * 2.5 + 12.0);
+        assert_eq!(read_f64(106), 60.0 * 2.5 + 48.0);
     }
 
     #[test]

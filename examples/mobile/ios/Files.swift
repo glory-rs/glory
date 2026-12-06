@@ -273,7 +273,11 @@ final class GloryFilesHost: NSObject, UIDocumentPickerDelegate {
             let mime = values?.contentType?.preferredMIMEType ?? ""
             items.append((name: name, mediaType: mime, size: UInt64(size), url: url, securityScoped: scoped))
         }
-        _ = ledger.finishPickReady(id, items)
+        if ledger.finishPickReady(id, items) != 0 {
+            for item in items where item.securityScoped {
+                item.url?.stopAccessingSecurityScopedResource()
+            }
+        }
     }
 }
 #endif

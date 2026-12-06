@@ -10,7 +10,9 @@ import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Protocol-v1 Android TalkBack AccessibilityNodeProvider host matching
@@ -186,6 +188,35 @@ public final class GloryAccessibilityHost {
             for (NodeSnapshot node : parsed) {
                 nodes.put(node.id, node);
             }
+            pruneUnreachableLocked();
+        }
+    }
+
+    private void pruneUnreachableLocked() {
+        if (!nodes.containsKey(rootId)) {
+            nodes.clear();
+            return;
+        }
+        Set<Long> reachable = new HashSet<>();
+        ArrayDeque<Long> stack = new ArrayDeque<>();
+        stack.push(rootId);
+        while (!stack.isEmpty()) {
+            long current = stack.pop();
+            if (!reachable.add(current)) {
+                continue;
+            }
+            NodeSnapshot node = nodes.get(current);
+            if (node == null) {
+                continue;
+            }
+            for (long child : node.children) {
+                if (!reachable.contains(child)) {
+                    stack.push(child);
+                }
+            }
+        }
+        if (reachable.size() < nodes.size()) {
+            nodes.keySet().retainAll(reachable);
         }
     }
 
