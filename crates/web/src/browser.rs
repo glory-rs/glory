@@ -715,6 +715,11 @@ pub(crate) struct SharedIslandHost {
     dom: Rc<Dom>,
 }
 
+pub(crate) struct MountedIsland {
+    _child: glory_ui::Mounted,
+    _slot: glory_ui::Mounted,
+}
+
 impl SharedIslandHost {
     pub(crate) fn new(
         host_root: Element,
@@ -747,7 +752,7 @@ impl SharedIslandHost {
         &self,
         root: Element,
         widget: impl Widget,
-    ) -> glory_ui::Result<glory_ui::Mounted> {
+    ) -> glory_ui::Result<MountedIsland> {
         if root.has_child_nodes()
             || root.has_attribute("data-gly-app")
             || root.has_attribute("data-gly-island")
@@ -756,21 +761,32 @@ impl SharedIslandHost {
                 Error::InvalidProps("web mount requires an empty, unclaimed element").into(),
             );
         }
-        let mounted = self
-            .web
-            .app
-            .scope()
-            .mount_with(move || glory_ui::group().fill(widget))?;
-        let slot_id = *mounted
+        // Create the boxless Group wrapper alone first so no construction-time
+        // query barrier can flush before the island container is registered.
+        let slot = self.web.app.scope().mount_with(glory_ui::group)?;
+        let slot_id = *slot
             .roots()
             .first()
             .ok_or(Error::InvalidPlacement("island root missing"))?;
         self.dom.register_slot_root(slot_id, root)?;
-        if let Err(err) = self.web.app.flush() {
-            self.dom.unregister_slot_root(slot_id);
-            return Err(err);
+        let child_result = (|| -> glory_ui::Result<glory_ui::Mounted> {
+            let child_scope = slot.scope().child_in(slot_id)?;
+            let child = child_scope.mount_with(move || widget)?;
+            self.web.app.flush()?;
+            Ok(child)
+        })();
+        match child_result {
+            Ok(child) => Ok(MountedIsland {
+                _child: child,
+                _slot: slot,
+            }),
+            Err(err) => {
+                drop(slot);
+                let _ = self.web.app.flush();
+                self.dom.unregister_slot_root(slot_id);
+                Err(err)
+            }
         }
-        Ok(mounted)
     }
 
     pub(crate) fn stop_host_input(&self) {
