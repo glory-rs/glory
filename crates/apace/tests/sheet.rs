@@ -42,7 +42,7 @@ fn sheet_and_passive_grip_reject_early_and_directly_preserving_prefix_queries() 
             renderer.apply(&[
                 Mutation::Create {
                     id: first,
-                    node: Box::new(Descriptor::new(Props::View))
+                    node: std::rc::Rc::new(Descriptor::new(Props::View))
                 },
                 Mutation::Place {
                     id: first,
@@ -51,7 +51,7 @@ fn sheet_and_passive_grip_reject_early_and_directly_preserving_prefix_queries() 
                 },
                 Mutation::Create {
                     id: rejected,
-                    node: Box::new(node.clone())
+                    node: std::rc::Rc::new(node.clone())
                 }
             ]),
             Err(glory_render::ApplyError::new(

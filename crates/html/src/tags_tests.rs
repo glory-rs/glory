@@ -60,7 +60,7 @@ fn tags_policy_and_required_defaults_use_the_prepared_field_full_shape_oracle() 
                     &[
                         Mutation::Create {
                             id,
-                            node: Box::new(base.clone()),
+                            node: std::rc::Rc::new(base.clone()),
                         },
                         Mutation::Place {
                             id,

@@ -81,7 +81,7 @@ fn native_typeahead_admission_keeps_prefix_watermarks_and_does_not_install_an_in
         renderer.apply(&[
             Mutation::Create {
                 id,
-                node: Box::new(descriptor)
+                node: std::rc::Rc::new(descriptor)
             },
             Mutation::Place {
                 id,
@@ -90,7 +90,7 @@ fn native_typeahead_admission_keeps_prefix_watermarks_and_does_not_install_an_in
             },
             Mutation::Create {
                 id: rejected,
-                node: Box::new(Descriptor::new(Props::File(Default::default())))
+                node: std::rc::Rc::new(Descriptor::new(Props::File(Default::default())))
             }
         ]),
         Err(glory_render::ApplyError::new(
@@ -179,7 +179,7 @@ fn direct_mixed_create_patch_and_clear_keep_the_accepted_query_watermark() {
         .apply(&[
             Mutation::Create {
                 id,
-                node: Box::new(Descriptor::new(Props::Check(CheckProps {
+                node: std::rc::Rc::new(Descriptor::new(Props::Check(CheckProps {
                     mode: CheckMode::Mixed,
                     ..Default::default()
                 }))),
@@ -241,7 +241,7 @@ fn native_radio_creation_mode_changes_and_query_watermarks_preserve_the_control(
         .apply(&[
             Mutation::Create {
                 id,
-                node: Box::new(radio),
+                node: std::rc::Rc::new(radio),
             },
             Mutation::Place {
                 id,

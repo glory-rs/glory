@@ -63,7 +63,7 @@ fn role_cell_coordinates_and_sort_direction_resets_match_the_full_shape_oracle()
                     &[
                         Mutation::Create {
                             id,
-                            node: Box::new(base.clone()),
+                            node: std::rc::Rc::new(base.clone()),
                         },
                         Mutation::Place {
                             id,
@@ -102,7 +102,7 @@ fn role_cell_coordinates_and_sort_direction_resets_match_the_full_shape_oracle()
                 &[
                     Mutation::Create {
                         id,
-                        node: Box::new(base.clone()),
+                        node: std::rc::Rc::new(base.clone()),
                     },
                     Mutation::Place {
                         id,
@@ -223,7 +223,7 @@ fn table_coordinates_headers_and_resets_match_full_shape_without_replacing_nodes
             ] {
                 ops.push(Mutation::Create {
                     id,
-                    node: Box::new(node),
+                    node: std::rc::Rc::new(node),
                 });
                 ops.push(Mutation::Place {
                     id,

@@ -24,7 +24,7 @@ fn explicit_checked_writes_restore_host_state_but_keep_and_metadata_do_not() {
                 &[
                     Mutation::Create {
                         id,
-                        node: Box::new(Descriptor::new(Props::Check(CheckProps {
+                        node: std::rc::Rc::new(Descriptor::new(Props::Check(CheckProps {
                             checked,
                             ..Default::default()
                         }))),

@@ -26,7 +26,7 @@ fn native_menu_layer_admission_preserves_later_rejection_prefix_and_query_waterm
         renderer.apply(&[
             Mutation::Create {
                 id: first,
-                node: Box::new(menu)
+                node: std::rc::Rc::new(menu)
             },
             Mutation::Place {
                 id: first,
@@ -35,7 +35,7 @@ fn native_menu_layer_admission_preserves_later_rejection_prefix_and_query_waterm
             },
             Mutation::Create {
                 id: later,
-                node: Box::new(Descriptor::new(Props::File(Default::default())))
+                node: std::rc::Rc::new(Descriptor::new(Props::File(Default::default())))
             }
         ]),
         Err(glory_render::ApplyError::new(

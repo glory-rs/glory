@@ -11,6 +11,31 @@ pub use live::LiveDescriptor;
 mod view;
 pub use view::{DescriptorView, OptionsRef};
 
+fn check_normalized_input(props: &Props) -> Result<bool, Error> {
+    if let Props::Input(input) = props {
+        if !input.multiline && input.value.contains(['\r', '\n']) {
+            return Err(Error::InvalidProps(
+                "single-line input cannot contain line breaks",
+            ));
+        }
+        if matches!(
+            normalize_text(&input.value, input.multiline),
+            std::borrow::Cow::Owned(_)
+        ) {
+            return Ok(false);
+        }
+    }
+    if let Props::Image(image) = props
+        && matches!(
+            normalize_text(&image.source, true),
+            std::borrow::Cow::Owned(_)
+        )
+    {
+        return Ok(false);
+    }
+    Ok(true)
+}
+
 fn normalize_input(props: &mut Props) -> Result<(), Error> {
     if let Props::Input(input) = props {
         if !input.multiline && input.value.contains(['\r', '\n']) {
@@ -566,6 +591,10 @@ impl Descriptor {
     /// revision. Single-line declarations retain their line-break diagnostic.
     pub fn normalize_input(&mut self) -> Result<(), Error> {
         normalize_input(&mut self.props)
+    }
+
+    pub(crate) fn check_normalized_input(&self) -> Result<bool, Error> {
+        check_normalized_input(&self.props)
     }
 
     fn validate_input_revision(&self, next: &Self) -> Result<(), Error> {

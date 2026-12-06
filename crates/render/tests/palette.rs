@@ -10,7 +10,7 @@ fn palette_uses_exact_non_editor_origin_and_reference_validation_respects_suspen
         .apply(&[
             Mutation::Create {
                 id: root,
-                node: Box::new(Descriptor::new(Props::View)),
+                node: std::rc::Rc::new(Descriptor::new(Props::View)),
             },
             Mutation::Place {
                 id: root,
@@ -19,7 +19,7 @@ fn palette_uses_exact_non_editor_origin_and_reference_validation_respects_suspen
             },
             Mutation::Create {
                 id: origin,
-                node: Box::new(Descriptor::new(Props::Button(ButtonProps::default()))),
+                node: std::rc::Rc::new(Descriptor::new(Props::Button(ButtonProps::default()))),
             },
             Mutation::Place {
                 id: origin,

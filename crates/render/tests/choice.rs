@@ -6,7 +6,7 @@ fn name(value: &str) -> SemanticId {
 fn create(id: NodeId, node: Descriptor) -> Mutation {
     Mutation::Create {
         id,
-        node: Box::new(node),
+        node: std::rc::Rc::new(node),
     }
 }
 fn place(id: NodeId, parent: Option<NodeId>) -> Mutation {

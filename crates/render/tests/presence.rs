@@ -97,7 +97,7 @@ fn rejected_revision_guards_and_direct_batches_preserve_fields_prefix_and_waterm
     m.apply(&[
         Mutation::Create {
             id,
-            node: Box::new(node(true, 4)),
+            node: std::rc::Rc::new(node(true, 4)),
         },
         Mutation::Place {
             id,
@@ -138,7 +138,7 @@ fn rejected_revision_guards_and_direct_batches_preserve_fields_prefix_and_waterm
             },
             Mutation::Create {
                 id: bad,
-                node: Box::new(invalid)
+                node: std::rc::Rc::new(invalid)
             }
         ])
         .is_err()

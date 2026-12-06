@@ -1764,11 +1764,17 @@ impl Memory {
                         return Err(Error::StaleNode(*id));
                     }
                 }
-                let mut descriptor = node.as_ref().clone();
+                let normalized = node.check_normalized_input()?;
                 self.validate_name(node.as_ref(), None)?;
                 self.admit_layers(usize::from(layer(node.view())))?;
                 self.admit_focus_scopes(usize::from(crate::focus_scope::declared(node.view())))?;
-                descriptor.normalize_input()?;
+                let descriptor = if normalized {
+                    std::rc::Rc::clone(node)
+                } else {
+                    let mut cloned = node.as_ref().clone();
+                    cloned.normalize_input()?;
+                    std::rc::Rc::new(cloned)
+                };
                 self.layers += usize::from(layer(descriptor.view()));
                 if crate::focus_scope::declared(descriptor.view()) {
                     self.focus_scopes.insert(*id, 1);
@@ -1786,7 +1792,7 @@ impl Memory {
                 self.nodes.insert(
                     *id,
                     Node {
-                        descriptor: LiveDescriptor::owned(descriptor),
+                        descriptor: LiveDescriptor::shared(descriptor),
                         parent: None,
                         children: Children::default(),
                         placed: false,
@@ -1952,7 +1958,7 @@ mod detached_patch_tests {
         tree.apply(&[
             Mutation::Create {
                 id: row,
-                node: Box::new(row_desc.clone()),
+                node: std::rc::Rc::new(row_desc.clone()),
             },
             Mutation::Patch {
                 id: row,
@@ -1960,7 +1966,7 @@ mod detached_patch_tests {
             },
             Mutation::Create {
                 id: legend,
-                node: Box::new(legend_desc),
+                node: std::rc::Rc::new(legend_desc),
             },
             Mutation::Patch {
                 id: legend,
@@ -2016,6 +2022,198 @@ mod detached_patch_tests {
                 before: None,
             }])
             .is_err()
+        );
+    }
+
+    #[test]
+    fn create_shares_cow_descriptor_across_memories_and_plan_props_stay_lazy_on_rollback() {
+        let runtime = RuntimeId::new();
+        let mut ids = NodeIds::new(runtime);
+        let id = ids.allocate();
+        let mut descriptor = Descriptor::new(Props::Text(TextProps {
+            content: "shared across session and mapper".into(),
+            ..Default::default()
+        }));
+        descriptor.classes = vec!["card".into()];
+        let create = Mutation::Create {
+            id,
+            node: std::rc::Rc::new(descriptor),
+        };
+
+        let mut session_tree = Memory::new(runtime);
+        let mut mapper_tree = Memory::new(runtime);
+        session_tree.apply(std::slice::from_ref(&create)).unwrap();
+        mapper_tree.apply(std::slice::from_ref(&create)).unwrap();
+
+        assert!(
+            session_tree
+                .node(id)
+                .unwrap()
+                .descriptor
+                .shares_descriptor_with(&mapper_tree.node(id).unwrap().descriptor),
+            "unmodified Create nodes must share one Rc<Descriptor> across trees"
+        );
+
+        // Patching one tree detaches copy-on-write without affecting the other.
+        session_tree
+            .apply(&[Mutation::Patch {
+                id,
+                patch: Patch::Text(Change::Set("updated".into())),
+            }])
+            .unwrap();
+        assert!(
+            !session_tree
+                .node(id)
+                .unwrap()
+                .descriptor
+                .shares_descriptor_with(&mapper_tree.node(id).unwrap().descriptor)
+        );
+        assert_eq!(
+            mapper_tree.node(id).unwrap().descriptor.view().props,
+            &Props::Text(TextProps {
+                content: "shared across session and mapper".into(),
+                ..Default::default()
+            })
+        );
+
+        // Plan nodes keep Props lazy until mutated, and restore laziness on rollback.
+        let plan = Plan::new(vec![PlanNode {
+            parent: None,
+            descriptor: Descriptor::new(Props::Input(InputProps {
+                value: "ok".into(),
+                ..Default::default()
+            })),
+        }])
+        .unwrap();
+        let plan_id = ids.allocate();
+        session_tree
+            .apply(&[Mutation::CreatePlan {
+                plan,
+                ids: vec![plan_id],
+            }])
+            .unwrap();
+        assert_eq!(
+            session_tree.node(plan_id).unwrap().descriptor.field_mask(),
+            0
+        );
+        // Rejected Props patch (stale revision 0) must roll back without retaining cloned Props.
+        assert!(
+            session_tree
+                .apply(&[Mutation::Patch {
+                    id: plan_id,
+                    patch: Patch::Value {
+                        value: Change::Set("bad".into()),
+                        revision: 0,
+                    },
+                }])
+                .is_err()
+        );
+        assert_eq!(
+            session_tree.node(plan_id).unwrap().descriptor.field_mask(),
+            0
+        );
+        // Incompatible Props patch must fail without allocating or retaining lazy Props.
+        assert!(matches!(
+            session_tree.apply(&[Mutation::Patch {
+                id: plan_id,
+                patch: Patch::Text(Change::Set("wrong widget".into())),
+            }]),
+            Err(ApplyError {
+                error: Error::InvalidProps(_),
+                ..
+            })
+        ));
+        assert_eq!(
+            session_tree.node(plan_id).unwrap().descriptor.field_mask(),
+            0
+        );
+        // Valid Change::Keep Props patch must not detach lazy Props either.
+        session_tree
+            .apply(&[Mutation::Patch {
+                id: plan_id,
+                patch: Patch::Value {
+                    value: Change::Keep,
+                    revision: 0,
+                },
+            }])
+            .unwrap();
+        assert_eq!(
+            session_tree.node(plan_id).unwrap().descriptor.field_mask(),
+            0
+        );
+
+        // Shared Create nodes keep metadata patches field-local without cloning Props,
+        // and reject incompatible Props patches without allocating Props.
+        let shared_input_id = ids.allocate();
+        let create_input = Mutation::Create {
+            id: shared_input_id,
+            node: std::rc::Rc::new(Descriptor::new(Props::Input(InputProps {
+                value: "large shared input payload".into(),
+                ..Default::default()
+            }))),
+        };
+        session_tree
+            .apply(std::slice::from_ref(&create_input))
+            .unwrap();
+        mapper_tree
+            .apply(std::slice::from_ref(&create_input))
+            .unwrap();
+        assert!(matches!(
+            session_tree.apply(&[Mutation::Patch {
+                id: shared_input_id,
+                patch: Patch::Text(Change::Set("wrong widget".into())),
+            }]),
+            Err(ApplyError {
+                error: Error::InvalidProps(_),
+                ..
+            })
+        ));
+        assert_eq!(
+            session_tree
+                .node(shared_input_id)
+                .unwrap()
+                .descriptor
+                .field_mask(),
+            0
+        );
+        session_tree
+            .apply(&[Mutation::Patch {
+                id: shared_input_id,
+                patch: Patch::Name(Change::Set(Some("Field".into()))),
+            }])
+            .unwrap();
+        assert_eq!(
+            session_tree
+                .node(shared_input_id)
+                .unwrap()
+                .descriptor
+                .field_mask(),
+            8,
+            "metadata patch on shared Create node must only detach the touched field"
+        );
+        let session_value_ptr = match session_tree
+            .node(shared_input_id)
+            .unwrap()
+            .descriptor
+            .view()
+            .props
+        {
+            Props::Input(input) => input.value.as_ptr(),
+            _ => unreachable!(),
+        };
+        let mapper_value_ptr = match mapper_tree
+            .node(shared_input_id)
+            .unwrap()
+            .descriptor
+            .view()
+            .props
+        {
+            Props::Input(input) => input.value.as_ptr(),
+            _ => unreachable!(),
+        };
+        assert_eq!(
+            session_value_ptr, mapper_value_ptr,
+            "metadata patch on shared Create node must not clone unrelated Props"
         );
     }
 }

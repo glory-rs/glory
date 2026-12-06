@@ -7,7 +7,7 @@ fn add(memory: &mut Memory, ids: &mut NodeIds, props: Props, parent: Option<Node
         .apply(&[
             Mutation::Create {
                 id,
-                node: Box::new(Descriptor::new(props)),
+                node: std::rc::Rc::new(Descriptor::new(props)),
             },
             Mutation::Place {
                 id,

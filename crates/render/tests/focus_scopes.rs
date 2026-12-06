@@ -16,7 +16,7 @@ fn create(tree: &mut Memory, ids: &mut NodeIds, descriptor: Descriptor) -> NodeI
     let id = ids.allocate();
     tree.apply(&[Mutation::Create {
         id,
-        node: Box::new(descriptor),
+        node: std::rc::Rc::new(descriptor),
     }])
     .unwrap();
     id
@@ -81,7 +81,7 @@ fn declaration_budget_preflight_guard_drop_unwind_and_disposal_are_atomic() {
     assert!(
         tree.apply(&[Mutation::Create {
             id: ids.allocate(),
-            node: Box::new(scope())
+            node: std::rc::Rc::new(scope())
         }])
         .is_err()
     );
@@ -218,11 +218,11 @@ fn scope_refinement_and_rejection_preserve_successful_prefix_and_query_watermark
         tree.apply(&[
             Mutation::Create {
                 id: first,
-                node: Box::new(Descriptor::new(Props::View))
+                node: std::rc::Rc::new(Descriptor::new(Props::View))
             },
             Mutation::Create {
                 id: invalid,
-                node: Box::new(bad)
+                node: std::rc::Rc::new(bad)
             },
         ])
         .is_err()

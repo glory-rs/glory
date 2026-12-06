@@ -1,20 +1,31 @@
 //! Independent instance payloads over immutable declarations. Field patches
-//! detach metadata separately; ordinary nodes retain a single owned descriptor.
+//! detach only the touched field; `Create` nodes share a copy-on-write
+//! `Rc<Descriptor>` across `Session.present.tree`, `Mutation::Create`, and host
+//! `Mapper.tree` with field-local overrides, just like `Plan` nodes.
 use super::*;
 use crate::Plan;
+use std::rc::Rc;
 
 #[derive(Clone, Debug)]
 enum Storage {
-    // No shared declaration exists for a one-off Create.
-    Owned(Box<Descriptor>),
+    /// Copy-on-write shared descriptor for `Mutation::Create` nodes with
+    /// field-local overrides so metadata patches never clone unrelated `Props`.
+    Shared(SharedInstance),
     Planned(Instance),
 }
 
-/// Instance state contains no Style, class strings, options or semantics until
-/// that particular field changes. Every Memory owns its own mutable payload.
+#[derive(Clone, Debug)]
+struct SharedInstance {
+    base: Rc<Descriptor>,
+    props: Option<Box<Props>>,
+    fields: Option<Box<Fields>>,
+}
+
+/// Instance state contains no Props, Style, class strings, options or semantics
+/// until that particular field changes. Every Memory owns its own mutable payload.
 #[derive(Clone, Debug)]
 struct Instance {
-    props: Props,
+    props: Option<Box<Props>>,
     plan: Plan,
     index: usize,
     fields: Option<Box<Fields>>,
@@ -23,13 +34,80 @@ struct Instance {
 #[derive(Clone, Debug, Default)]
 struct Fields {
     classes: Option<Vec<String>>,
-    style: Option<Box<Style>>,
+    style: Option<Style>,
     role: Option<Option<Role>>,
     name: Option<Option<String>>,
     focus: Option<FocusMode>,
     item: Option<Option<ItemPosition>>,
     semantics: Option<Option<Box<crate::Semantics>>>,
 }
+
+fn field_mask_of(props: &Option<Box<Props>>, fields: &Option<Box<Fields>>) -> u8 {
+    let field_bits = fields.as_ref().map_or(0, |f| {
+        u8::from(f.classes.is_some())
+            | u8::from(f.style.is_some()) << 1
+            | u8::from(f.role.is_some()) << 2
+            | u8::from(f.name.is_some()) << 3
+            | u8::from(f.focus.is_some()) << 4
+            | u8::from(f.item.is_some()) << 5
+            | u8::from(f.semantics.is_some()) << 6
+    });
+    field_bits | (u8::from(props.is_some()) << 7)
+}
+
+fn restore_fields_of(props: &mut Option<Box<Props>>, fields: &mut Option<Box<Fields>>, mask: u8) {
+    if mask & 128 == 0 {
+        *props = None;
+    }
+    if let Some(f) = fields.as_mut() {
+        if mask & 1 == 0 {
+            f.classes = None;
+        }
+        if mask & 2 == 0 {
+            f.style = None;
+        }
+        if mask & 4 == 0 {
+            f.role = None;
+        }
+        if mask & 8 == 0 {
+            f.name = None;
+        }
+        if mask & 16 == 0 {
+            f.focus = None;
+        }
+        if mask & 32 == 0 {
+            f.item = None;
+        }
+        if mask & 64 == 0 {
+            f.semantics = None;
+        }
+    }
+    if mask & 0x7f == 0 {
+        *fields = None;
+    }
+}
+
+impl SharedInstance {
+    #[inline(always)]
+    fn view(&self) -> DescriptorView<'_> {
+        let base = self.base.as_ref();
+        let f = self.fields.as_deref();
+        DescriptorView {
+            props: self.props.as_deref().unwrap_or(&base.props),
+            classes: f.and_then(|f| f.classes.as_ref()).unwrap_or(&base.classes),
+            style: f.and_then(|f| f.style.as_ref()).unwrap_or(&base.style),
+            role: f.and_then(|f| f.role).unwrap_or(base.role),
+            name: f.and_then(|f| f.name.as_ref()).unwrap_or(&base.name),
+            focus: f.and_then(|f| f.focus).unwrap_or(base.focus),
+            item: f.and_then(|f| f.item).unwrap_or(base.item),
+            semantics: f
+                .and_then(|f| f.semantics.as_ref())
+                .unwrap_or(&base.semantics),
+            options: OptionsRef::Owned(&base.options),
+        }
+    }
+}
+
 impl Instance {
     fn declaration(&self) -> &crate::DeclaredDescriptor {
         &self.plan.nodes()[self.index].descriptor
@@ -39,9 +117,9 @@ impl Instance {
         let base = self.declaration();
         let f = self.fields.as_deref();
         DescriptorView {
-            props: &self.props,
+            props: self.props.as_deref().unwrap_or(&base.props),
             classes: f.and_then(|f| f.classes.as_ref()).unwrap_or(&base.classes),
-            style: f.and_then(|f| f.style.as_deref()).unwrap_or(&base.style),
+            style: f.and_then(|f| f.style.as_ref()).unwrap_or(&base.style),
             role: f.and_then(|f| f.role).unwrap_or(base.role),
             name: f.and_then(|f| f.name.as_ref()).unwrap_or(&base.name),
             focus: f.and_then(|f| f.focus).unwrap_or(base.focus),
@@ -54,12 +132,16 @@ impl Instance {
     }
 }
 impl Storage {
-    pub(crate) fn owned(d: Descriptor) -> Self {
-        Self::Owned(Box::new(d))
+    pub(crate) fn shared(base: Rc<Descriptor>) -> Self {
+        Self::Shared(SharedInstance {
+            base,
+            props: None,
+            fields: None,
+        })
     }
     pub(crate) fn plan(plan: &Plan, index: usize) -> Self {
         Self::Planned(Instance {
-            props: plan.nodes()[index].descriptor.props.clone(),
+            props: None,
             plan: plan.clone(),
             index,
             fields: None,
@@ -68,63 +150,52 @@ impl Storage {
     #[inline]
     pub fn view(&self) -> DescriptorView<'_> {
         match self {
-            Self::Owned(d) => d.view(),
+            Self::Shared(s) => s.view(),
             Self::Planned(i) => i.view(),
         }
     }
     fn props_mut(&mut self) -> &mut Props {
         match self {
-            Self::Owned(d) => &mut d.props,
-            Self::Planned(i) => &mut i.props,
+            Self::Shared(s) => {
+                if s.props.is_some() {
+                    s.props.as_deref_mut().unwrap()
+                } else if Rc::strong_count(&s.base) == 1 && Rc::weak_count(&s.base) == 0 {
+                    &mut Rc::get_mut(&mut s.base).unwrap().props
+                } else {
+                    s.props.insert(Box::new(s.base.props.clone()))
+                }
+            }
+            Self::Planned(i) => i
+                .props
+                .get_or_insert_with(|| Box::new(i.plan.nodes()[i.index].descriptor.props.clone())),
         }
     }
     pub(crate) fn field_mask(&self) -> u8 {
         match self {
-            Self::Owned(_) => 0,
-            Self::Planned(i) => i.fields.as_ref().map_or(0, |f| {
-                u8::from(f.classes.is_some())
-                    | u8::from(f.style.is_some()) << 1
-                    | u8::from(f.role.is_some()) << 2
-                    | u8::from(f.name.is_some()) << 3
-                    | u8::from(f.focus.is_some()) << 4
-                    | u8::from(f.item.is_some()) << 5
-                    | u8::from(f.semantics.is_some()) << 6
-            }),
+            Self::Shared(s) => field_mask_of(&s.props, &s.fields),
+            Self::Planned(i) => field_mask_of(&i.props, &i.fields),
         }
     }
     pub(crate) fn restore_fields(&mut self, mask: u8) {
-        if let Self::Planned(i) = self {
-            if let Some(f) = i.fields.as_mut() {
-                if mask & 1 == 0 {
-                    f.classes = None;
-                }
-                if mask & 2 == 0 {
-                    f.style = None;
-                }
-                if mask & 4 == 0 {
-                    f.role = None;
-                }
-                if mask & 8 == 0 {
-                    f.name = None;
-                }
-                if mask & 16 == 0 {
-                    f.focus = None;
-                }
-                if mask & 32 == 0 {
-                    f.item = None;
-                }
-                if mask & 64 == 0 {
-                    f.semantics = None;
-                }
-            }
-            if mask == 0 {
-                i.fields = None;
-            }
+        match self {
+            Self::Shared(s) => restore_fields_of(&mut s.props, &mut s.fields, mask),
+            Self::Planned(i) => restore_fields_of(&mut i.props, &mut i.fields, mask),
         }
     }
     fn classes_mut(&mut self) -> &mut Vec<String> {
         match self {
-            Self::Owned(d) => &mut d.classes,
+            Self::Shared(s) => {
+                if s.fields.as_ref().is_some_and(|f| f.classes.is_some()) {
+                    s.fields.as_deref_mut().unwrap().classes.as_mut().unwrap()
+                } else if Rc::strong_count(&s.base) == 1 && Rc::weak_count(&s.base) == 0 {
+                    &mut Rc::get_mut(&mut s.base).unwrap().classes
+                } else {
+                    s.fields
+                        .get_or_insert_with(Default::default)
+                        .classes
+                        .insert(s.base.classes.clone())
+                }
+            }
             Self::Planned(i) => i
                 .fields
                 .get_or_insert_with(Default::default)
@@ -134,18 +205,39 @@ impl Storage {
     }
     fn style_mut(&mut self) -> &mut Style {
         match self {
-            Self::Owned(d) => &mut d.style,
+            Self::Shared(s) => {
+                if s.fields.as_ref().is_some_and(|f| f.style.is_some()) {
+                    s.fields.as_deref_mut().unwrap().style.as_mut().unwrap()
+                } else if Rc::strong_count(&s.base) == 1 && Rc::weak_count(&s.base) == 0 {
+                    &mut Rc::get_mut(&mut s.base).unwrap().style
+                } else {
+                    s.fields
+                        .get_or_insert_with(Default::default)
+                        .style
+                        .insert(s.base.style.clone())
+                }
+            }
             Self::Planned(i) => i
                 .fields
                 .get_or_insert_with(Default::default)
                 .style
-                .get_or_insert_with(|| Box::new(i.plan.nodes()[i.index].descriptor.style.clone()))
-                .as_mut(),
+                .get_or_insert_with(|| i.plan.nodes()[i.index].descriptor.style.clone()),
         }
     }
     fn role_mut(&mut self) -> &mut Option<Role> {
         match self {
-            Self::Owned(d) => &mut d.role,
+            Self::Shared(s) => {
+                if s.fields.as_ref().is_some_and(|f| f.role.is_some()) {
+                    s.fields.as_deref_mut().unwrap().role.as_mut().unwrap()
+                } else if Rc::strong_count(&s.base) == 1 && Rc::weak_count(&s.base) == 0 {
+                    &mut Rc::get_mut(&mut s.base).unwrap().role
+                } else {
+                    s.fields
+                        .get_or_insert_with(Default::default)
+                        .role
+                        .insert(s.base.role)
+                }
+            }
             Self::Planned(i) => i
                 .fields
                 .get_or_insert_with(Default::default)
@@ -155,7 +247,18 @@ impl Storage {
     }
     fn name_mut(&mut self) -> &mut Option<String> {
         match self {
-            Self::Owned(d) => &mut d.name,
+            Self::Shared(s) => {
+                if s.fields.as_ref().is_some_and(|f| f.name.is_some()) {
+                    s.fields.as_deref_mut().unwrap().name.as_mut().unwrap()
+                } else if Rc::strong_count(&s.base) == 1 && Rc::weak_count(&s.base) == 0 {
+                    &mut Rc::get_mut(&mut s.base).unwrap().name
+                } else {
+                    s.fields
+                        .get_or_insert_with(Default::default)
+                        .name
+                        .insert(s.base.name.clone())
+                }
+            }
             Self::Planned(i) => i
                 .fields
                 .get_or_insert_with(Default::default)
@@ -165,7 +268,18 @@ impl Storage {
     }
     fn focus_mut(&mut self) -> &mut FocusMode {
         match self {
-            Self::Owned(d) => &mut d.focus,
+            Self::Shared(s) => {
+                if s.fields.as_ref().is_some_and(|f| f.focus.is_some()) {
+                    s.fields.as_deref_mut().unwrap().focus.as_mut().unwrap()
+                } else if Rc::strong_count(&s.base) == 1 && Rc::weak_count(&s.base) == 0 {
+                    &mut Rc::get_mut(&mut s.base).unwrap().focus
+                } else {
+                    s.fields
+                        .get_or_insert_with(Default::default)
+                        .focus
+                        .insert(s.base.focus)
+                }
+            }
             Self::Planned(i) => i
                 .fields
                 .get_or_insert_with(Default::default)
@@ -175,7 +289,18 @@ impl Storage {
     }
     fn item_mut(&mut self) -> &mut Option<ItemPosition> {
         match self {
-            Self::Owned(d) => &mut d.item,
+            Self::Shared(s) => {
+                if s.fields.as_ref().is_some_and(|f| f.item.is_some()) {
+                    s.fields.as_deref_mut().unwrap().item.as_mut().unwrap()
+                } else if Rc::strong_count(&s.base) == 1 && Rc::weak_count(&s.base) == 0 {
+                    &mut Rc::get_mut(&mut s.base).unwrap().item
+                } else {
+                    s.fields
+                        .get_or_insert_with(Default::default)
+                        .item
+                        .insert(s.base.item)
+                }
+            }
             Self::Planned(i) => i
                 .fields
                 .get_or_insert_with(Default::default)
@@ -185,7 +310,18 @@ impl Storage {
     }
     fn semantics_mut(&mut self) -> &mut Option<Box<crate::Semantics>> {
         match self {
-            Self::Owned(d) => &mut d.semantics,
+            Self::Shared(s) => {
+                if s.fields.as_ref().is_some_and(|f| f.semantics.is_some()) {
+                    s.fields.as_deref_mut().unwrap().semantics.as_mut().unwrap()
+                } else if Rc::strong_count(&s.base) == 1 && Rc::weak_count(&s.base) == 0 {
+                    &mut Rc::get_mut(&mut s.base).unwrap().semantics
+                } else {
+                    s.fields
+                        .get_or_insert_with(Default::default)
+                        .semantics
+                        .insert(s.base.semantics.clone())
+                }
+            }
             Self::Planned(i) => i
                 .fields
                 .get_or_insert_with(Default::default)
@@ -197,12 +333,26 @@ impl Storage {
 
 #[derive(Clone, Debug)]
 pub struct LiveDescriptor(Storage);
+const _: () = assert!(std::mem::size_of::<LiveDescriptor>() <= 40);
 impl LiveDescriptor {
-    pub(crate) fn owned(d: Descriptor) -> Self {
-        Self(Storage::owned(d))
+    pub(crate) fn shared(d: Rc<Descriptor>) -> Self {
+        Self(Storage::shared(d))
     }
     pub(crate) fn plan(plan: &Plan, index: usize) -> Self {
         Self(Storage::plan(plan, index))
+    }
+    #[cfg(test)]
+    pub(crate) fn shares_descriptor_with(&self, other: &Self) -> bool {
+        match (&self.0, &other.0) {
+            (Storage::Shared(a), Storage::Shared(b)) => {
+                Rc::ptr_eq(&a.base, &b.base)
+                    && a.props.is_none()
+                    && b.props.is_none()
+                    && a.fields.is_none()
+                    && b.fields.is_none()
+            }
+            _ => false,
+        }
     }
     #[inline]
     pub fn view(&self) -> DescriptorView<'_> {
@@ -235,6 +385,78 @@ fn exchange<T>(change: &mut Change<T>, target: &mut T, default: T) {
         Change::Set(value) => std::mem::swap(value, target),
         Change::Clear => *change = Change::Set(std::mem::replace(target, default)),
     }
+}
+
+fn patch_matches_props(patch: &Patch, props: &Props) -> bool {
+    matches!(
+        (patch, props),
+        (
+            Patch::Text(_) | Patch::TextKind(_) | Patch::Selectable(_),
+            Props::Text(_)
+        ) | (
+            Patch::Label(_) | Patch::Enabled(_) | Patch::File { .. },
+            Props::File(_)
+        ) | (
+            Patch::Enabled(_) | Patch::RichDocument { .. },
+            Props::RichEditor(_)
+        ) | (Patch::Label(_) | Patch::Enabled(_), Props::Button(_))
+            | (
+                Patch::Label(_) | Patch::Enabled(_) | Patch::Checked(_) | Patch::CheckMode(_),
+                Props::Check(_)
+            )
+            | (Patch::Label(_) | Patch::Target(_), Props::Link(_))
+            | (
+                Patch::Enabled(_) | Patch::Value { .. } | Patch::Purpose(_) | Patch::Multiline(_),
+                Props::Input(_)
+            )
+            | (
+                Patch::Enabled(_) | Patch::SelectSelection { .. },
+                Props::Select(_)
+            )
+            | (
+                Patch::Source { .. } | Patch::Alternative(_),
+                Props::Image(_)
+            )
+            | (Patch::Graphic(_), Props::Graphic(_))
+    )
+}
+
+fn patch_is_props_noop(patch: &Patch) -> bool {
+    matches!(
+        patch,
+        Patch::Text(Change::Keep)
+            | Patch::TextKind(Change::Keep)
+            | Patch::Selectable(Change::Keep)
+            | Patch::Label(Change::Keep)
+            | Patch::Enabled(Change::Keep)
+            | Patch::RichDocument {
+                document: Change::Keep,
+                ..
+            }
+            | Patch::File {
+                configuration: Change::Keep,
+                ..
+            }
+            | Patch::Value {
+                value: Change::Keep,
+                ..
+            }
+            | Patch::SelectSelection {
+                keys: Change::Keep,
+                ..
+            }
+            | Patch::Purpose(Change::Keep)
+            | Patch::Multiline(Change::Keep)
+            | Patch::Checked(Change::Keep)
+            | Patch::CheckMode(Change::Keep)
+            | Patch::Source {
+                source: Change::Keep,
+                ..
+            }
+            | Patch::Alternative(Change::Keep)
+            | Patch::Graphic(Change::Keep)
+            | Patch::Target(Change::Keep)
+    )
 }
 
 impl Storage {
@@ -277,6 +499,14 @@ impl Storage {
                 Patch::Semantics(change) => exchange(change, self.semantics_mut(), None),
                 _ => unreachable!(),
             }
+            return Ok(());
+        }
+        if !patch_matches_props(patch, self.view().props) {
+            return Err(Error::InvalidProps(
+                "property does not belong to this widget",
+            ));
+        }
+        if patch_is_props_noop(patch) {
             return Ok(());
         }
         match (patch, self.props_mut()) {
@@ -393,7 +623,10 @@ impl Storage {
         let style = matches!(inverse, Patch::Style(change) if !matches!(change, Change::Keep))
             || matches!(inverse, Patch::StyleProp(_));
         let classes = matches!(inverse, Patch::Classes(change) if !matches!(change, Change::Keep));
-        self.swap_patch(inverse)?;
+        if let Err(err) = self.swap_patch(inverse) {
+            self.restore_fields(fields_before);
+            return Err(err);
+        }
         let result = (|| {
             if let Patch::Semantics(Change::Set(previous)) = &inverse {
                 if let Some(next) = self

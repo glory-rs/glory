@@ -485,7 +485,7 @@ mod tests {
             }
             tree.apply(&[Mutation::Create {
                 id: parent,
-                node: Box::new(descriptor),
+                node: std::rc::Rc::new(descriptor),
             }])
             .unwrap();
             let rows: Vec<_> = (0..3_000).map(|_| ids.allocate()).collect();
@@ -493,7 +493,7 @@ mod tests {
                 tree.apply(&[
                     Mutation::Create {
                         id,
-                        node: Box::new(Descriptor::new(Props::View)),
+                        node: std::rc::Rc::new(Descriptor::new(Props::View)),
                     },
                     Mutation::Place {
                         id,

@@ -126,7 +126,7 @@ fn progress_requires_its_real_role_rejects_interaction_and_prepared_errors_roll_
     let mut tree = Memory::new(runtime);
     tree.apply(&[Mutation::Create {
         id,
-        node: Box::new(node.clone()),
+        node: std::rc::Rc::new(node.clone()),
     }])
     .unwrap();
     let stats = tree.stats();
@@ -174,7 +174,7 @@ fn progress_context_rejects_live_moves_resume_and_planned_interactive_descendant
     tree.apply(&[
         Mutation::Create {
             id: root,
-            node: Box::new(descriptor()),
+            node: std::rc::Rc::new(descriptor()),
         },
         Mutation::Place {
             id: root,
@@ -183,7 +183,7 @@ fn progress_context_rejects_live_moves_resume_and_planned_interactive_descendant
         },
         Mutation::Create {
             id: group,
-            node: Box::new(Descriptor::new(Props::Group)),
+            node: std::rc::Rc::new(Descriptor::new(Props::Group)),
         },
         Mutation::Place {
             id: group,
@@ -192,7 +192,7 @@ fn progress_context_rejects_live_moves_resume_and_planned_interactive_descendant
         },
         Mutation::Create {
             id: button,
-            node: Box::new(Descriptor::new(Props::Button(Default::default()))),
+            node: std::rc::Rc::new(Descriptor::new(Props::Button(Default::default()))),
         },
         Mutation::Place {
             id: button,

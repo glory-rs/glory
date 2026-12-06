@@ -293,7 +293,7 @@ fn role_transitions_match_full_shapes_and_rejections_preserve_state() {
                 } else {
                     Mutation::Create {
                         id,
-                        node: Box::new(base.clone()),
+                        node: std::rc::Rc::new(base.clone()),
                     }
                 };
                 mapper

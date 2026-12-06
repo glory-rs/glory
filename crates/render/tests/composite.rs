@@ -19,7 +19,7 @@ fn create(tree: &mut Memory, node: NodeId, d: Descriptor, parent: Option<NodeId>
     tree.apply(&[
         Mutation::Create {
             id: node,
-            node: Box::new(d),
+            node: std::rc::Rc::new(d),
         },
         Mutation::Place {
             id: node,
@@ -319,11 +319,11 @@ fn duplicate_name_rejection_preserves_the_successful_prefix_watermark() {
         tree.apply(&[
             Mutation::Create {
                 id: a,
-                node: Box::new(descriptor("name"))
+                node: std::rc::Rc::new(descriptor("name"))
             },
             Mutation::Create {
                 id: b,
-                node: Box::new(descriptor("name"))
+                node: std::rc::Rc::new(descriptor("name"))
             }
         ])
         .is_err()

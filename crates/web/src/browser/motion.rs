@@ -100,7 +100,7 @@ mod tests {
         let create = [
             Mutation::Create {
                 id: parent,
-                node: Box::new(Descriptor::new(Props::View)),
+                node: std::rc::Rc::new(Descriptor::new(Props::View)),
             },
             Mutation::Place {
                 id: parent,
@@ -109,7 +109,7 @@ mod tests {
             },
             Mutation::Create {
                 id,
-                node: Box::new(descriptor),
+                node: std::rc::Rc::new(descriptor),
             },
             Mutation::Place {
                 id,

@@ -288,7 +288,7 @@ fn controlled_form_state_survives_detached_construction_and_offline_patches() {
     let mut renderer = Renderer::new(runtime);
     let create = |id, props| Mutation::Create {
         id,
-        node: Box::new(Descriptor::new(props)),
+        node: std::rc::Rc::new(Descriptor::new(props)),
     };
     renderer
         .apply(&[

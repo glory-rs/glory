@@ -20,7 +20,7 @@ fn native_graphic_direct_apply_and_preflight_keep_the_same_accepted_prefix() {
         host.apply(&[
             Mutation::Create {
                 id: first,
-                node: Box::new(Descriptor::default())
+                node: std::rc::Rc::new(Descriptor::default())
             },
             Mutation::Place {
                 id: first,
@@ -29,7 +29,7 @@ fn native_graphic_direct_apply_and_preflight_keep_the_same_accepted_prefix() {
             },
             Mutation::Create {
                 id: second,
-                node: Box::new(node)
+                node: std::rc::Rc::new(node)
             }
         ])
         .is_err()

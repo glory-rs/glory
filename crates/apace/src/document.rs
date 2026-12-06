@@ -2450,7 +2450,7 @@ mod scroll_invalidation_tests {
             renderer
                 .apply(&[Mutation::Create {
                     id: ids.allocate(),
-                    node: Box::new(lazy.clone()),
+                    node: std::rc::Rc::new(lazy.clone()),
                 }])
                 .is_err()
         );

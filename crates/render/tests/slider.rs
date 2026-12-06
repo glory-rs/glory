@@ -208,7 +208,7 @@ fn slider_events_use_exact_accepted_bounds_and_readonly_does_not_publish() {
         .apply(&[
             Mutation::Create {
                 id,
-                node: Box::new(readonly),
+                node: std::rc::Rc::new(readonly),
             },
             Mutation::Place {
                 id,
@@ -272,7 +272,7 @@ fn sliders_reject_interactive_children_before_placement_and_keep_passive_visuals
         .apply(&[
             Mutation::Create {
                 id,
-                node: Box::new(slider()),
+                node: std::rc::Rc::new(slider()),
             },
             Mutation::Place {
                 id,
@@ -281,7 +281,7 @@ fn sliders_reject_interactive_children_before_placement_and_keep_passive_visuals
             },
             Mutation::Create {
                 id: child,
-                node: Box::new(Descriptor::new(Props::View)),
+                node: std::rc::Rc::new(Descriptor::new(Props::View)),
             },
             Mutation::Place {
                 id: child,
@@ -290,7 +290,7 @@ fn sliders_reject_interactive_children_before_placement_and_keep_passive_visuals
             },
             Mutation::Create {
                 id: button,
-                node: Box::new(Descriptor::new(Props::Button(ButtonProps::default()))),
+                node: std::rc::Rc::new(Descriptor::new(Props::Button(ButtonProps::default()))),
             },
         ])
         .unwrap();
@@ -340,7 +340,7 @@ fn a_neighbour_fixed_slider_can_expose_a_readonly_closed_interval_without_relaxi
         .apply(&[
             Mutation::Create {
                 id,
-                node: Box::new(node),
+                node: std::rc::Rc::new(node),
             },
             Mutation::Place {
                 id,

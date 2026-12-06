@@ -8,7 +8,7 @@ fn synchronous_file_shape_is_pure_has_one_real_button_and_no_ambient_file_value(
         .apply(&[
             Mutation::Create {
                 id,
-                node: Box::new(Descriptor::new(Props::File(FileProps {
+                node: std::rc::Rc::new(Descriptor::new(Props::File(FileProps {
                     label: "Select bounded files".into(),
                     ..Default::default()
                 }))),

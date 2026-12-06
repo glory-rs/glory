@@ -201,7 +201,7 @@ fn tags_memory_routing_and_patch_guard_do_not_reinterpret_retired_or_disabled_in
         .apply(&[
             Mutation::Create {
                 id,
-                node: Box::new(editor()),
+                node: std::rc::Rc::new(editor()),
             },
             Mutation::Place {
                 id,

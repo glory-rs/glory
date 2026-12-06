@@ -110,7 +110,7 @@ fn every_numeric_policy_rejects_nonfinite_negative_and_excess_before_live_commit
         .apply(&[
             Mutation::Create {
                 id,
-                node: Box::new(descriptor.clone()),
+                node: std::rc::Rc::new(descriptor.clone()),
             },
             Mutation::Place {
                 id,
@@ -200,7 +200,7 @@ fn named_anchor_loss_and_late_binding_use_current_ancestry_not_slot_or_history()
         .apply(&[
             Mutation::Create {
                 id: panel,
-                node: Box::new(layer()),
+                node: std::rc::Rc::new(layer()),
             },
             Mutation::Place {
                 id: panel,
@@ -221,7 +221,7 @@ fn named_anchor_loss_and_late_binding_use_current_ancestry_not_slot_or_history()
         .apply(&[
             Mutation::Create {
                 id: anchor,
-                node: Box::new(button),
+                node: std::rc::Rc::new(button),
             },
             Mutation::Place {
                 id: anchor,
@@ -274,7 +274,7 @@ fn named_anchor_loss_and_late_binding_use_current_ancestry_not_slot_or_history()
         .apply(&[
             Mutation::Create {
                 id: group,
-                node: Box::new(hidden),
+                node: std::rc::Rc::new(hidden),
             },
             Mutation::Place {
                 id: group,
@@ -317,7 +317,7 @@ fn named_anchor_loss_and_late_binding_use_current_ancestry_not_slot_or_history()
         .apply(&[
             Mutation::Create {
                 id: replacement,
-                node: Box::new(Descriptor::new(Props::Button(Default::default()))),
+                node: std::rc::Rc::new(Descriptor::new(Props::Button(Default::default()))),
             },
             Mutation::Place {
                 id: replacement,

@@ -55,7 +55,7 @@ fn prepared_focus_and_capture_changes_roll_back_and_disabled_ancestors_block_dra
         tree.apply(&[
             Mutation::Create {
                 id,
-                node: Box::new(node),
+                node: std::rc::Rc::new(node),
             },
             Mutation::Place {
                 id,

@@ -28,7 +28,7 @@ fn plan_layer_admission_uses_each_memorys_current_budget_after_retirement() {
         let id = ids.allocate();
         full.apply(&[Mutation::Create {
             id,
-            node: Box::new(descriptor(index)),
+            node: std::rc::Rc::new(descriptor(index)),
         }])
         .unwrap();
         last = Some(id);
@@ -88,7 +88,7 @@ fn layer_budget_is_live_transactional_and_shared_with_placement_preflight() {
         let id = ids.allocate();
         tree.apply(&[Mutation::Create {
             id,
-            node: Box::new(descriptor(index)),
+            node: std::rc::Rc::new(descriptor(index)),
         }])
         .unwrap();
         live.push(id);
@@ -102,7 +102,7 @@ fn layer_budget_is_live_transactional_and_shared_with_placement_preflight() {
     assert!(
         tree.apply(&[Mutation::Create {
             id: ids.allocate(),
-            node: Box::new(candidate.clone())
+            node: std::rc::Rc::new(candidate.clone())
         }])
         .is_err()
     );
@@ -111,7 +111,7 @@ fn layer_budget_is_live_transactional_and_shared_with_placement_preflight() {
     let ordinary = ids.allocate();
     tree.apply(&[Mutation::Create {
         id: ordinary,
-        node: Box::new(Descriptor::new(Props::View)),
+        node: std::rc::Rc::new(Descriptor::new(Props::View)),
     }])
     .unwrap();
     tree.apply(&[

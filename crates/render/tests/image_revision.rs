@@ -58,7 +58,7 @@ fn prepared_image_patch_rollback_and_rejection_preserve_model_receipt_and_stats(
         .apply(&[
             Mutation::Create {
                 id,
-                node: Box::new(image()),
+                node: std::rc::Rc::new(image()),
             },
             Mutation::Place {
                 id,

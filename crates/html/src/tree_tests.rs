@@ -73,7 +73,7 @@ fn tree_metadata_and_each_reset_match_full_shape_without_replacing_physical_node
                     &[
                         Mutation::Create {
                             id,
-                            node: Box::new(base.clone()),
+                            node: std::rc::Rc::new(base.clone()),
                         },
                         Mutation::Place {
                             id,
@@ -156,7 +156,7 @@ fn checked_tree_fields_and_clear_match_the_full_shape_oracle() {
                     &[
                         Mutation::Create {
                             id,
-                            node: Box::new(base.clone()),
+                            node: std::rc::Rc::new(base.clone()),
                         },
                         Mutation::Place {
                             id,

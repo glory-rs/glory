@@ -99,7 +99,7 @@ pub mod clipboard {
                 .apply(&[
                     glory_render::Mutation::Create {
                         id: node,
-                        node: Box::new(descriptor),
+                        node: std::rc::Rc::new(descriptor),
                     },
                     glory_render::Mutation::Place {
                         id: node,

@@ -140,7 +140,7 @@ fn rejected_direct_batch_retains_the_successful_prefix_query_watermark() {
             .apply(&[
                 Mutation::Create {
                     id,
-                    node: Box::new(Descriptor::new(Props::View))
+                    node: std::rc::Rc::new(Descriptor::new(Props::View))
                 },
                 Mutation::Place {
                     id,

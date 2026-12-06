@@ -743,7 +743,7 @@ fn drop_declarations_require_an_explicit_opener_and_an_interactive_host() {
             renderer
                 .apply(&[Mutation::Create {
                     id: ids.allocate(),
-                    node: Box::new(declaration)
+                    node: std::rc::Rc::new(declaration)
                 }])
                 .is_err()
         );

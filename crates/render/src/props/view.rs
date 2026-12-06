@@ -313,3 +313,9 @@ impl<'a> From<&'a Box<Descriptor>> for DescriptorView<'a> {
         d.as_ref().view()
     }
 }
+
+impl<'a> From<&'a std::rc::Rc<Descriptor>> for DescriptorView<'a> {
+    fn from(d: &'a std::rc::Rc<Descriptor>) -> Self {
+        d.as_ref().view()
+    }
+}

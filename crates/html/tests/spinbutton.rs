@@ -31,7 +31,7 @@ fn spin_semantic_deltas_keep_the_input_and_omit_unknown_coordinates() {
             &[
                 Mutation::Create {
                     id,
-                    node: Box::new(descriptor),
+                    node: std::rc::Rc::new(descriptor),
                 },
                 Mutation::Place {
                     id,

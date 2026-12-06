@@ -23,7 +23,7 @@ fn create(
     tree.apply(&[
         Mutation::Create {
             id,
-            node: Box::new(node),
+            node: std::rc::Rc::new(node),
         },
         Mutation::Place {
             id,

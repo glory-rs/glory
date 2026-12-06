@@ -25,7 +25,7 @@ fn raw_and_prepared_graphic_validation_have_identical_rollback() {
         .apply(&[
             Mutation::Create {
                 id,
-                node: Box::new(initial.clone()),
+                node: std::rc::Rc::new(initial.clone()),
             },
             Mutation::Place {
                 id,

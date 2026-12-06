@@ -174,7 +174,7 @@ fn a_late_invalid_plan_identity_rejects_the_unit_and_keeps_the_accepted_prefix()
     let error = tree.apply(&[
         Mutation::Create {
             id: prefix,
-            node: Box::new(Descriptor::new(Props::View)),
+            node: std::rc::Rc::new(Descriptor::new(Props::View)),
         },
         Mutation::CreatePlan {
             plan: plan.clone(),
@@ -314,7 +314,7 @@ fn construction_validates_the_closed_tree_and_placement_checks_the_entire_new_su
     let mut tree = Memory::new(runtime);
     tree.apply(&[Mutation::Create {
         id: button,
-        node: Box::new(Descriptor::new(Props::Button(ButtonProps::default()))),
+        node: std::rc::Rc::new(Descriptor::new(Props::Button(ButtonProps::default()))),
     }])
     .unwrap();
     assert!(
@@ -355,11 +355,11 @@ fn declaration_boundaries_still_use_the_current_boxed_document_parent() {
     tree.apply(&[
         Mutation::Create {
             id: body,
-            node: Box::new(part(DocumentPart::TableBody)),
+            node: std::rc::Rc::new(part(DocumentPart::TableBody)),
         },
         Mutation::Create {
             id: group,
-            node: Box::new(Descriptor::new(Props::Group)),
+            node: std::rc::Rc::new(Descriptor::new(Props::Group)),
         },
         Mutation::Place {
             id: group,
@@ -368,7 +368,7 @@ fn declaration_boundaries_still_use_the_current_boxed_document_parent() {
         },
         Mutation::Create {
             id: ordinary,
-            node: Box::new(Descriptor::new(Props::View)),
+            node: std::rc::Rc::new(Descriptor::new(Props::View)),
         },
     ])
     .unwrap();
@@ -454,7 +454,7 @@ fn shared_focus_declarations_keep_instance_overrides_and_memory_budgets_independ
         second
             .apply(&[Mutation::Create {
                 id,
-                node: Box::new(focus()),
+                node: std::rc::Rc::new(focus()),
             }])
             .unwrap();
     }

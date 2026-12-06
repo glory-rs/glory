@@ -34,7 +34,7 @@ fn native_select_admission_selection_barriers_and_later_rejection_keep_prefix_an
         renderer.apply(&[
             Mutation::Create {
                 id,
-                node: Box::new(descriptor)
+                node: std::rc::Rc::new(descriptor)
             },
             Mutation::Place {
                 id,
@@ -50,7 +50,7 @@ fn native_select_admission_selection_barriers_and_later_rejection_keep_prefix_an
             },
             Mutation::Create {
                 id: rejected,
-                node: Box::new(Descriptor::new(Props::File(Default::default())))
+                node: std::rc::Rc::new(Descriptor::new(Props::File(Default::default())))
             },
         ]),
         Err(glory_render::ApplyError::new(

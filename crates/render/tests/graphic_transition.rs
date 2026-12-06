@@ -52,7 +52,7 @@ fn raw_prepared_direct_rejection_retains_path_stats_and_prefix_watermark() {
         .apply(&[
             Mutation::Create {
                 id,
-                node: Box::new(original.clone()),
+                node: std::rc::Rc::new(original.clone()),
             },
             Mutation::Place {
                 id,

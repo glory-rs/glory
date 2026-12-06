@@ -19,7 +19,7 @@ fn ssr_records_button_interest_without_payload_leak_and_explicitly_refuses_physi
         .apply(&[
             Mutation::Create {
                 id,
-                node: Box::new(node),
+                node: std::rc::Rc::new(node),
             },
             Mutation::Place {
                 id,

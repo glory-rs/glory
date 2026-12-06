@@ -467,7 +467,7 @@ mod tests {
         let mut init = vec![
             Mutation::Create {
                 id: root,
-                node: Box::new(Descriptor::new(Props::View)),
+                node: std::rc::Rc::new(Descriptor::new(Props::View)),
             },
             Mutation::Place {
                 id: root,
@@ -478,7 +478,7 @@ mod tests {
         for &child in &children {
             init.push(Mutation::Create {
                 id: child,
-                node: Box::new(Descriptor::new(Props::View)),
+                node: std::rc::Rc::new(Descriptor::new(Props::View)),
             });
             init.push(Mutation::Place {
                 id: child,

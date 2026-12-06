@@ -173,7 +173,7 @@ fn stream_renderer_rejected_direct_batch_keeps_successful_prefix_watermarks() {
             .apply(&[
                 Mutation::Create {
                     id,
-                    node: Box::new(Descriptor::new(Props::View))
+                    node: std::rc::Rc::new(Descriptor::new(Props::View))
                 },
                 Mutation::Place {
                     id,

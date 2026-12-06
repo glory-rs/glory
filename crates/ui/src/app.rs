@@ -980,7 +980,7 @@ impl Scope {
             let id = present.ids.allocate();
             let mutation = Mutation::Create {
                 id,
-                node: Box::new(descriptor),
+                node: std::rc::Rc::new(descriptor),
             };
             if let Err(error) = present.tree.apply(std::slice::from_ref(&mutation)) {
                 present.ids.release(id);

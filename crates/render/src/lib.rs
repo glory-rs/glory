@@ -167,7 +167,7 @@ impl<T> Change<T> {
 pub enum Mutation {
     Create {
         id: NodeId,
-        node: Box<Descriptor>,
+        node: std::rc::Rc<Descriptor>,
     },
     /// One validated, detached construction unit. Internal placement belongs
     /// to this mutation; attach/move its root with a subsequent Place.

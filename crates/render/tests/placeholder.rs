@@ -46,7 +46,7 @@ fn hint_validation_is_local_bounded_and_independent_from_value_and_name() {
     memory
         .apply(&[Mutation::Create {
             id,
-            node: Box::new(input(false, Some("Old hint".into()))),
+            node: std::rc::Rc::new(input(false, Some("Old hint".into()))),
         }])
         .unwrap();
     let stats = memory.stats();

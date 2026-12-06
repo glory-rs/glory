@@ -47,7 +47,7 @@ fn alert_layer_requires_managed_modality_and_an_explicit_initial_action() {
     memory
         .apply(&[Mutation::Create {
             id,
-            node: Box::new(d.clone()),
+            node: std::rc::Rc::new(d.clone()),
         }])
         .unwrap();
     let before = memory.node(id).unwrap().descriptor.view().to_owned();

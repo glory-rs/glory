@@ -30,7 +30,7 @@ fn native_unimplemented_tooltip_layers_reject_before_mutation_and_keep_prefix() 
         renderer.apply(&[
             Mutation::Create {
                 id: first,
-                node: Box::new(Descriptor::new(Props::View))
+                node: std::rc::Rc::new(Descriptor::new(Props::View))
             },
             Mutation::Place {
                 id: first,
@@ -39,7 +39,7 @@ fn native_unimplemented_tooltip_layers_reject_before_mutation_and_keep_prefix() 
             },
             Mutation::Create {
                 id: rejected,
-                node: Box::new(d.clone())
+                node: std::rc::Rc::new(d.clone())
             },
         ]),
         Err(glory_render::ApplyError::new(

@@ -58,7 +58,7 @@ fn finite_collapse_attributes_and_every_accepted_field_patch_match_full_shape_or
                     &[
                         Mutation::Create {
                             id,
-                            node: Box::new(base.clone()),
+                            node: std::rc::Rc::new(base.clone()),
                         },
                         Mutation::Place {
                             id,
@@ -123,7 +123,7 @@ fn incompatible_collapse_updates_reject_before_sink_or_mapper_changes() {
             &[
                 Mutation::Create {
                     id,
-                    node: Box::new(node(true, 240, 7)),
+                    node: std::rc::Rc::new(node(true, 240, 7)),
                 },
                 Mutation::Place {
                     id,

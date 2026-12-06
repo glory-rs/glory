@@ -104,7 +104,7 @@ fn revisions_are_enforced_by_raw_live_and_direct_paths_and_events_discard_old() 
         .apply(&[
             Mutation::Create {
                 id,
-                node: Box::new(node()),
+                node: std::rc::Rc::new(node()),
             },
             Mutation::Place {
                 id,
@@ -209,7 +209,7 @@ fn revisions_are_enforced_by_raw_live_and_direct_paths_and_events_discard_old() 
     memory
         .apply(&[Mutation::Create {
             id: other,
-            node: Box::new(Descriptor::new(Props::View)),
+            node: std::rc::Rc::new(Descriptor::new(Props::View)),
         }])
         .unwrap();
     assert!(

@@ -22,7 +22,7 @@ fn native_tags_policy_admits_plain_and_refined_inputs_and_preserves_later_reject
         renderer.apply(&[
             Mutation::Create {
                 id: input,
-                node: Box::new(plain)
+                node: std::rc::Rc::new(plain)
             },
             Mutation::Place {
                 id: input,
@@ -32,7 +32,7 @@ fn native_tags_policy_admits_plain_and_refined_inputs_and_preserves_later_reject
             Mutation::Patch { id: input, patch },
             Mutation::Create {
                 id: rejected,
-                node: Box::new(Descriptor::new(Props::File(Default::default())))
+                node: std::rc::Rc::new(Descriptor::new(Props::File(Default::default())))
             }
         ]),
         Err(glory_render::ApplyError::new(

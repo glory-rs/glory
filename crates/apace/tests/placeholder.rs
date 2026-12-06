@@ -30,7 +30,7 @@ fn native_hint_admission_and_mutations_preserve_identity_property_barriers_and_q
         renderer.apply(&[
             Mutation::Create {
                 id: first,
-                node: Box::new(hinted)
+                node: std::rc::Rc::new(hinted)
             },
             Mutation::Place {
                 id: first,
@@ -39,7 +39,7 @@ fn native_hint_admission_and_mutations_preserve_identity_property_barriers_and_q
             },
             Mutation::Create {
                 id: second,
-                node: Box::new(Descriptor::new(Props::File(Default::default())))
+                node: std::rc::Rc::new(Descriptor::new(Props::File(Default::default())))
             },
         ]),
         Err(glory_render::ApplyError::new(

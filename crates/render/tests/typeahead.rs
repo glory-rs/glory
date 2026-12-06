@@ -32,7 +32,7 @@ fn typeahead_validates_scalar_clock_physical_origin_and_collection_metadata() {
     tree.apply(&[
         Mutation::Create {
             id,
-            node: Box::new(button),
+            node: std::rc::Rc::new(button),
         },
         Mutation::Place {
             id,

@@ -12,18 +12,20 @@ fn collected_retirement_matches_apply_including_parked_descendants_and_focus_nam
         ids.allocate(),
         ids.allocate(),
     );
-    let view = || Box::new(Descriptor::new(Props::View));
-    let mut scope = view();
+    let view = || std::rc::Rc::new(Descriptor::new(Props::View));
+    let mut scope = Descriptor::new(Props::View);
     scope.focus = FocusMode::Programmatic;
     scope.semantics = Some(Box::new(Semantics {
         focus_scope: Some(FocusScopeConfig::default()),
         ..Default::default()
     }));
-    let mut named = view();
+    let scope = std::rc::Rc::new(scope);
+    let mut named = Descriptor::new(Props::View);
     named.semantics = Some(Box::new(Semantics {
         id: Some(SemanticId::new("retired").unwrap()),
         ..Default::default()
     }));
+    let named = std::rc::Rc::new(named);
     let commands = [
         Mutation::Create {
             id: outer,
@@ -121,7 +123,7 @@ fn collected_retirement_preserves_queued_reply_watermarks_and_rejects_foreign_no
     memory
         .apply(&[Mutation::Create {
             id: root,
-            node: Box::new(Descriptor::new(Props::View)),
+            node: std::rc::Rc::new(Descriptor::new(Props::View)),
         }])
         .unwrap();
     let before = memory.receipt();

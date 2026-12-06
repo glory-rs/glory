@@ -61,7 +61,7 @@ fn prepared_layer_patch_rolls_back_cross_field_failure_and_stale_dismissals_are_
     tree.apply(&[
         Mutation::Create {
             id,
-            node: Box::new(layer()),
+            node: std::rc::Rc::new(layer()),
         },
         Mutation::Place {
             id,

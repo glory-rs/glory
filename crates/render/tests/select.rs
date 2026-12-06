@@ -72,7 +72,7 @@ fn selection_guard_rolls_back_and_keeps_immutable_declaration_shared() {
     memory
         .apply(&[Mutation::Create {
             id,
-            node: Box::new(Descriptor::new(Props::Select(config))),
+            node: std::rc::Rc::new(Descriptor::new(Props::Select(config))),
         }])
         .unwrap();
     let before = memory.stats();
@@ -142,7 +142,7 @@ fn descriptor_and_live_selection_follow_the_same_revision_rules() {
     memory
         .apply(&[Mutation::Create {
             id,
-            node: Box::new(descriptor.clone()),
+            node: std::rc::Rc::new(descriptor.clone()),
         }])
         .unwrap();
 

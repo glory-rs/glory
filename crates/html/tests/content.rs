@@ -32,7 +32,9 @@ fn html_paragraph_override_cannot_enter_a_button_through_a_moved_or_resumed_grou
                 &[
                     Mutation::Create {
                         id: button,
-                        node: Box::new(Descriptor::new(Props::Button(ButtonProps::default()))),
+                        node: std::rc::Rc::new(Descriptor::new(Props::Button(
+                            ButtonProps::default(),
+                        ))),
                     },
                     Mutation::Place {
                         id: button,
@@ -41,7 +43,7 @@ fn html_paragraph_override_cannot_enter_a_button_through_a_moved_or_resumed_grou
                     },
                     Mutation::Create {
                         id: group,
-                        node: Box::new(Descriptor::new(Props::Group)),
+                        node: std::rc::Rc::new(Descriptor::new(Props::Group)),
                     },
                     Mutation::Place {
                         id: group,
@@ -50,7 +52,7 @@ fn html_paragraph_override_cannot_enter_a_button_through_a_moved_or_resumed_grou
                     },
                     Mutation::Create {
                         id: text,
-                        node: Box::new(paragraph),
+                        node: std::rc::Rc::new(paragraph),
                     },
                     Mutation::Place {
                         id: text,

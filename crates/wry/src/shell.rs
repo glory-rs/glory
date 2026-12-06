@@ -481,7 +481,9 @@ mod tests {
             .apply(&[
                 glory_render::Mutation::Create {
                     id: root,
-                    node: Box::new(glory_render::Descriptor::new(glory_render::Props::View)),
+                    node: std::rc::Rc::new(glory_render::Descriptor::new(
+                        glory_render::Props::View,
+                    )),
                 },
                 glory_render::Mutation::Place {
                     id: root,

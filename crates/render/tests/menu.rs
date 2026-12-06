@@ -116,7 +116,7 @@ fn pointer_related_identity_ancestry_retirement_and_direct_queue_rules_agree() {
     tree.apply(&[
         Mutation::Create {
             id: parent,
-            node: Box::new(Descriptor::new(Props::View)),
+            node: std::rc::Rc::new(Descriptor::new(Props::View)),
         },
         Mutation::Place {
             id: parent,
@@ -125,7 +125,7 @@ fn pointer_related_identity_ancestry_retirement_and_direct_queue_rules_agree() {
         },
         Mutation::Create {
             id: item,
-            node: Box::new(Descriptor::new(Props::View)),
+            node: std::rc::Rc::new(Descriptor::new(Props::View)),
         },
         Mutation::Place {
             id: item,
@@ -134,7 +134,7 @@ fn pointer_related_identity_ancestry_retirement_and_direct_queue_rules_agree() {
         },
         Mutation::Create {
             id: nested,
-            node: Box::new(Descriptor::new(Props::View)),
+            node: std::rc::Rc::new(Descriptor::new(Props::View)),
         },
         Mutation::Place {
             id: nested,
@@ -143,7 +143,7 @@ fn pointer_related_identity_ancestry_retirement_and_direct_queue_rules_agree() {
         },
         Mutation::Create {
             id: sibling,
-            node: Box::new(Descriptor::new(Props::View)),
+            node: std::rc::Rc::new(Descriptor::new(Props::View)),
         },
         Mutation::Place {
             id: sibling,
@@ -152,7 +152,7 @@ fn pointer_related_identity_ancestry_retirement_and_direct_queue_rules_agree() {
         },
         Mutation::Create {
             id: group,
-            node: Box::new(Descriptor::new(Props::Group)),
+            node: std::rc::Rc::new(Descriptor::new(Props::Group)),
         },
         Mutation::Place {
             id: group,

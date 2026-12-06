@@ -87,7 +87,7 @@ fn rejected_create_and_prepared_link_patch_preserve_state_and_recover() {
         memory
             .apply(&[Mutation::Create {
                 id,
-                node: Box::new(descriptor("javascript:alert(1)"))
+                node: std::rc::Rc::new(descriptor("javascript:alert(1)"))
             }])
             .is_err()
     );
@@ -95,7 +95,7 @@ fn rejected_create_and_prepared_link_patch_preserve_state_and_recover() {
     memory
         .apply(&[Mutation::Create {
             id,
-            node: Box::new(descriptor("/safe")),
+            node: std::rc::Rc::new(descriptor("/safe")),
         }])
         .unwrap();
     let receipt = memory.apply(&[]).unwrap();

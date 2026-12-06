@@ -41,7 +41,7 @@ impl Host {
             .apply(&[
                 Mutation::Create {
                     id: root_id,
-                    node: Box::new(Descriptor::new(Props::View)),
+                    node: std::rc::Rc::new(Descriptor::new(Props::View)),
                 },
                 Mutation::Place {
                     id: root_id,
@@ -84,7 +84,7 @@ impl RowHost for Host {
             .borrow_mut()
             .apply(&[Mutation::Create {
                 id,
-                node: Box::new(Descriptor::new(Props::Text(TextProps::default()))),
+                node: std::rc::Rc::new(Descriptor::new(Props::Text(TextProps::default()))),
             }])
             .unwrap();
         let key = *key;

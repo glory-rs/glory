@@ -24,7 +24,7 @@ fn create(tree: &mut Memory, id: NodeId, descriptor: Descriptor, parent: Option<
     tree.apply(&[
         Mutation::Create {
             id,
-            node: Box::new(descriptor),
+            node: std::rc::Rc::new(descriptor),
         },
         Mutation::Place {
             id,

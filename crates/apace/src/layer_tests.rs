@@ -60,7 +60,7 @@ fn native_layer_registry_keeps_ordinary_and_closed_mutations_layout_lazy() {
         .apply(&[
             Mutation::Create {
                 id: ordinary,
-                node: Box::new(Descriptor::new(Props::View)),
+                node: std::rc::Rc::new(Descriptor::new(Props::View)),
             },
             Mutation::Place {
                 id: ordinary,
@@ -85,7 +85,7 @@ fn native_layer_registry_keeps_ordinary_and_closed_mutations_layout_lazy() {
         .apply(&[
             Mutation::Create {
                 id: closed,
-                node: Box::new(descriptor),
+                node: std::rc::Rc::new(descriptor),
             },
             Mutation::Place {
                 id: closed,

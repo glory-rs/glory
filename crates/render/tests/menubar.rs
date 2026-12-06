@@ -37,7 +37,7 @@ fn menubar_live_metadata_cannot_be_cleared_without_changing_role_and_failed_patc
         .apply(&[
             Mutation::Create {
                 id,
-                node: Box::new(bar.clone()),
+                node: std::rc::Rc::new(bar.clone()),
             },
             Mutation::Place {
                 id,

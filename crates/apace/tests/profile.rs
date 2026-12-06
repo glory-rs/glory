@@ -85,7 +85,7 @@ fn profiling_attachment_and_reset_do_not_dirty_a_clean_document_or_reuse_old_int
         .apply(&[
             Mutation::Create {
                 id: node,
-                node: Box::new(Descriptor::new(Props::Text(glory_render::TextProps {
+                node: std::rc::Rc::new(Descriptor::new(Props::Text(glory_render::TextProps {
                     content: "cached native text".into(),
                     ..Default::default()
                 }))),
@@ -140,7 +140,7 @@ fn engine_counters_belong_to_documents_even_when_the_runtime_identity_is_shared(
             .apply(&[
                 Mutation::Create {
                     id: node,
-                    node: Box::new(Descriptor::new(Props::Text(TextProps {
+                    node: std::rc::Rc::new(Descriptor::new(Props::Text(TextProps {
                         content: content.into(),
                         ..Default::default()
                     }))),

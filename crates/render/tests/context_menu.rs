@@ -22,7 +22,7 @@ fn mount(memory: &mut Memory, id: NodeId, node: Descriptor, parent: Option<NodeI
         .apply(&[
             Mutation::Create {
                 id,
-                node: Box::new(node),
+                node: std::rc::Rc::new(node),
             },
             Mutation::Place {
                 id,

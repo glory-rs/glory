@@ -4,7 +4,7 @@ use glory_render::*;
 fn create(id: NodeId, props: Props) -> Mutation {
     Mutation::Create {
         id,
-        node: Box::new(Descriptor::new(props)),
+        node: std::rc::Rc::new(Descriptor::new(props)),
     }
 }
 fn place(id: NodeId, parent: Option<NodeId>) -> Mutation {

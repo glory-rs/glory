@@ -78,7 +78,7 @@ fn equal_mode_reasserts_indeterminate_but_keep_and_names_do_not_touch_native_sta
         .apply(
             &[Mutation::Create {
                 id,
-                node: Box::new(Descriptor::new(Props::Check(CheckProps {
+                node: std::rc::Rc::new(Descriptor::new(Props::Check(CheckProps {
                     mode: CheckMode::Mixed,
                     ..Default::default()
                 }))),
