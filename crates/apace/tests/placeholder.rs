@@ -42,7 +42,11 @@ fn native_hint_admission_and_mutations_preserve_identity_property_barriers_and_q
                 node: Box::new(Descriptor::new(Props::File(Default::default())))
             },
         ]),
-        Err(Error::Unsupported("native file picker controls"))
+        Err(glory_render::ApplyError::new(
+            Error::Unsupported("native file picker controls"),
+            glory_render::Receipt { applied: 2 },
+            2
+        ))
     );
     assert_eq!(renderer.stats().nodes, 1);
     assert_eq!(renderer.stats().applied, 2);

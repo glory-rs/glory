@@ -1896,9 +1896,11 @@ impl Render for Memory {
         Capabilities::default()
     }
 
-    fn apply(&mut self, mutations: &[Mutation]) -> Result<Receipt, Error> {
-        for mutation in mutations {
-            self.apply_one(mutation)?;
+    fn apply(&mut self, mutations: &[Mutation]) -> Result<Receipt, crate::ApplyError> {
+        for (index, mutation) in mutations.iter().enumerate() {
+            if let Err(error) = self.apply_one(mutation) {
+                return Err(crate::ApplyError::new(error, self.receipt, index));
+            }
             self.receipt.applied += 1;
         }
         Ok(self.receipt)

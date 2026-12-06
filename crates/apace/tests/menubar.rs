@@ -34,7 +34,11 @@ fn native_menubar_role_and_intrinsic_root_refinement_admit_with_later_rejection_
                 node: Box::new(Descriptor::new(Props::File(Default::default())))
             },
         ]),
-        Err(Error::Unsupported("native file picker controls"))
+        Err(glory_render::ApplyError::new(
+            Error::Unsupported("native file picker controls"),
+            glory_render::Receipt { applied: 2 },
+            2
+        ))
     );
     assert_eq!(renderer.stats().applied, 2);
     assert_eq!(renderer.stats().nodes, 1);

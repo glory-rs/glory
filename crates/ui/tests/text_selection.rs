@@ -13,7 +13,7 @@ impl Render for Capture {
     fn drain(&mut self, inputs: &mut Vec<Input>) {
         self.tree.drain(inputs)
     }
-    fn apply(&mut self, m: &[Mutation]) -> Result<Receipt, Error> {
+    fn apply(&mut self, m: &[Mutation]) -> Result<Receipt, glory_render::ApplyError> {
         self.tree.apply(m)
     }
     fn capabilities(&self) -> Capabilities {

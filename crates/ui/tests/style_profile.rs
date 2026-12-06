@@ -18,7 +18,7 @@ impl Render for Limited {
     fn capabilities(&self) -> Capabilities {
         self.memory.capabilities()
     }
-    fn apply(&mut self, mutations: &[Mutation]) -> Result<Receipt, Error> {
+    fn apply(&mut self, mutations: &[Mutation]) -> Result<Receipt, glory_render::ApplyError> {
         self.applied.borrow_mut().extend_from_slice(mutations);
         self.memory.apply(mutations)
     }

@@ -307,7 +307,11 @@ fn direct_rejection_retains_successful_prefix_receipt_and_recovery() {
                     node: Box::new(Descriptor::new(Props::View))
                 },
             ]),
-            Err(error.clone())
+            Err(glory_render::ApplyError::new(
+                error.clone(),
+                glory_render::Receipt { applied: 2 },
+                2
+            ))
         );
         assert_eq!(renderer.stats().applied, 2);
         assert_eq!(renderer.stats().nodes, 1);
@@ -331,7 +335,11 @@ fn direct_rejection_retains_successful_prefix_receipt_and_recovery() {
                 id: later,
                 node: Box::new(node)
             }]),
-            Err(error)
+            Err(glory_render::ApplyError::new(
+                error,
+                glory_render::Receipt { applied: 2 },
+                0
+            ))
         );
         assert_eq!(renderer.stats(), before);
         let receipt = renderer

@@ -165,7 +165,7 @@ impl Submission<'_> {
                 );
                 if let Err(error) = self.tree.apply(std::slice::from_ref(mutation)) {
                     self.created.truncate(first);
-                    return Err(error);
+                    return Err(error.into());
                 }
                 Undo::Create(first..self.created.len())
             }

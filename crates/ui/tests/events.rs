@@ -150,7 +150,7 @@ impl Render for Host {
     fn capabilities(&self) -> Capabilities {
         Capabilities::default()
     }
-    fn apply(&mut self, commands: &[Mutation]) -> Result<Receipt, Error> {
+    fn apply(&mut self, commands: &[Mutation]) -> Result<Receipt, glory_render::ApplyError> {
         self.memory.apply(commands)
     }
     fn request(&mut self, query: Query, token: QueryToken) -> Result<(), Error> {

@@ -37,7 +37,7 @@ impl Render for Host {
             ..Default::default()
         }
     }
-    fn apply(&mut self, mutations: &[Mutation]) -> Result<Receipt, Error> {
+    fn apply(&mut self, mutations: &[Mutation]) -> Result<Receipt, glory_render::ApplyError> {
         self.tree.apply(mutations)
     }
     fn request(&mut self, query: Query, token: QueryToken) -> Result<(), Error> {
@@ -279,7 +279,7 @@ fn clearing_a_file_in_an_earlier_event_revokes_its_already_drained_read_or_previ
                 ..Default::default()
             }
         }
-        fn apply(&mut self, mutations: &[Mutation]) -> Result<Receipt, Error> {
+        fn apply(&mut self, mutations: &[Mutation]) -> Result<Receipt, glory_render::ApplyError> {
             self.tree.apply(mutations)
         }
         fn action(&mut self, action: Action) -> Result<(), Error> {

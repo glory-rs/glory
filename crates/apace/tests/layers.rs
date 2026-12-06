@@ -42,7 +42,11 @@ fn native_unimplemented_tooltip_layers_reject_before_mutation_and_keep_prefix() 
                 node: Box::new(d.clone())
             },
         ]),
-        Err(error.clone())
+        Err(glory_render::ApplyError::new(
+            error.clone(),
+            glory_render::Receipt { applied: 2 },
+            2
+        ))
     );
     assert_eq!(renderer.stats().applied, 2);
     assert_eq!(renderer.stats().nodes, 1);
@@ -66,7 +70,11 @@ fn native_unimplemented_tooltip_layers_reject_before_mutation_and_keep_prefix() 
     );
     assert_eq!(
         renderer.apply(&[Mutation::Patch { id: first, patch }]),
-        Err(error)
+        Err(glory_render::ApplyError::new(
+            error,
+            glory_render::Receipt { applied: 2 },
+            0
+        ))
     );
     assert_eq!(renderer.stats().applied, 2);
 }

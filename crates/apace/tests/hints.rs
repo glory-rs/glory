@@ -53,13 +53,21 @@ fn native_hint_layers_keep_explicit_rejection_while_pointer_within_admission_pre
                 node: Box::new(tip)
             }
         ]),
-        Err(Error::Unsupported("native top layers"))
+        Err(glory_render::ApplyError::new(
+            Error::Unsupported("native top layers"),
+            glory_render::Receipt { applied: 2 },
+            2
+        ))
     );
     assert_eq!(renderer.stats().nodes, 1);
     assert_eq!(renderer.stats().applied, 2);
     assert_eq!(
         renderer.apply(&[Mutation::Patch { id: first, patch }]),
-        Err(Error::Unsupported("native top layers"))
+        Err(glory_render::ApplyError::new(
+            Error::Unsupported("native top layers"),
+            glory_render::Receipt { applied: 2 },
+            0
+        ))
     );
     renderer
         .listen(first, EventKind::PointerWithin, true)

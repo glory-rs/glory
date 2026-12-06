@@ -1949,6 +1949,52 @@ pub struct Receipt {
     pub applied: u64,
 }
 
+/// Error returned by [`Render::apply`] when a mutation fails, carrying the
+/// underlying [`Error`], the backend's exact accepted prefix watermark
+/// (`applied`), and the zero-based failing mutation index (`failed_at`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ApplyError {
+    pub error: Error,
+    pub applied: Receipt,
+    pub failed_at: usize,
+}
+
+impl ApplyError {
+    pub const fn new(error: Error, applied: Receipt, failed_at: usize) -> Self {
+        Self {
+            error,
+            applied,
+            failed_at,
+        }
+    }
+
+    pub fn into_error(self) -> Error {
+        self.error
+    }
+}
+
+impl std::fmt::Display for ApplyError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "{} (failed at mutation {}, applied watermark {})",
+            self.error, self.failed_at, self.applied.applied
+        )
+    }
+}
+
+impl std::error::Error for ApplyError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        Some(&self.error)
+    }
+}
+
+impl From<ApplyError> for Error {
+    fn from(value: ApplyError) -> Self {
+        value.error
+    }
+}
+
 /// Local calls are typed and require no serialization. Each request observes
 /// every preceding successful apply; adapters must not coalesce across requests.
 /// A response carries the watermark at request acceptance, even if delivered
@@ -2013,7 +2059,7 @@ pub trait Render {
         false
     }
     fn capabilities(&self) -> Capabilities;
-    fn apply(&mut self, mutations: &[Mutation]) -> Result<Receipt, Error>;
+    fn apply(&mut self, mutations: &[Mutation]) -> Result<Receipt, ApplyError>;
     /// Optional immediate physical read at the caller's committed barrier.
     /// None means the host requires the queued Bounds query. Never call user code.
     fn bounds_now(&mut self, _node: NodeId) -> Option<Result<Rect, Error>> {

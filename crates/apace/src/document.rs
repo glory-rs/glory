@@ -1660,7 +1660,7 @@ impl Render for Renderer {
             presence_transforms: false,
         }
     }
-    fn apply(&mut self, mutations: &[Mutation]) -> Result<Receipt, Error> {
+    fn apply(&mut self, mutations: &[Mutation]) -> Result<Receipt, glory_render::ApplyError> {
         let mut state = self.0.borrow_mut();
         #[cfg(feature = "files")]
         let files_enabled = state.files.capabilities();
@@ -1671,8 +1671,10 @@ impl Render for Renderer {
         // must retain an accepted prefix and its query watermark on rejection.
         // Only new/changed styles are examined; unrelated patches keep the
         // field-only HTML lowering path and never inspect a large value payload.
-        let result = (|| {
-            for mutation in mutations {
+        let mut failed_at = 0usize;
+        let result = (|| -> Result<Receipt, Error> {
+            for (index, mutation) in mutations.iter().enumerate() {
+                failed_at = index;
                 match mutation {
                     Mutation::CreatePlan { plan, .. } => {
                         for node in plan.nodes() {
@@ -1812,9 +1814,21 @@ impl Render for Renderer {
             dom.sync_presences(mapper.tree(), mutations);
             dom.sync_translations(mapper.tree(), mutations)
         };
-        if result.is_ok() {
-            translated?;
-        }
+        let result = result.map_err(|error| {
+            glory_render::ApplyError::new(error, state.mapper.receipt(), failed_at)
+        });
+        let post_index = mutations.len().saturating_sub(1);
+        let result = match result {
+            Ok(receipt) => match translated {
+                Ok(()) => Ok(receipt),
+                Err(error) => Err(glory_render::ApplyError::new(
+                    error,
+                    state.mapper.receipt(),
+                    post_index,
+                )),
+            },
+            Err(err) => Err(err),
+        };
         #[cfg(feature = "paint")]
         {
             state.dom.motion.permissions(state.mapper.tree());
@@ -1822,9 +1836,17 @@ impl Render for Renderer {
         }
         state.dom.doc.prune_resource_interests();
         let layered = layers::sync(&mut state, mutations);
-        if result.is_ok() {
-            layered?;
-        }
+        let result = match result {
+            Ok(receipt) => match layered {
+                Ok(()) => Ok(receipt),
+                Err(error) => Err(glory_render::ApplyError::new(
+                    error,
+                    state.mapper.receipt(),
+                    post_index,
+                )),
+            },
+            Err(err) => Err(err),
+        };
         focus_scope::sync(&mut state);
         let State {
             mapper,

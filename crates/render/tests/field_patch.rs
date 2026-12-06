@@ -334,7 +334,7 @@ fn live_field_validation_matches_full_descriptor_validation_for_all_patch_varian
                     assert_eq!(memory.node(id).unwrap().descriptor, expected, "{patch:?}");
                 }
                 Err(error) => {
-                    assert_eq!(actual, Err(error), "{patch:?}");
+                    assert_eq!(actual.map_err(|e| e.error), Err(error), "{patch:?}");
                     assert_eq!(memory.node(id).unwrap().descriptor, base);
                 }
             }

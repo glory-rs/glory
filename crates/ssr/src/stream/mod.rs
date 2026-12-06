@@ -215,7 +215,7 @@ impl Render for Renderer {
     fn action(&mut self, action: glory_render::Action) -> Result<(), glory_render::Error> {
         super::physical_action(&self.mapper.borrow(), action)
     }
-    fn apply(&mut self, mutations: &[Mutation]) -> Result<Receipt, glory_render::Error> {
+    fn apply(&mut self, mutations: &[Mutation]) -> Result<Receipt, glory_render::ApplyError> {
         self.mapper
             .borrow_mut()
             .apply(mutations, &mut *self.edits.borrow_mut())

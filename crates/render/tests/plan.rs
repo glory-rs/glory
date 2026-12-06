@@ -181,7 +181,14 @@ fn a_late_invalid_plan_identity_rejects_the_unit_and_keeps_the_accepted_prefix()
             ids: vec![unused, foreign],
         },
     ]);
-    assert_eq!(error, Err(Error::ForeignRuntime));
+    assert_eq!(
+        error,
+        Err(glory_render::ApplyError::new(
+            Error::ForeignRuntime,
+            glory_render::Receipt { applied: 1 },
+            1
+        ))
+    );
     assert_eq!(tree.apply(&[]).unwrap().applied, 1);
     assert_eq!(tree.len(), 1);
     assert!(tree.node(unused).is_err());
@@ -249,7 +256,11 @@ fn plan_identity_batch_checks_cover_both_orders_sparse_fallback_and_reused_gener
                 plan: plan.clone(),
                 ids: batch.to_vec()
             }]),
-            Err(Error::InvalidPlacement("duplicate plan slot"))
+            Err(glory_render::ApplyError::new(
+                Error::InvalidPlacement("duplicate plan slot"),
+                glory_render::Receipt { applied: 0 },
+                0
+            ))
         );
         assert_eq!(tree.len(), 0);
         assert_eq!(tree.receipt().applied, 0);
@@ -261,7 +272,11 @@ fn plan_identity_batch_checks_cover_both_orders_sparse_fallback_and_reused_gener
             plan,
             ids: vec![high, foreign, low]
         }]),
-        Err(Error::ForeignRuntime)
+        Err(glory_render::ApplyError::new(
+            Error::ForeignRuntime,
+            glory_render::Receipt { applied: 0 },
+            0
+        ))
     );
     assert!(tree.is_empty());
 }

@@ -85,7 +85,9 @@ fn old_events_and_creates_cannot_target_reused_slots_or_other_apps() {
     assert!(inputs.is_empty());
     let mut foreign = NodeIds::new(RuntimeId::new());
     assert_eq!(
-        memory.apply(&[create(foreign.allocate(), Props::View)]),
+        memory
+            .apply(&[create(foreign.allocate(), Props::View)])
+            .map_err(|e| e.error),
         Err(Error::ForeignRuntime)
     );
 }

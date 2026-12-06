@@ -87,8 +87,12 @@ fn failed_apply_returns_empty_storage_without_replaying_rejected_commands() {
         fn apply(
             &mut self,
             _: &[Mutation],
-        ) -> std::result::Result<glory_render::Receipt, RenderError> {
-            Err(RenderError::Unsupported("injected"))
+        ) -> std::result::Result<glory_render::Receipt, glory_render::ApplyError> {
+            Err(glory_render::ApplyError::new(
+                RenderError::Unsupported("injected"),
+                glory_render::Receipt { applied: 0 },
+                0,
+            ))
         }
         fn request(&mut self, _: Query, _: QueryToken) -> std::result::Result<(), RenderError> {
             unreachable!()
@@ -103,7 +107,72 @@ fn failed_apply_returns_empty_storage_without_replaying_rejected_commands() {
         app.flush(),
         Err(Error::Render(RenderError::Unsupported("injected")))
     );
+    assert_eq!(app.applied(), 0);
+    assert_eq!(
+        app.last_apply_error(),
+        Some(glory_render::ApplyError::new(
+            RenderError::Unsupported("injected"),
+            glory_render::Receipt { applied: 0 },
+            0,
+        ))
+    );
     assert!(app.session.present.borrow().commands.is_empty());
     assert!(app.session.command_buffer.take().is_empty());
+    assert_eq!(app.flush(), Err(Error::Faulted));
+}
+
+#[test]
+fn partial_apply_error_advances_session_watermark_and_records_failing_index() {
+    struct Partial {
+        memory: glory_render::memory::Memory,
+        fail_at: usize,
+    }
+    impl Render for Partial {
+        fn capabilities(&self) -> glory_render::Capabilities {
+            Default::default()
+        }
+        fn apply(
+            &mut self,
+            mutations: &[Mutation],
+        ) -> std::result::Result<glory_render::Receipt, glory_render::ApplyError> {
+            let prefix = &mutations[..self.fail_at.min(mutations.len())];
+            let receipt = self.memory.apply(prefix)?;
+            Err(glory_render::ApplyError::new(
+                RenderError::Unsupported("partial backend failure"),
+                receipt,
+                self.fail_at,
+            ))
+        }
+        fn request(&mut self, _: Query, _: QueryToken) -> std::result::Result<(), RenderError> {
+            unreachable!()
+        }
+        fn drain(&mut self, _: &mut Vec<Input>) {}
+    }
+
+    let app = App::new(|runtime| Partial {
+        memory: glory_render::memory::Memory::new(runtime),
+        fail_at: 2,
+    });
+    app.scope()
+        .create(Descriptor::new(glory_render::Props::View))
+        .unwrap();
+    app.scope()
+        .create(Descriptor::new(glory_render::Props::View))
+        .unwrap();
+    assert_eq!(
+        app.flush(),
+        Err(Error::Render(RenderError::Unsupported(
+            "partial backend failure"
+        )))
+    );
+    assert_eq!(app.applied(), 2);
+    assert_eq!(
+        app.last_apply_error(),
+        Some(glory_render::ApplyError::new(
+            RenderError::Unsupported("partial backend failure"),
+            glory_render::Receipt { applied: 2 },
+            2,
+        ))
+    );
     assert_eq!(app.flush(), Err(Error::Faulted));
 }

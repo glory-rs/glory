@@ -349,7 +349,7 @@ fn plan_and_memory_enforce_identical_parent_and_ancestor_context_rules() {
             }])
             .unwrap_err();
 
-        assert_eq!(plan_err, memory_err);
+        assert_eq!(plan_err, memory_err.error);
     }
 
     // A Legend-rooted Plan remains valid when placed directly inside a live Fieldset.

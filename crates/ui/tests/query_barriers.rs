@@ -32,7 +32,7 @@ impl Render for Delayed {
             files: None,
         }
     }
-    fn apply(&mut self, mutations: &[Mutation]) -> Result<Receipt, Error> {
+    fn apply(&mut self, mutations: &[Mutation]) -> Result<Receipt, glory_render::ApplyError> {
         let receipt = self.memory.apply(mutations)?;
         let mut wire = self.wire.borrow_mut();
         wire.applied = receipt.applied;

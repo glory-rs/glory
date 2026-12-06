@@ -35,7 +35,11 @@ fn native_tags_policy_admits_plain_and_refined_inputs_and_preserves_later_reject
                 node: Box::new(Descriptor::new(Props::File(Default::default())))
             }
         ]),
-        Err(Error::Unsupported("native file picker controls"))
+        Err(glory_render::ApplyError::new(
+            Error::Unsupported("native file picker controls"),
+            glory_render::Receipt { applied: 2 },
+            2
+        ))
     );
     renderer.listen(input, EventKind::Tags, true).unwrap();
     assert_eq!(renderer.stats().nodes, 1);
