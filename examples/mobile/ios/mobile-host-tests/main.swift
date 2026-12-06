@@ -22,10 +22,12 @@ do {
     check(ledger.stats() == 0, "clipboard settled after cancelled read")
     check(ledger.begin(3, nil, 64) == 0, "clipboard read after settle")
     ledger.finishRead(3, Data("ok".utf8), 2)
+    // Undrained completed reply must reject a concurrent second request.
+    check(ledger.begin(4, Data("clobber".utf8), 64) == -4, "clipboard rejects while reply undrained")
     check(ledger.poll(3) == 2, "clipboard read ready")
     check(ledger.take(3) == Data("ok".utf8), "clipboard take bytes")
     ledger.close()
-    check(ledger.begin(4, nil, 64) == -1, "clipboard closed rejects")
+    check(ledger.begin(5, nil, 64) == -1, "clipboard closed rejects")
 }
 
 // 2. Files ledger tests
@@ -67,14 +69,20 @@ do {
     appendBE(UInt64(1)) // focus
     appendBE(UInt32(2)) // 2 nodes (root + button)
     pkt.append(contentsOf: [0, 0, 0]) // reserved
-    // Node 0: Window root with child 1
+    // Node 0: Window root with scale 2x + safe-area (10, 20) and child 1
     appendBE(UInt64(0))
     appendBE(UInt16(1)) // Window
-    appendBE(UInt32(0)) // flags
+    appendBE(GloryAccessibilityTree.flagHasTransform)
     appendBE(UInt32(0)) // actions
+    appendBE(Double(2.0).bitPattern)
+    appendBE(Double(0.0).bitPattern)
+    appendBE(Double(0.0).bitPattern)
+    appendBE(Double(2.0).bitPattern)
+    appendBE(Double(10.0).bitPattern)
+    appendBE(Double(20.0).bitPattern)
     appendBE(UInt16(0)); appendBE(UInt16(0)); appendBE(UInt16(0))
     appendBE(UInt32(1)); appendBE(UInt64(1))
-    // Node 1: Button "Tap" with bounds
+    // Node 1: Button "Tap" with logical bounds (10, 20, 110, 60)
     appendBE(UInt64(1))
     appendBE(UInt16(6)) // Button
     appendBE(GloryAccessibilityTree.flagHasBounds)
@@ -92,7 +100,33 @@ do {
     check(tree.applyUpdate(pkt), "accessibility tree applies valid v1 packet")
     check(tree.focusId == 1, "accessibility focusId")
     check(tree.nodes[1]?.label == "Tap", "accessibility node label")
-    check(tree.nodes[1]?.bounds == GloryAxRect(x0: 10, y0: 20, x1: 110, y1: 60), "accessibility bounds")
+    check(tree.resolvedBounds(for: 1) == GloryAxRect(x0: 30, y0: 60, x1: 230, y1: 140), "initial root transform projected")
+
+    // Incremental update changing ONLY root transform (omitting child 1) must reproject child 1.
+    var reScale = Data()
+    func appendRS(_ v: UInt32) { var x = v.bigEndian; reScale.append(Data(bytes: &x, count: 4)) }
+    func appendRS(_ v: UInt64) { var x = v.bigEndian; reScale.append(Data(bytes: &x, count: 8)) }
+    func appendRS(_ v: UInt16) { var x = v.bigEndian; reScale.append(Data(bytes: &x, count: 2)) }
+    appendRS(UInt32(1))
+    reScale.append(0) // incremental
+    appendRS(UInt64(0))
+    appendRS(UInt64(1))
+    appendRS(UInt32(1)) // root only
+    reScale.append(contentsOf: [0, 0, 0])
+    appendRS(UInt64(0))
+    appendRS(UInt16(1))
+    appendRS(GloryAccessibilityTree.flagHasTransform)
+    appendRS(UInt32(0))
+    appendRS(Double(3.0).bitPattern)
+    appendRS(Double(0.0).bitPattern)
+    appendRS(Double(0.0).bitPattern)
+    appendRS(Double(3.0).bitPattern)
+    appendRS(Double(0.0).bitPattern)
+    appendRS(Double(50.0).bitPattern)
+    appendRS(UInt16(0)); appendRS(UInt16(0)); appendRS(UInt16(0))
+    appendRS(UInt32(1)); appendRS(UInt64(1))
+    check(tree.applyUpdate(reScale), "root-only transform update applies")
+    check(tree.resolvedBounds(for: 1) == GloryAxRect(x0: 30, y0: 110, x1: 330, y1: 230), "omitted child reprojected under new root transform")
 
     // Incremental update removing child 1 from root must prune node 1 from cache.
     var inc = Data()

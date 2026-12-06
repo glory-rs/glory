@@ -30,7 +30,7 @@ pub use mobile_accessibility::{
     ACCESSIBILITY_PROTOCOL_VERSION, ACTION_BIT_CLICK, ACTION_BIT_FOCUS,
     ACTION_BIT_SCROLL_INTO_VIEW, ACTION_BIT_SET_VALUE, AccessibilityProtocolError,
     MobileAccessibilityEvent, MobileAccessibilityHandle, MobileAccessibilityHost,
-    decode_action_request, encode_tree_update, encode_tree_update_with_transform, role_code,
+    decode_action_request, encode_tree_update, role_code,
 };
 #[cfg(test)]
 #[path = "choice_tests.rs"]

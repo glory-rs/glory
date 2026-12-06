@@ -26,7 +26,7 @@ final class GloryClipboardLedger {
         guard claimed, !closed else { return -1 }
         guard id > 0, limit > 0, limit <= Int64(Self.maxBytes) else { return -6 }
         if let data = data, data.count > Self.maxBytes { return -5 }
-        guard !busy else { return -4 }
+        guard !busy, !hasRecord else { return -4 }
         busy = true
         currentId = id
         currentStatus = 0

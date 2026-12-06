@@ -29,6 +29,7 @@ public final class GloryAccessibilityHost {
     private static final int FLAG_SELECTED = 1 << 2;
     private static final int FLAG_TOGGLED_TRUE = 1 << 5;
     private static final int FLAG_HAS_BOUNDS = 1 << 12;
+    private static final int FLAG_HAS_TRANSFORM = 1 << 13;
     private static final int ACTION_CLICK = 1 << 0;
     private static final int ACTION_FOCUS = 1 << 1;
 
@@ -39,13 +40,14 @@ public final class GloryAccessibilityHost {
         final int actions;
         final boolean hasBounds;
         final double x0, y0, x1, y1;
+        final double[] transform;
         final String label;
         final String value;
         final String description;
         final long[] children;
 
         NodeSnapshot(long id, int role, int flags, int actions, boolean hasBounds,
-                     double x0, double y0, double x1, double y1,
+                     double x0, double y0, double x1, double y1, double[] transform,
                      String label, String value, String description, long[] children) {
             this.id = id;
             this.role = role;
@@ -56,6 +58,7 @@ public final class GloryAccessibilityHost {
             this.y0 = y0;
             this.x1 = x1;
             this.y1 = y1;
+            this.transform = transform;
             this.label = label;
             this.value = value;
             this.description = description;
@@ -161,6 +164,20 @@ public final class GloryAccessibilityHost {
                 y0 = buf.getDouble();
                 x1 = buf.getDouble();
                 y1 = buf.getDouble();
+                if (!Double.isFinite(x0) || !Double.isFinite(y0)
+                        || !Double.isFinite(x1) || !Double.isFinite(y1)) {
+                    return;
+                }
+            }
+            double[] transform = null;
+            if ((flags & FLAG_HAS_TRANSFORM) != 0) {
+                if (buf.remaining() < 48) return;
+                transform = new double[6];
+                for (int t = 0; t < 6; t++) {
+                    double v = buf.getDouble();
+                    if (!Double.isFinite(v)) return;
+                    transform[t] = v;
+                }
             }
             String label = readString(buf);
             String value = readString(buf);
@@ -173,7 +190,7 @@ public final class GloryAccessibilityHost {
                 children[c] = buf.getLong();
             }
             parsed[i] = new NodeSnapshot(id, role, flags, actions, hasBounds, x0, y0, x1, y1,
-                    label, value, desc, children);
+                    transform, label, value, desc, children);
         }
         if (buf.hasRemaining()) {
             return;
@@ -242,10 +259,15 @@ public final class GloryAccessibilityHost {
             @Override
             public AccessibilityNodeInfo createAccessibilityNodeInfo(int virtualViewId) {
                 NodeSnapshot snap;
+                double[] rootTransform;
+                long currentRoot;
                 long currentFocus;
                 synchronized (lock) {
-                    long key = virtualViewId == View.NO_ID ? rootId : (long) virtualViewId;
+                    currentRoot = rootId;
+                    long key = virtualViewId == View.NO_ID ? currentRoot : (long) virtualViewId;
                     snap = nodes.get(key);
+                    NodeSnapshot root = nodes.get(currentRoot);
+                    rootTransform = root != null ? root.transform : null;
                     currentFocus = focusId;
                 }
                 if (snap == null) {
@@ -265,11 +287,27 @@ public final class GloryAccessibilityHost {
                     info.setText(snap.value);
                 }
                 if (snap.hasBounds) {
+                    double bx0 = snap.x0, by0 = snap.y0, bx1 = snap.x1, by1 = snap.y1;
+                    if (snap.id != currentRoot && rootTransform != null) {
+                        double[] c = rootTransform;
+                        double p0x = c[0] * bx0 + c[2] * by0 + c[4];
+                        double p0y = c[1] * bx0 + c[3] * by0 + c[5];
+                        double p1x = c[0] * bx1 + c[2] * by0 + c[4];
+                        double p1y = c[1] * bx1 + c[3] * by0 + c[5];
+                        double p2x = c[0] * bx0 + c[2] * by1 + c[4];
+                        double p2y = c[1] * bx0 + c[3] * by1 + c[5];
+                        double p3x = c[0] * bx1 + c[2] * by1 + c[4];
+                        double p3y = c[1] * bx1 + c[3] * by1 + c[5];
+                        bx0 = Math.min(Math.min(p0x, p1x), Math.min(p2x, p3x));
+                        by0 = Math.min(Math.min(p0y, p1y), Math.min(p2y, p3y));
+                        bx1 = Math.max(Math.max(p0x, p1x), Math.max(p2x, p3x));
+                        by1 = Math.max(Math.max(p0y, p1y), Math.max(p2y, p3y));
+                    }
                     info.setBoundsInParent(new Rect(
-                            (int) Math.round(snap.x0),
-                            (int) Math.round(snap.y0),
-                            (int) Math.round(snap.x1),
-                            (int) Math.round(snap.y1)));
+                            (int) Math.round(bx0),
+                            (int) Math.round(by0),
+                            (int) Math.round(bx1),
+                            (int) Math.round(by1)));
                 }
                 if ((snap.actions & ACTION_CLICK) != 0) {
                     info.setClickable(true);

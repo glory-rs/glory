@@ -15,6 +15,7 @@ struct GloryAxNode: Equatable {
     let flags: UInt32
     let actions: UInt32
     let bounds: GloryAxRect?
+    let transform: [Double]?
     let label: String
     let value: String
     let description: String
@@ -24,6 +25,7 @@ struct GloryAxNode: Equatable {
 final class GloryAccessibilityTree {
     static let protocolVersion: UInt32 = 1
     static let flagHasBounds: UInt32 = 1 << 12
+    static let flagHasTransform: UInt32 = 1 << 13
     static let flagHidden: UInt32 = 1 << 0
     static let flagDisabled: UInt32 = 1 << 1
     static let flagSelected: UInt32 = 1 << 2
@@ -85,6 +87,14 @@ final class GloryAccessibilityTree {
                 }
                 bounds = GloryAxRect(x0: x0, y0: y0, x1: x1, y1: y1)
             }
+            var transform: [Double]? = nil
+            if (flags & Self.flagHasTransform) != 0 {
+                guard let a = readF64(), let b = readF64(), let c = readF64(),
+                      let d = readF64(), let e = readF64(), let f = readF64() else {
+                    return false
+                }
+                transform = [a, b, c, d, e, f]
+            }
             guard let label = readString(),
                   let value = readString(),
                   let desc = readString(),
@@ -102,6 +112,7 @@ final class GloryAccessibilityTree {
                 flags: flags,
                 actions: actions,
                 bounds: bounds,
+                transform: transform,
                 label: label,
                 value: value,
                 description: desc,
@@ -139,6 +150,27 @@ final class GloryAccessibilityTree {
         }
     }
 
+    /// Project a node's logical bounds through the current root affine transform
+    /// (viewport scale + safe-area translation) so omitted descendants stay
+    /// accurate when only the root transform updates.
+    func resolvedBounds(for nodeId: UInt64) -> GloryAxRect? {
+        guard let node = nodes[nodeId], let rect = node.bounds else { return nil }
+        guard nodeId != rootId, let c = nodes[rootId]?.transform, c.count == 6 else {
+            return rect
+        }
+        let corners = [
+            (c[0] * rect.x0 + c[2] * rect.y0 + c[4], c[1] * rect.x0 + c[3] * rect.y0 + c[5]),
+            (c[0] * rect.x1 + c[2] * rect.y0 + c[4], c[1] * rect.x1 + c[3] * rect.y0 + c[5]),
+            (c[0] * rect.x0 + c[2] * rect.y1 + c[4], c[1] * rect.x0 + c[3] * rect.y1 + c[5]),
+            (c[0] * rect.x1 + c[2] * rect.y1 + c[4], c[1] * rect.x1 + c[3] * rect.y1 + c[5]),
+        ]
+        guard let x0 = corners.map(\.0).min(),
+              let y0 = corners.map(\.1).min(),
+              let x1 = corners.map(\.0).max(),
+              let y1 = corners.map(\.1).max() else { return rect }
+        return GloryAxRect(x0: x0, y0: y0, x1: x1, y1: y1)
+    }
+
     static func encodeAction(kind: UInt8, target: UInt64, text: String? = nil) -> Data? {
         var out = Data()
         var versionBE = protocolVersion.bigEndian
@@ -165,7 +197,7 @@ final class GloryVoiceOverElement: UIAccessibilityElement {
     let nodeId: UInt64
     private let onAction: (Data) -> Void
 
-    init(container: Any, node: GloryAxNode, containerScale: CGFloat? = nil, onAction: @escaping (Data) -> Void) {
+    init(container: Any, node: GloryAxNode, resolvedBounds: GloryAxRect? = nil, containerScale: CGFloat? = nil, onAction: @escaping (Data) -> Void) {
         self.nodeId = node.id
         self.onAction = onAction
         super.init(accessibilityContainer: container)
@@ -173,7 +205,7 @@ final class GloryVoiceOverElement: UIAccessibilityElement {
         self.accessibilityLabel = node.label.isEmpty ? nil : node.label
         self.accessibilityValue = node.value.isEmpty ? nil : node.value
         self.accessibilityHint = node.description.isEmpty ? nil : node.description
-        if let rect = node.bounds {
+        if let rect = resolvedBounds ?? node.bounds {
             let resolvedScale = containerScale ?? (container as? UIView)?.contentScaleFactor ?? 1.0
             let scale = resolvedScale > 0 ? resolvedScale : 1.0
             self.accessibilityFrameInContainerSpace = CGRect(
