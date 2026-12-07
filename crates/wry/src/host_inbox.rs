@@ -132,14 +132,16 @@ impl Receiver {
             Ok(None)
         }
     }
-    /// A bounded host turn consumes one message. Arrange another turn for the
+    /// A bounded host turn consumes a prefix. Arrange another turn for the
     /// remaining prefix/fault; posts racing this check use the same lock/bit.
-    pub(crate) fn resignal(&self) {
-        let signal = {
+    pub(crate) fn resignal(&self) -> bool {
+        let (pending, signal) = {
             let mut state = self.0.state.lock().expect("Wry host inbox");
-            (!state.messages.is_empty() || state.fault.is_some()) && state.signal()
+            let pending = !state.messages.is_empty() || state.fault.is_some();
+            (pending, pending && state.signal())
         };
         self.0.notify(signal);
+        pending
     }
     pub(crate) fn close(&self) {
         let messages = {
