@@ -37,7 +37,7 @@ pub(super) fn reveal(dom: &super::dom::Dom, node: glory_render::NodeId) -> Resul
                 0.0
             };
             if delta != 0.0 {
-                let next = (super::dom::number(&listbox, "scrollTop") + delta).max(0.0);
+                let next = (super::dom::scroll_y(&listbox) + delta).max(0.0);
                 set(&listbox, "scrollTop", &next.into())?;
             }
             return Ok(());
