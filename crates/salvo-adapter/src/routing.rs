@@ -16,7 +16,7 @@ pub const ROUTE_SCRIPT_TYPE: &str = "application/x-glory-route";
 ///
 /// Wraps the versioned [`glory_ssr::Snapshot`] inside `<div id="{root_id}">...</div>`
 /// and emits an inert `<script id="{route_id}" type="application/x-glory-route">`
-/// outside the hydrated mount so [`glory_web`] can adopt the initial route.
+/// outside the hydrated mount so `glory-web` can adopt the initial route.
 #[derive(Clone, Copy, Debug)]
 pub struct RouteDocument<'a> {
     pub document: &'a glory_ssr::Document,

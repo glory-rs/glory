@@ -13,7 +13,7 @@ default = []
 routing = ["dep:glory-routing", "web-sys/History", "web-sys/Location", "web-sys/ScrollRestoration", "web-sys/Crypto", "web-sys/HtmlAnchorElement"]
 hydrate = []
 resources = ["dep:glory-resource"]
-stream = ["resources", "hydrate"]
+stream = ["resources", "hydrate", "glory-html/stream-script"]
 
 [dependencies]
 glory-core = { workspace = true }

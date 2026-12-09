@@ -13,10 +13,16 @@ license-file = "../../LICENSE"
 hand = []
 
 [dependencies]
-g = { workspace = true, features = ["dsl", "ssr", "hydrate", "stream"] }
+g = { workspace = true, features = ["dsl"] }
 futures-core = { workspace = true }
 wasm-bindgen = { workspace = true }
 web-sys = { workspace = true, features = ["Window", "Document", "Element"] }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+g = { workspace = true, features = ["stream-server"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+g = { workspace = true, features = ["stream-client"] }
 
 [workspace]
 

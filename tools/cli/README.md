@@ -65,17 +65,18 @@ Use `--help` for options. Rust hot-patching, RSX, a second UI lifecycle, automat
 global updates, remote deployment and application state preservation on reload
 are outside this implementation.
 
-Release Web builds stream compressible HTML/JS/WASM/CSS/JSON/SVG/text into gzip
-sidecars when smaller than the original (files below 256 bytes are skipped).
-Headers contain no source filename or timestamp, so equal inputs produce equal
-compressed bytes with the pinned compressor. Sidecars enter `glory-build.json`;
-an application asset with the same `.gz` name is a build error, never overwritten.
-Original URLs and bytes remain available. The local server negotiates gzip and
-identity using `Accept-Encoding`, emits `Vary` and the encoded length for HEAD,
-and returns 406 when neither is acceptable. Watch/reload always uses identity
+Release Web builds generate gzip (`.gz`) and Brotli (`.br`) sidecars for
+compressible HTML/JS/WASM/CSS/JSON/SVG/text. Each sidecar is kept if it is smaller
+than the original. Files below 256 bytes are skipped. Equal inputs produce equal
+compressed bytes with the same compressor versions. Sidecars enter
+`glory-build.json`. A supplied asset at a sidecar path causes a build error.
+Original URLs and bytes remain available. The local server negotiates Brotli,
+gzip and identity using `Accept-Encoding`, preferring Brotli on equal quality.
+It emits `Vary` and the encoded length for HEAD, and returns 406 if no available
+representation is acceptable. Watch/reload uses identity
 bytes so the development script can be inserted. A production server must
 configure equivalent content negotiation; simply copying sidecars does not
-configure a CDN. Brotli, asset fingerprinting, image conversion and WASM code
+configure a CDN. Asset fingerprinting, image conversion and WASM code
 splitting remain separate work.
 
 ## First use in this repository

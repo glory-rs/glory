@@ -203,7 +203,12 @@ binary from the exact widget factory used by the wasm application.
 `resource-snapshot-acceptance.js` uses native `/resource-ssr.html` with CSP,
 safe raw-text JSON, zero initial loads, schema/type diagnostics and retries.
 
-The native `stream` feature exposes `ssr::stream_with(resources, config,
+Enable `glory/stream-server` on the native target and `glory/stream-client`
+on `wasm32` to build the two sides independently. The existing `glory/stream`
+feature still enables the server and forwards stream support to Web when Web
+is also enabled.
+
+The native feature exposes `ssr::stream_with(resources, config,
 |scope, resources| widget)`. Its local body implements `futures_core::Stream`
 and `next_frame()`: Shell arrives before loader polling, Patch carries shared
 mapper edits, End carries terminal resource data and canonical key relabeling.
@@ -211,7 +216,7 @@ Pausing demand pauses rendering; dropping the body cancels request work. The
 `stream_fixture` binary and `scripts/check-semantic-stream.py` verify real HTTP
 arrival order, disconnect cleanup and a paused TCP reader using NDJSON. The same
 fixture serves live HTML at `/page` and reversed completion at `/reverse`.
-Serve `web::STREAM_SCRIPT`, emit `bootstrap.head_script()` before the shell,
+Serve `ssr::STREAM_SCRIPT`, emit `bootstrap.head_script()` before the shell,
 then write each `frame.to_html(&bootstrap)` in demand order. External scripts
 run after complete inert JSON blocks; configure CSP/nonce in the HTTP host.
 After `glory:stream-ready`, call `web::hydrate_resources_with(root, &data,

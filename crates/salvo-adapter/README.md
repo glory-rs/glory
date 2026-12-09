@@ -84,7 +84,7 @@ Later rendering/serialization failures become body errors, closing the response
 without a successful End. Worker panics close outstanding replies and also
 terminate the body; they are not rendered into the page.
 
-Serve the **matching** `glory_web::STREAM_SCRIPT` at `bootstrap.script_url` and
+Serve the **matching** `glory_ssr::STREAM_SCRIPT` at `bootstrap.script_url` and
 allow it in the application's CSP. The preload script precedes editable shell
 DOM; every frame uses the shared inert JSON + parser-blocking external script
 format. End carries canonical rekeying and terminal resource seeds for an

@@ -124,7 +124,7 @@ mod native {
         response
             .add_header("content-type", "text/javascript; charset=utf-8", true)
             .unwrap();
-        response.write_body(glory_web::STREAM_SCRIPT).unwrap();
+        response.write_body(ssr::STREAM_SCRIPT).unwrap();
     }
 
     #[tokio::main]
