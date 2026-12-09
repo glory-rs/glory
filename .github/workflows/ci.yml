@@ -26,29 +26,17 @@ jobs:
         shell: pwsh
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Check out coordinated development engines
+      - name: Check out pinned engine releases
         shell: bash
         run: |
           if [ ! -d ../apace/.git ]; then
-            if [[ "$GITHUB_REF" == refs/tags/* ]]; then
-              git clone --filter=blob:none --branch apace-v0.4.1 https://github.com/glory-rs/apace ../apace
-            else
-              git clone --filter=blob:none https://github.com/glory-rs/apace ../apace
-            fi
+            git clone --filter=blob:none --branch apace-v0.4.1 https://github.com/glory-rs/apace ../apace
           fi
           if [ ! -d ../takia/.git ]; then
-            if [[ "$GITHUB_REF" == refs/tags/* ]]; then
-              git clone --filter=blob:none --branch takia-v0.16.1 https://github.com/glory-rs/takia ../takia
-            else
-              git clone --filter=blob:none https://github.com/glory-rs/takia ../takia
-            fi
+            git clone --filter=blob:none --branch takia-v0.16.1 https://github.com/glory-rs/takia ../takia
           fi
           if [ ! -d ../wingy/.git ]; then
-            if [[ "$GITHUB_REF" == refs/tags/* ]]; then
-              git clone --filter=blob:none --branch wingy-v0.31.3 https://github.com/glory-rs/wingy ../wingy
-            else
-              git clone --filter=blob:none https://github.com/glory-rs/wingy ../wingy
-            fi
+            git clone --filter=blob:none --branch wingy-v0.31.3 https://github.com/glory-rs/wingy ../wingy
           fi
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
