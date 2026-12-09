@@ -150,75 +150,77 @@ fn stream_preflight_rejects_structural_and_grouped_child_changes_before_model_or
 #[test]
 fn stream_renderer_obeys_the_same_target_contract_as_synchronous_ssr() {
     let runtime = RuntimeId::new();
-    let renderer = Renderer {
-        mapper: Rc::new(RefCell::new(Mapper::new(runtime))),
-        edits: Rc::new(RefCell::new(edits::Edits::new(128 * 1024))),
-        inputs: Vec::new(),
-    };
+    let renderer = Renderer::with_edits(
+        runtime,
+        Rc::new(RefCell::new(edits::Edits::new(128 * 1024))),
+    );
     glory_render::conformance::verify(renderer, runtime, false);
 }
 
 #[test]
-fn stream_renderer_rejected_direct_batch_keeps_successful_prefix_watermarks() {
+fn both_renderer_outputs_preserve_the_rejected_batch_prefix_and_query_watermarks() {
     use glory_render::{Change, Descriptor, NodeIds, Patch, Props, Role};
     let runtime = RuntimeId::new();
     let id = NodeIds::new(runtime).allocate();
-    let mut renderer = Renderer {
-        mapper: Rc::new(RefCell::new(Mapper::new(runtime))),
-        edits: Rc::new(RefCell::new(edits::Edits::new(4096))),
-        inputs: Vec::new(),
-    };
-    assert!(
-        renderer
+    let results = [
+        Renderer::new(runtime),
+        Renderer::with_edits(runtime, Rc::new(RefCell::new(edits::Edits::new(4096)))),
+    ]
+    .map(|mut renderer| {
+        let error = renderer
             .apply(&[
                 Mutation::Create {
                     id,
-                    node: std::rc::Rc::new(Descriptor::new(Props::View))
+                    node: std::rc::Rc::new(Descriptor::new(Props::View)),
                 },
                 Mutation::Place {
                     id,
                     parent: None,
-                    before: None
+                    before: None,
                 },
                 Mutation::Patch {
                     id,
-                    patch: Patch::Role(Change::Set(Some(Role::Main)))
+                    patch: Patch::Role(Change::Set(Some(Role::Main))),
                 },
             ])
-            .is_err()
-    );
-    renderer.request(Query::Bounds(id), QueryToken(1)).unwrap();
-    let mut inputs = Vec::new();
-    renderer.drain(&mut inputs);
-    assert!(matches!(
-        inputs.as_slice(),
-        [Input::Response {
-            token: QueryToken(1),
-            applied: 2,
-            result: Err(glory_render::Error::Unsupported(_))
-        }]
-    ));
-    assert_eq!(
-        renderer
-            .apply(&[Mutation::Patch {
-                id,
-                patch: Patch::Name(Change::Set(Some("usable".into())))
-            }])
-            .unwrap()
-            .applied,
-        3
-    );
-    renderer.request(Query::Focus(id), QueryToken(2)).unwrap();
-    inputs.clear();
-    renderer.drain(&mut inputs);
-    assert!(matches!(
-        inputs.as_slice(),
-        [Input::Response {
-            applied: 3,
-            result: Err(_),
-            ..
-        }]
-    ));
+            .unwrap_err();
+        assert_eq!(error.failed_at, 2);
+        assert_eq!(error.applied.applied, 2);
+        renderer.request(Query::Bounds(id), QueryToken(1)).unwrap();
+        let mut inputs = Vec::new();
+        renderer.drain(&mut inputs);
+        assert!(matches!(
+            inputs.as_slice(),
+            [Input::Response {
+                token: QueryToken(1),
+                applied: 2,
+                result: Err(glory_render::Error::Unsupported(_))
+            }]
+        ));
+        assert_eq!(
+            renderer
+                .apply(&[Mutation::Patch {
+                    id,
+                    patch: Patch::Name(Change::Set(Some("usable".into())))
+                }])
+                .unwrap()
+                .applied,
+            3
+        );
+        renderer.request(Query::Focus(id), QueryToken(2)).unwrap();
+        inputs.clear();
+        renderer.drain(&mut inputs);
+        assert!(matches!(
+            inputs.as_slice(),
+            [Input::Response {
+                applied: 3,
+                result: Err(_),
+                ..
+            }]
+        ));
+        (error, renderer.html().unwrap())
+    });
+    assert_eq!(results[0], results[1]);
 }
 
 #[derive(Clone, Default)]

@@ -68,6 +68,8 @@ impl Sink for Discard {
 struct State {
     mapper: Mapper,
     inputs: Vec<Input>,
+    #[cfg(all(feature = "stream", not(target_arch = "wasm32")))]
+    edits: Option<Rc<RefCell<stream::edits::Edits>>>,
 }
 #[derive(Clone)]
 pub struct Renderer(Rc<RefCell<State>>);
@@ -76,6 +78,16 @@ impl Renderer {
         Self(Rc::new(RefCell::new(State {
             mapper: Mapper::new(runtime),
             inputs: Vec::new(),
+            #[cfg(all(feature = "stream", not(target_arch = "wasm32")))]
+            edits: None,
+        })))
+    }
+    #[cfg(all(feature = "stream", not(target_arch = "wasm32")))]
+    fn with_edits(runtime: RuntimeId, edits: Rc<RefCell<stream::edits::Edits>>) -> Self {
+        Self(Rc::new(RefCell::new(State {
+            mapper: Mapper::new(runtime),
+            inputs: Vec::new(),
+            edits: Some(edits),
         })))
     }
     pub fn html(&self) -> Result<String, Error> {
@@ -88,6 +100,13 @@ impl Renderer {
     }
 }
 impl Render for Renderer {
+    #[cfg(all(feature = "stream", not(target_arch = "wasm32")))]
+    fn flush_display(&mut self) -> Result<(), Error> {
+        if let Some(edits) = &self.0.borrow().edits {
+            edits.borrow_mut().flush_display()?;
+        }
+        Ok(())
+    }
     fn preflight(
         &self,
         node: glory_render::DescriptorView<'_>,
@@ -121,7 +140,15 @@ impl Render for Renderer {
         Capabilities::default()
     }
     fn apply(&mut self, mutations: &[Mutation]) -> Result<Receipt, glory_render::ApplyError> {
-        self.0.borrow_mut().mapper.apply(mutations, &mut Discard)
+        let mut state = self.0.borrow_mut();
+        #[cfg(all(feature = "stream", not(target_arch = "wasm32")))]
+        {
+            let State { mapper, edits, .. } = &mut *state;
+            if let Some(edits) = edits {
+                return mapper.apply(mutations, &mut *edits.borrow_mut());
+            }
+        }
+        state.mapper.apply(mutations, &mut Discard)
     }
     fn request(&mut self, query: Query, token: QueryToken) -> Result<(), Error> {
         let mut state = self.0.borrow_mut();

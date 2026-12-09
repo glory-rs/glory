@@ -15,7 +15,7 @@ struct Declaration {
     sent: bool,
 }
 
-pub(super) struct Edits {
+pub(crate) struct Edits {
     keys: HashMap<NodeId, u64>,
     encoded: Vec<u8>,
     pub recording: bool,
