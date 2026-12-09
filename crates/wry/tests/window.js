@@ -2,6 +2,9 @@ document.addEventListener("DOMContentLoaded",()=>{
   const wait=async predicate=>{for(let n=0;n<800;n++){if(predicate())return;await new Promise(r=>setTimeout(r,10));}throw Error("acceptance wait timeout: "+predicate);};
   (async()=>{
     await wait(()=>document.querySelector(".increment"));
+    // Benign Chromium/WebView2 ResizeObserver cycle notifications must not fault the host.
+    window.dispatchEvent(new ErrorEvent("error",{message:"ResizeObserver loop completed with undelivered notifications."}));
+    window.dispatchEvent(new ErrorEvent("error",{message:"ResizeObserver loop limit exceeded"}));
     const plot=document.querySelector(".plot-viewport"), path=plot.querySelector("svg path");
     if (!(path instanceof SVGPathElement) || path.getTotalLength() < 20) throw Error("Missing vector geometry");
     if (!matchMedia("(prefers-reduced-motion: reduce)").matches &&

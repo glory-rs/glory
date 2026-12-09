@@ -20,7 +20,11 @@ function gloryWry(config, factories) {
     window.ipc.postMessage(message);
   };
   const fault = error => { post({type:"fault",message:String(error).slice(0,2048)}); stopped = true; };
-  window.addEventListener("error",e=>fault(e.message || "WebView script error"));
+  // Chromium/WebView2 dispatches a window ErrorEvent when ResizeObserver defers
+  // shallow notifications to the next frame; DOM state and batch order remain intact.
+  const benignWindowError = e => (e?.target && e.target !== window) ||
+    (typeof e?.message === "string" && /^ResizeObserver loop\b/i.test(e.message));
+  window.addEventListener("error",e=>{ if(!benignWindowError(e)) fault(e.message || "WebView script error"); });
   window.addEventListener("unhandledrejection",e=>fault(e.reason));
   const get = id => { const e=entries.get(id); if (!e) throw Error("unknown node " + id); return e; };
   const main = e => e.parts.get("main");
