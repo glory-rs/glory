@@ -297,6 +297,15 @@ impl I18n {
         self.catalog.format(&locale, key, args)
     }
 
+    /// An owner-bound message or attribute without Fluent arguments.
+    pub fn text(
+        &self,
+        owner: &Owner,
+        key: impl Into<String>,
+    ) -> Result<Bond<Result<String, Error>>, Error> {
+        self.message(owner, key, Args::new)
+    }
+
     /// Explicit Owner-owned message. Argument construction runs only when the
     /// Bond evaluates, under ordinary pure-computation rules. Reads in that
     /// closure and in the locale source are tracked. Nothing is cached by key.
