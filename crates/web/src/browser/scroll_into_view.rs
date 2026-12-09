@@ -48,13 +48,13 @@ pub(super) fn reveal(dom: &Dom, node: NodeId) -> Result<(), Error> {
             js_sys::Reflect::set(
                 &parent,
                 &"scrollLeft".into(),
-                &(dom::number(&parent, "scrollLeft") + dx).into(),
+                &(dom::scroll_x(&parent) + dx).into(),
             )
             .map_err(backend)?;
             js_sys::Reflect::set(
                 &parent,
                 &"scrollTop".into(),
-                &(dom::number(&parent, "scrollTop") + dy).into(),
+                &(dom::scroll_y(&parent) + dy).into(),
             )
             .map_err(backend)?;
             if parent == layer {

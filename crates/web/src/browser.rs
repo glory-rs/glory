@@ -503,8 +503,8 @@ impl Render for Renderer {
                 Query::ScrollMetrics(_) => {
                     let element = entry.element()?;
                     Ok(QueryValue::ScrollMetrics(glory_render::ScrollMetrics {
-                        x: dom::number(&element, "scrollLeft"),
-                        y: dom::number(&element, "scrollTop"),
+                        x: dom::scroll_x(&element),
+                        y: dom::scroll_y(&element),
                         viewport_width: dom::number(&element, "clientWidth"),
                         viewport_height: dom::number(&element, "clientHeight"),
                         content_width: dom::number(&element, "scrollWidth"),
@@ -514,8 +514,8 @@ impl Render for Renderer {
                 Query::Scroll(_) => {
                     let element = entry.element()?;
                     Ok(QueryValue::Scroll {
-                        x: dom::number(&element, "scrollLeft"),
-                        y: dom::number(&element, "scrollTop"),
+                        x: dom::scroll_x(&element),
+                        y: dom::scroll_y(&element),
                     })
                 }
                 Query::Selection(_) => {
@@ -661,8 +661,8 @@ fn perform(dom: &Dom, action: Action) -> Result<(), Error> {
             // browser quantization from a later genuine one-pixel user move.
             entry.scroll_request.set(Some(glory_render::ScrollAck {
                 requested: glory_render::ScrollRequest { x, y },
-                x: dom::number(&element, "scrollLeft"),
-                y: dom::number(&element, "scrollTop"),
+                x: dom::scroll_x(&element),
+                y: dom::scroll_y(&element),
             }));
             dom.layout.borrow_mut().insert((node, EventKind::Scroll));
             dom.frame.input();

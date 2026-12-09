@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use glory_html::{Edit, EditKind, Kind, Op, Part, Property, Shape};
 use glory_render::{Error, Event, EventKind, Input, NodeId, Rect, ScrollAck};
-use wasm_bindgen::{JsCast, JsValue};
+use wasm_bindgen::{JsCast, JsValue, prelude::wasm_bindgen};
 use web_sys::{Document, DocumentFragment, Element, HtmlElement, Node, ResizeObserver};
 
 use super::{backend, frame::Frame};
@@ -727,8 +727,8 @@ impl Dom {
                 height: element.client_height() as f64,
             };
             let event = if kind == EventKind::Scroll {
-                let x = number(&element, "scrollLeft");
-                let y = number(&element, "scrollTop");
+                let x = scroll_x(&element);
+                let y = scroll_y(&element);
                 Event::Scroll {
                     x,
                     y,
@@ -1243,11 +1243,30 @@ fn range(entry: &Entry) -> Result<Vec<Node>, Error> {
     }
     Err(Error::InvalidPlacement("broken HTML range"))
 }
+// The stable web-sys scroll getters return integers. Keep the browser's
+// fractional offsets and the numeric/throwing fallback used by Reflect.
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(extends = Element)]
+    type ScrollElement;
+
+    #[wasm_bindgen(method, getter, structural, catch, js_name = scrollLeft)]
+    fn scroll_x(this: &ScrollElement) -> Result<JsValue, JsValue>;
+    #[wasm_bindgen(method, getter, structural, catch, js_name = scrollTop)]
+    fn scroll_y(this: &ScrollElement) -> Result<JsValue, JsValue>;
+}
+
+fn number_or_zero(value: Result<JsValue, JsValue>) -> f64 {
+    value.ok().and_then(|value| value.as_f64()).unwrap_or(0.0)
+}
+pub(super) fn scroll_x(element: &Element) -> f64 {
+    number_or_zero(element.unchecked_ref::<ScrollElement>().scroll_x())
+}
+pub(super) fn scroll_y(element: &Element) -> f64 {
+    number_or_zero(element.unchecked_ref::<ScrollElement>().scroll_y())
+}
 pub(super) fn number(element: &Element, name: &str) -> f64 {
-    js_sys::Reflect::get(element, &name.into())
-        .ok()
-        .and_then(|value| value.as_f64())
-        .unwrap_or(0.0)
+    number_or_zero(js_sys::Reflect::get(element, &name.into()))
 }
 pub(super) fn rect(rect: &web_sys::DomRect) -> Rect {
     Rect {
