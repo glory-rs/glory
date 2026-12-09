@@ -95,7 +95,7 @@ impl Frame {
         &self.body
     }
     /// Parser-blocking external bootstrap executes after its complete inert
-    /// data block. Serve glory_web::STREAM_SCRIPT at script_url; no inline eval.
+    /// data block. Serve [`crate::STREAM_SCRIPT`] at script_url; no inline eval.
     /// Emit Bootstrap::head_script before the shell to capture early editing.
     pub fn to_html(&self, bootstrap: &Bootstrap) -> Result<String, Error> {
         bootstrap.validate()?;

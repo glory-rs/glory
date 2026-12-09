@@ -19,7 +19,7 @@ pub const STREAM_HEADERS: [(&str, &str); 3] = [
     ("x-accel-buffering", "no"),
 ];
 
-/// Document and bootstrap configuration. Serve `glory_web::STREAM_SCRIPT` at
+/// Document and bootstrap configuration. Serve [`glory_ssr::STREAM_SCRIPT`] at
 /// `bootstrap.script_url` under the application's CSP. Hydration is optional.
 #[derive(Clone, Debug)]
 pub struct StreamPage {

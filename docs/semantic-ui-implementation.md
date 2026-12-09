@@ -456,7 +456,7 @@ R4 继续保持未完成：需要浏览器增量帧应用与原位范围移动�
 
 ### 交付接口与分层
 
-`glory-web/stream` 提供静态 `STREAM_SCRIPT`，门面 `stream` 只向已经选择的 web 转发该 feature；纯 native stream 没有因此引入 DOM/HTTP/窗口依赖。HTTP host 把这个 asset 放到自己的 script URL，先输出 `Bootstrap::head_script()`，再按需求写每个 `Frame::to_html(&bootstrap)`。nonce 与 CSP header 由 HTTP host 配置；Document 另支持 BASE_CSS nonce、stylesheet URL 去重（保留首次顺序），有转义/去重回归。
+服务端使用 `glory/stream-server`，并在 `Bootstrap` 配置的 URL 提供 `ssr::STREAM_SCRIPT`。浏览器可单独启用 `glory/stream-client` 以接管流式页面。原有 `glory/stream` 仍启用服务端并向已选择的 Web 转发 stream 支持。HTTP host 先输出 `Bootstrap::head_script()`，再按需写每个 `Frame::to_html(&bootstrap)`。nonce 与 CSP header 由 HTTP host 配置；Document 另支持 BASE_CSS nonce、stylesheet URL 去重（保留首次顺序），有转义/去重回归。
 
 HTML 帧使用完整 inert application/json 数据块与紧随的 parser-blocking 外部 classic script，保证数据块完整解析后才执行。bootstrap 没有 eval、Function 构造器或内联事件处理代码，也不解析 Rust/UI 源码。接收器只实现共用 mapper 的有限 HTML edits，业务仍由相同的 Rust 工厂/资源驱动；WASM 接管后直接走原有 DOM/RAF 路径，流解释器退出。
 

@@ -64,6 +64,8 @@ impl RouteViews {
         );
         Ok(self)
     }
+    /// Replace the default user-facing error message. The handle retains the
+    /// original routing error in its current snapshot.
     pub fn fallback<W: Widget>(mut self, factory: impl Fn(RouterHandle) -> W + 'static) -> Self {
         self.views.fallback = Some(Rc::new(move |router| Box::new(factory(router))));
         self
@@ -200,14 +202,35 @@ impl Widget for Outlet {
 #[derive(Clone, PartialEq, Eq, Hash)]
 struct Branch {
     ids: Vec<(RouteId, String)>,
-    fallback: Option<String>,
+    fallback: Option<Fallback>,
 }
+
+#[derive(Clone, PartialEq, Eq, Hash)]
+struct Fallback {
+    diagnostic: String,
+    message: &'static str,
+}
+
+fn fallback_branch(error: &Error, depth: usize) -> Option<Branch> {
+    (depth == 0).then(|| Branch {
+        ids: Vec::new(),
+        fallback: Some(Fallback {
+            diagnostic: error.to_string(),
+            message: match error {
+                Error::NoMatch | Error::OutsideBase | Error::Denied(404) => "Page not found.",
+                Error::BadUrl(_) | Error::BadParams(_) | Error::OverLimit(_) => {
+                    "Check the link and try again."
+                }
+                Error::Blocked | Error::Denied(401 | 403) => "You can't access this page.",
+                _ => "This page couldn't be loaded. Try again later.",
+            },
+        }),
+    })
+}
+
 fn branch(snapshot: &crate::Snapshot, views: &Views, depth: usize) -> Result<Option<Branch>> {
     if let Some(error) = &snapshot.error {
-        return Ok((depth == 0).then(|| Branch {
-            ids: Vec::new(),
-            fallback: Some(error.to_string()),
-        }));
+        return Ok(fallback_branch(error, depth));
     }
     if snapshot.plan.chain.get(depth).is_none() {
         return Ok(None);
@@ -248,10 +271,7 @@ impl Widget for RouteView {
                 .ok()
                 .and_then(|snapshot| match branch(&snapshot, &views, depth) {
                     Ok(branch) => branch,
-                    Err(error) => (depth == 0).then(|| Branch {
-                        ids: Vec::new(),
-                        fallback: Some(error.to_string()),
-                    }),
+                    Err(error) => fallback_branch(&error, depth),
                 })
                 .into_iter()
                 .collect::<Vec<_>>()
@@ -263,15 +283,13 @@ impl Widget for RouteView {
             each(source)
                 .key(|branch| branch.clone())
                 .seed(move |slot| -> Box<dyn Widget> {
-                    if slot.fallback.is_some() {
+                    if let Some(fallback) = slot.fallback {
                         return views
                             .fallback
                             .as_ref()
                             .map(|factory| factory(router.clone()))
                             .unwrap_or_else(|| {
-                                Box::new(
-                                    glory_ui::text().content(slot.fallback.unwrap_or_default()),
-                                )
+                                Box::new(glory_ui::text().content(fallback.message))
                             });
                     }
                     let id = slot.ids.last().expect("non-empty route chain").0;

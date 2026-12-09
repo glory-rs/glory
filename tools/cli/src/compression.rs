@@ -1,10 +1,29 @@
 //! Reproducible, streaming release sidecars. Original URLs and bytes stay valid.
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use flate2::{Compression, GzBuilder};
 
 use crate::Result;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Encoding {
+    Identity,
+    Gzip,
+    Brotli,
+}
+
+impl Encoding {
+    pub(crate) fn sidecar(self, path: &Path) -> PathBuf {
+        let mut name = path.as_os_str().to_owned();
+        name.push(match self {
+            Self::Identity => "",
+            Self::Gzip => ".gz",
+            Self::Brotli => ".br",
+        });
+        name.into()
+    }
+}
 
 pub(crate) fn compress(directory: &Path) -> Result<()> {
     for entry in fs::read_dir(directory).map_err(|e| e.to_string())? {
@@ -27,29 +46,51 @@ pub(crate) fn compress(directory: &Path) -> Result<()> {
         {
             continue;
         }
-        let mut name = path.as_os_str().to_owned();
-        name.push(".gz");
-        let target = Path::new(&name);
-        // Never overwrite an explicitly supplied application asset.
-        let output = fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(target)
-            .map_err(|e| format!("compressed asset {}: {e}", target.display()))?;
-        let mut encoder = GzBuilder::new()
-            .mtime(0)
-            .operating_system(255)
-            .write(output, Compression::best());
-        let mut input = fs::File::open(&path).map_err(|e| e.to_string())?;
-        let size = std::io::copy(&mut input, &mut encoder).map_err(|e| e.to_string())?;
-        let output = encoder.finish().map_err(|e| e.to_string())?;
-        let compressed = output.metadata().map_err(|e| e.to_string())?.len();
-        drop(output);
-        if compressed >= size {
-            fs::remove_file(target).map_err(|e| e.to_string())?;
-        }
+        write_sidecar(&path, Encoding::Gzip, |input, output| {
+            let mut encoder = GzBuilder::new()
+                .mtime(0)
+                .operating_system(255)
+                .write(output, Compression::best());
+            std::io::copy(input, &mut encoder)?;
+            encoder.finish()?;
+            Ok(())
+        })?;
+        write_sidecar(&path, Encoding::Brotli, |input, output| {
+            let params = brotli::enc::BrotliEncoderParams {
+                quality: 6,
+                ..Default::default()
+            };
+            brotli::BrotliCompress(input, output, &params)?;
+            Ok(())
+        })?;
     }
     Ok(())
+}
+
+fn write_sidecar(
+    path: &Path,
+    encoding: Encoding,
+    encode: impl FnOnce(&mut fs::File, &mut fs::File) -> std::io::Result<()>,
+) -> Result<()> {
+    let target = encoding.sidecar(path);
+    let mut input = fs::File::open(path).map_err(|e| e.to_string())?;
+    let size = input.metadata().map_err(|e| e.to_string())?.len();
+    // Never overwrite an explicitly supplied application asset.
+    let mut output = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&target)
+        .map_err(|e| format!("compressed asset {}: {e}", target.display()))?;
+    let compressed = encode(&mut input, &mut output).and_then(|()| output.metadata());
+    drop(output);
+    match compressed {
+        Ok(metadata) if metadata.len() < size => Ok(()),
+        Ok(_) => fs::remove_file(&target).map_err(|e| e.to_string()),
+        Err(error) => {
+            let _ = fs::remove_file(&target);
+            Err(format!("compressed asset {}: {error}", target.display()))
+        }
+    }
 }
 
 /// Missing quality is one. Invalid values are refused rather than rounded into
@@ -71,9 +112,10 @@ fn quality(value: &str) -> Option<u16> {
 }
 
 /// The identity fallback is always available. A wildcard zero also excludes it
-/// unless identity is explicitly allowed. Prefer gzip on equal quality.
-pub(crate) fn negotiate(header: &str, has_gzip: bool) -> Result<bool> {
+/// unless identity is explicitly allowed. Prefer Brotli, then gzip on ties.
+pub(crate) fn negotiate(header: &str, has_gzip: bool, has_brotli: bool) -> Result<Encoding> {
     let mut gzip = None;
+    let mut brotli = None;
     let mut identity = None;
     let mut wildcard = None;
     for item in header.split(',') {
@@ -94,6 +136,8 @@ pub(crate) fn negotiate(header: &str, has_gzip: bool) -> Result<bool> {
         }
         let slot = if name.eq_ignore_ascii_case("gzip") {
             &mut gzip
+        } else if name.eq_ignore_ascii_case("br") {
+            &mut brotli
         } else if name.eq_ignore_ascii_case("identity") {
             &mut identity
         } else if name == "*" {
@@ -104,20 +148,23 @@ pub(crate) fn negotiate(header: &str, has_gzip: bool) -> Result<bool> {
         *slot = Some(slot.unwrap_or(0).max(q));
     }
     let identity = identity.unwrap_or(if wildcard == Some(0) { 0 } else { 1000 });
-    let gzip = if has_gzip {
-        gzip.or(wildcard).unwrap_or(0)
-    } else {
-        0
+    let candidate = |available, explicit: Option<u16>| {
+        if available {
+            explicit.or(wildcard).unwrap_or(0)
+        } else {
+            0
+        }
     };
-    if gzip > 0 && gzip >= identity {
-        Ok(true)
-    } else if identity > 0 {
-        Ok(false)
-    } else if gzip > 0 {
-        Ok(true)
-    } else {
-        Err("no acceptable content encoding".into())
-    }
+    [
+        (identity, Encoding::Identity),
+        (candidate(has_gzip, gzip), Encoding::Gzip),
+        (candidate(has_brotli, brotli), Encoding::Brotli),
+    ]
+    .into_iter()
+    .filter(|&(quality, _)| quality > 0)
+    .max_by_key(|&(quality, _)| quality)
+    .map(|(_, encoding)| encoding)
+    .ok_or_else(|| "no acceptable content encoding".into())
 }
 
 #[cfg(test)]
@@ -137,7 +184,9 @@ mod tests {
             root.write("image.png", &"png".repeat(500));
             compress(&root.0).unwrap();
             assert!(!root.0.join("tiny.js.gz").exists());
+            assert!(!root.0.join("tiny.js.br").exists());
             assert!(!root.0.join("image.png.gz").exists());
+            assert!(!root.0.join("image.png.br").exists());
         }
         let compressed = fs::read(first.0.join("nested/app.css.gz")).unwrap();
         assert_eq!(
@@ -150,11 +199,30 @@ mod tests {
             .read_to_string(&mut decoded)
             .unwrap();
         assert_eq!(decoded, source);
+        let brotli = fs::read(first.0.join("nested/app.css.br")).unwrap();
+        assert_eq!(
+            brotli,
+            fs::read(second.0.join("nested/app.css.br")).unwrap()
+        );
+        assert!(brotli.len() < source.len());
+        decoded.clear();
+        ::brotli::Decompressor::new(brotli.as_slice(), 4096)
+            .read_to_string(&mut decoded)
+            .unwrap();
+        assert_eq!(decoded, source);
         // An explicitly configured .gz must never be silently replaced.
         assert!(compress(&first.0).is_err());
         assert_eq!(
             fs::read(first.0.join("nested/app.css.gz")).unwrap(),
             compressed
+        );
+        let supplied = crate::test_support::Scratch::new();
+        supplied.write("app.css", &source);
+        supplied.write("app.css.br", "supplied");
+        assert!(compress(&supplied.0).is_err());
+        assert_eq!(
+            fs::read(supplied.0.join("app.css.br")).unwrap(),
+            b"supplied"
         );
     }
 
@@ -167,7 +235,11 @@ mod tests {
             "gzip;q=0.8,identity;q=0.5",
             "identity;q=0,gzip;q=0.1",
         ] {
-            assert!(negotiate(header, true).unwrap(), "{header}");
+            assert_eq!(
+                negotiate(header, true, false).unwrap(),
+                Encoding::Gzip,
+                "{header}"
+            );
         }
         for header in [
             "",
@@ -179,12 +251,25 @@ mod tests {
             "gzip;q=0.0001",
             "gzip;q=bogus",
         ] {
-            assert!(!negotiate(header, true).unwrap(), "{header}");
+            assert_eq!(
+                negotiate(header, true, false).unwrap(),
+                Encoding::Identity,
+                "{header}"
+            );
         }
-        assert!(!negotiate("gzip", false).unwrap());
-        assert!(negotiate("*;q=0", true).is_err());
-        assert!(negotiate("identity;q=0,gzip;q=0", true).is_err());
-        assert!(negotiate("identity;q=0,br", false).is_err());
-        assert!(!negotiate("*;q=0,identity;q=0.1", true).unwrap());
+        assert_eq!(negotiate("gzip", false, true).unwrap(), Encoding::Identity);
+        assert!(negotiate("*;q=0", true, true).is_err());
+        assert!(negotiate("identity;q=0,gzip;q=0", true, true).is_err());
+        assert!(negotiate("identity;q=0,br", false, false).is_err());
+        for (header, expected) in [
+            ("*;q=0,identity;q=0.1", Encoding::Identity),
+            ("gzip, BR", Encoding::Brotli),
+            ("br;q=0, *", Encoding::Gzip),
+            ("br;q=0.8, gzip;q=0.9, identity;q=0.1", Encoding::Gzip),
+            ("br;q=0.8, gzip;q=0.9", Encoding::Identity),
+            ("*", Encoding::Brotli),
+        ] {
+            assert_eq!(negotiate(header, true, true).unwrap(), expected, "{header}");
+        }
     }
 }

@@ -28,8 +28,7 @@ futures-core = { workspace = true, optional = true }
 tokio = { workspace = true, features = ["rt", "net", "time", "sync", "macros"], optional = true, default-features = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
-glory = { workspace = true, features = ["ssr", "stream", "css"] }
-glory-web = { workspace = true, features = ["stream"] }
+glory = { workspace = true, features = ["stream-server", "css"] }
 futures-util = { workspace = true, features = ["std"] }
 http-body-util = { workspace = true }
 salvo = { workspace = true, features = ["server", "http1", "test", "server-handle"] }

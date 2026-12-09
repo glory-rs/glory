@@ -132,6 +132,38 @@ fn request_scoped_views_render_with_the_existing_ssr_renderer() {
 }
 
 #[test]
+fn unmatched_route_has_a_readable_default_and_preserves_the_custom_fallback() {
+    for custom in [false, true] {
+        let html = glory_ssr::render(widget(move |scope| {
+            let definitions = routes();
+            let router = Router::new(
+                scope,
+                definitions.clone(),
+                Rc::new(MemoryHistory::new(location("/missing"))),
+            )
+            .unwrap();
+            let handle = router.handle();
+            assert_eq!(handle.current().unwrap().error, Some(Error::NoMatch));
+            let mut views = RouteViews::new(definitions);
+            if custom {
+                views = views.fallback(|handle| {
+                    assert_eq!(handle.current().unwrap().error, Some(Error::NoMatch));
+                    text().content("Custom page")
+                });
+            }
+            views.view(handle).unwrap().show_in(scope)
+        }))
+        .unwrap();
+        assert!(html.contains(if custom {
+            "Custom page"
+        } else {
+            "Page not found."
+        }));
+        assert!(!html.contains("NoMatch"));
+    }
+}
+
+#[test]
 fn missing_or_duplicate_outlets_fail_and_explicit_parameter_keys_retire_old_contexts() {
     let bad = glory_ssr::render(widget(|scope| {
         let definitions = routes();

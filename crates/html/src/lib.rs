@@ -930,3 +930,17 @@ mod file_shape_tests {
 
 #[cfg(test)]
 mod swipe_tests;
+/// The browser bootstrap matching this crate's HTML format.
+#[doc(hidden)]
+#[cfg(feature = "stream-script")]
+pub const STREAM_SCRIPT: &str = include_str!("stream.js");
+
+#[cfg(all(test, feature = "stream-script"))]
+#[test]
+fn stream_script_accepts_the_current_html_format_at_start_and_end() {
+    for envelope in ["initial", "frame"] {
+        assert!(
+            STREAM_SCRIPT.contains(&format!("{envelope}.html_version !== {FORMAT_VERSION} ||"))
+        );
+    }
+}

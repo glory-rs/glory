@@ -9,6 +9,7 @@ use notify::{RecursiveMode, Watcher};
 use serde_json::json;
 
 use crate::args::Args;
+use crate::compression::{self, Encoding};
 use crate::project::{Platform, Project};
 use crate::{Result, build};
 
@@ -388,16 +389,21 @@ fn respond(
         .map(|(_, value)| value.trim())
         .collect::<Vec<_>>()
         .join(",");
-    let mut compressed_name = file.as_os_str().to_owned();
-    compressed_name.push(".gz");
-    let compressed = Path::new(&compressed_name)
-        .canonicalize()
-        .ok()
-        .filter(|path| {
-            !reload && !spa_fallback && path.starts_with(&canonical_root) && path.is_file()
-        });
-    let gzip = match crate::compression::negotiate(&accept_encoding, compressed.is_some()) {
-        Ok(gzip) => gzip,
+    let sidecar = |encoding: Encoding| {
+        if reload || spa_fallback {
+            return None;
+        }
+        encoding
+            .sidecar(&file)
+            .canonicalize()
+            .ok()
+            .filter(|path| path.starts_with(&canonical_root) && path.is_file())
+    };
+    let gzip = sidecar(Encoding::Gzip);
+    let brotli = sidecar(Encoding::Brotli);
+    let encoding = match compression::negotiate(&accept_encoding, gzip.is_some(), brotli.is_some())
+    {
+        Ok(encoding) => encoding,
         Err(_) => {
             return reply(
                 stream,
@@ -408,10 +414,10 @@ fn respond(
             );
         }
     };
-    let selected = if gzip {
-        compressed.as_ref().unwrap()
-    } else {
-        &file
+    let selected = match encoding {
+        Encoding::Identity => &file,
+        Encoding::Gzip => gzip.as_ref().expect("negotiated gzip sidecar"),
+        Encoding::Brotli => brotli.as_ref().expect("negotiated Brotli sidecar"),
     };
     let mut body = std::fs::read(selected).map_err(|e| e.to_string())?;
     let kind = match file
@@ -452,7 +458,7 @@ fn respond(
         }
         body = rewritten.into_bytes();
     }
-    reply_encoded(stream, "200 OK", kind, &body, head, gzip)
+    reply_encoded(stream, "200 OK", kind, &body, head, encoding)
 }
 
 // Loopback binding alone does not prevent a browser using an attacker-controlled
@@ -545,7 +551,7 @@ fn local_authority(authority: &str, address: SocketAddr) -> bool {
 }
 
 fn reply(stream: &mut impl Write, status: &str, kind: &str, body: &[u8], head: bool) -> Result<()> {
-    reply_encoded(stream, status, kind, body, head, false)
+    reply_encoded(stream, status, kind, body, head, Encoding::Identity)
 }
 
 fn reply_encoded(
@@ -554,12 +560,12 @@ fn reply_encoded(
     kind: &str,
     body: &[u8],
     head: bool,
-    gzip: bool,
+    encoding: Encoding,
 ) -> Result<()> {
-    let encoding = if gzip {
-        "Content-Encoding: gzip\r\n"
-    } else {
-        ""
+    let encoding = match encoding {
+        Encoding::Identity => "",
+        Encoding::Gzip => "Content-Encoding: gzip\r\n",
+        Encoding::Brotli => "Content-Encoding: br\r\n",
     };
     write!(stream, "HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\n{encoding}Vary: Accept-Encoding\r\nCache-Control: no-store\r\nConnection: close\r\nX-Content-Type-Options: nosniff\r\n\r\n", body.len()).map_err(|e| e.to_string())?;
     if !head {
@@ -1032,37 +1038,38 @@ mod tests {
     }
 
     #[test]
-    fn real_http_negotiates_release_gzip_and_head_but_keeps_reload_editable() {
+    fn real_http_negotiates_release_sidecars_and_head_but_keeps_reload_editable() {
         let root = crate::test_support::Scratch::new();
         let source = format!("<html><body>{}</body></html>", "中文 app ".repeat(100));
         root.write("index.html", &source);
         root.write("app.wasm", &"wasm-bytes".repeat(200));
         crate::compression::compress(&root.0).unwrap();
-        let compressed = std::fs::read(root.0.join("index.html.gz")).unwrap();
-        let response = request(
-            &root.0,
-            b"GET / HTTP/1.1\r\nHost: localhost:{port}\r\nAccept-Encoding: br, gzip\r\n\r\n",
-            false,
-        );
-        let split = response.windows(4).position(|p| p == b"\r\n\r\n").unwrap() + 4;
-        let headers = std::str::from_utf8(&response[..split]).unwrap();
-        assert!(headers.contains("Content-Encoding: gzip\r\n"));
-        assert!(headers.contains("Vary: Accept-Encoding\r\n"));
-        assert!(headers.contains(&format!("Content-Length: {}\r\n", compressed.len())));
-        assert_eq!(&response[split..], compressed);
-        let response = request(
-            &root.0,
-            b"HEAD / HTTP/1.1\r\nHost: localhost:{port}\r\nAccept-Encoding: gzip\r\n\r\n",
-            false,
-        );
-        let response = String::from_utf8(response).unwrap();
-        assert!(response.contains("Content-Encoding: gzip\r\n"));
-        assert!(response.contains(&format!("Content-Length: {}\r\n", compressed.len())));
-        assert!(response.ends_with("\r\n\r\n"));
+        for (accept, expected, suffix) in [("br, gzip", "br", "br"), ("br;q=0, gzip", "gzip", "gz")]
+        {
+            let compressed = std::fs::read(root.0.join(format!("index.html.{suffix}"))).unwrap();
+            for method in ["GET", "HEAD"] {
+                let response = request(
+                    &root.0,
+                    format!("{method} / HTTP/1.1\r\nHost: localhost:{{port}}\r\nAccept-Encoding: {accept}\r\n\r\n").as_bytes(),
+                    false,
+                );
+                let split = response.windows(4).position(|p| p == b"\r\n\r\n").unwrap() + 4;
+                let headers = std::str::from_utf8(&response[..split]).unwrap();
+                assert!(headers.contains(&format!("Content-Encoding: {expected}\r\n")));
+                assert!(headers.contains("Vary: Accept-Encoding\r\n"));
+                assert!(headers.contains(&format!("Content-Length: {}\r\n", compressed.len())));
+                let expected_body = if method == "GET" {
+                    compressed.as_slice()
+                } else {
+                    &[]
+                };
+                assert_eq!(&response[split..], expected_body);
+            }
+        }
         for (headers, reload) in [
             ("", false),
             ("Accept-Encoding: gzip;q=0\r\n", false),
-            ("Accept-Encoding: gzip\r\n", true),
+            ("Accept-Encoding: br, gzip\r\n", true),
         ] {
             let response = request(
                 &root.0,

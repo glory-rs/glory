@@ -14,6 +14,9 @@ use glory_ui::{App, Widget};
 mod resources;
 #[cfg(feature = "resources")]
 pub use resources::*;
+/// Browser bootstrap script to serve at the stream's configured script URL.
+#[cfg(all(feature = "stream", not(target_arch = "wasm32")))]
+pub const STREAM_SCRIPT: &str = glory_html::STREAM_SCRIPT;
 #[cfg(all(feature = "stream", not(target_arch = "wasm32")))]
 pub mod stream;
 #[cfg(all(feature = "stream", not(target_arch = "wasm32")))]

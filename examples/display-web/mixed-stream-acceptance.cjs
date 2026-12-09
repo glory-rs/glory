@@ -6,7 +6,7 @@ const site=process.env.GLORY_MIXED_STREAM_SITE||localBuildPath('glory-semantic-u
 const binary=process.env.GLORY_MIXED_STREAM_BIN||localBuildPath('glory-semantic-ui/target/debug/mixed-stream-ssr.exe');
 const temporary=process.env.TMPDIR || process.env.TEMP || localBuildPath('glory-semantic-ui/tmp');
 process.env.TEMP=process.env.TMP=temporary;fs.mkdirSync(temporary,{recursive:true});
-const asset=path.resolve(__dirname,'../../crates/web/src/stream.js');
+const asset=path.resolve(__dirname,'../../crates/html/src/stream.js');
 const requests=new Map(),errors=[],evidence={checks:[]};
 const server=http.createServer((req,res)=>{
     const url=new URL(req.url,'http://localhost');
