@@ -196,11 +196,15 @@ struct Transport {
     ready: bool,
     sequence: u64,
     flights: VecDeque<(u64, usize)>,
-    max_pipeline: usize,
+    max_pipeline: Option<usize>,
     fault: Option<Error>,
     closed: bool,
 }
 impl Transport {
+    fn pipeline_depth(&self) -> usize {
+        self.max_pipeline.unwrap_or(1)
+    }
+
     fn check(&self) -> Result<(), Error> {
         if self.closed {
             return Err(Error::Backend("Wry document closed".into()));
@@ -531,7 +535,7 @@ impl Renderer {
                 ready: false,
                 sequence: 0,
                 flights: VecDeque::new(),
-                max_pipeline: 1,
+                max_pipeline: None,
                 fault: None,
                 closed: false,
             },
@@ -578,11 +582,29 @@ impl Renderer {
         }
         let mut state = self.0.borrow_mut();
         state.transport.check()?;
-        state.transport.max_pipeline = max_batches;
+        state.transport.max_pipeline = Some(max_batches);
         Ok(())
     }
+
+    #[cfg(any(
+        test,
+        all(
+            feature = "shell",
+            any(target_os = "macos", target_os = "windows", target_os = "linux")
+        )
+    ))]
+    fn use_shell_pipeline_default(&self) -> Result<(), Error> {
+        let mut state = self.0.borrow_mut();
+        state.transport.check()?;
+        state
+            .transport
+            .max_pipeline
+            .get_or_insert(DEFAULT_PIPELINE_BATCHES);
+        Ok(())
+    }
+
     pub fn outbound_pipeline(&self) -> usize {
-        self.0.borrow().transport.max_pipeline
+        self.0.borrow().transport.pipeline_depth()
     }
     pub fn in_flight_batches(&self) -> usize {
         self.0.borrow().transport.flights.len()
@@ -602,7 +624,9 @@ impl Renderer {
     pub fn take_outbound(&self, pull_threshold_bytes: usize) -> Result<Option<Outbound>, Error> {
         let mut state = self.0.borrow_mut();
         state.transport.check()?;
-        if !state.transport.ready || state.transport.flights.len() >= state.transport.max_pipeline {
+        if !state.transport.ready
+            || state.transport.flights.len() >= state.transport.pipeline_depth()
+        {
             return Ok(None);
         }
         // After App has consumed the proposal and committed bindings, acknowledge

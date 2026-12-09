@@ -435,10 +435,7 @@ impl Shell {
         if let Some(host) = &mut native {
             host.opened(&window, &waker)?;
         }
-        if app.renderer.outbound_pipeline() == 1 {
-            app.renderer
-                .set_outbound_pipeline(crate::DEFAULT_PIPELINE_BATCHES)?;
-        }
+        app.renderer.use_shell_pipeline_default()?;
         let mut result = Ok(());
         let mut ready = false;
         let mut exiting = false;

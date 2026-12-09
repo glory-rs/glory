@@ -127,10 +127,11 @@ rather than discarding acknowledgements or terminal input and continuing.
 Closing the inbox releases its bodies and refuses late callbacks. WebView's
 allocation of an incoming callback body remains outside this inbox budget.
 At most `MAX_PIPELINE_BATCHES` (`8`) outbound command batches may be in flight
-concurrently (`Shell` enables `DEFAULT_PIPELINE_BATCHES = 4` by default, while
-standalone `Renderer` callers default to `1` and may configure `1..=8` via
-`Renderer::set_outbound_pipeline`), sharing the 8 MiB total pending-command
-byte budget across queued and unacknowledged batches. The stock shell fails on document startup timeout after 60 seconds
+concurrently, sharing the 8 MiB total pending-command
+byte budget across queued and unacknowledged batches. `Shell` defaults to
+`DEFAULT_PIPELINE_BATCHES = 4`, and standalone `Renderer` callers default to `1`.
+Both honor explicit depths from `1..=8` set via `Renderer::set_outbound_pipeline`.
+The stock shell fails on document startup timeout after 60 seconds
 or batch acknowledgement timeout after 30 seconds without IPC progress, while discounting host modal-loop/sleep gaps
 and minimized/hidden window occlusion suspension. These are transfer/admission limits,
 not limits on WebView or OS allocation. The shell serves a local document with
