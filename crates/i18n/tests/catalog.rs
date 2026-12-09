@@ -184,7 +184,7 @@ fn messages_track_locale_and_arguments_and_remain_app_local() {
             args
         })
         .unwrap();
-    let independent = second.message(&b_owner, "only", Args::new).unwrap();
+    let independent = second.text(&b_owner, "only").unwrap();
     assert_eq!(plain(message.get().unwrap()), "Hello, Ada!");
     name.revise(|name| *name = "Lin".into());
     language.revise(|id| *id = locale("zh-CN"));
@@ -195,11 +195,7 @@ fn messages_track_locale_and_arguments_and_remain_app_local() {
     let derived = a_owner.bond(move || language.get());
     let context = I18n::new(first.catalog().clone(), derived);
     assert_eq!(
-        context
-            .message(&a_owner, "only", Args::new)
-            .unwrap()
-            .get()
-            .unwrap(),
+        context.text(&a_owner, "only").unwrap().get().unwrap(),
         "English fallback"
     );
     a_owner.dispose();

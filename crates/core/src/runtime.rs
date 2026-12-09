@@ -1707,6 +1707,30 @@ impl<T> Vary<T> {
     {
         self.with(Clone::clone)
     }
+    /// Borrow this value without subscribing to its reactive source.
+    pub fn try_with_untracked<R>(&self, f: impl FnOnce(&T) -> R) -> Result<R, AccessError> {
+        match self {
+            Self::Value(value) => Ok(f(value)),
+            Self::Cage(value) => value.try_with_untracked(f),
+            Self::Bond(value) => value.try_with_untracked(f),
+        }
+    }
+    pub fn with_untracked<R>(&self, f: impl FnOnce(&T) -> R) -> R {
+        self.try_with_untracked(f)
+            .expect("read live reactive value")
+    }
+    pub fn try_get_untracked(&self) -> Result<T, AccessError>
+    where
+        T: Clone,
+    {
+        self.try_with_untracked(Clone::clone)
+    }
+    pub fn get_untracked(&self) -> T
+    where
+        T: Clone,
+    {
+        self.with_untracked(Clone::clone)
+    }
     pub fn is_reactive(&self) -> bool {
         !matches!(self, Self::Value(_))
     }

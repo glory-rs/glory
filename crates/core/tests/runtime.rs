@@ -3,7 +3,7 @@ use std::rc::Rc;
 use std::task::{Context, Poll, Waker};
 use std::time::Duration;
 
-use glory_core::{AccessError, Bond, Cage, Host, HostError, LocalFuture, Runtime, untracked};
+use glory_core::{AccessError, Bond, Cage, Host, HostError, LocalFuture, Runtime, Vary, untracked};
 use glory_render::profile::{Phase, Profile};
 
 #[test]
@@ -363,6 +363,30 @@ fn bare_and_untracked_reads_do_not_subscribe_and_large_reads_do_not_clone() {
     runtime.flush().unwrap();
     assert_eq!(calls.get(), 2);
     assert_eq!(runtime.stats().edges, 1);
+}
+
+#[test]
+fn vary_untracked_reads_live_values_without_subscribing() {
+    let runtime = Runtime::new();
+    let owner = runtime.owner();
+    let source = owner.cage(1);
+    let derived = owner.bond(move || source.get() * 2);
+    let cage = Vary::<i32>::from(source);
+    let bond = Vary::<i32>::from(derived);
+    let constant = Vary::from(3);
+    let observer = owner.bond(move || {
+        cage.get_untracked() + bond.with_untracked(|n| *n) + constant.get_untracked()
+    });
+    assert_eq!(observer.get(), 6);
+    source.revise(|n| *n = 4);
+    runtime.flush().unwrap();
+    assert_eq!(observer.get(), 6);
+    assert_eq!(Vary::<i32>::from(derived).try_get_untracked(), Ok(8));
+    owner.dispose();
+    assert_eq!(
+        Vary::<i32>::from(source).try_get_untracked(),
+        Err(AccessError::Disposed)
+    );
 }
 
 #[test]

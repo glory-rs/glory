@@ -22,14 +22,14 @@ use crate::app::{Error as UiError, Result, Scope, Widget};
 impl<K: Clone + Eq + Hash + 'static> Widget for List<K> {
     fn build(&mut self, scope: &Scope) -> Result {
         let count = self.count.take().ok_or(UiError::Gone)?;
-        let initial = untracked(|| count.try_get())?;
+        let initial = count.try_get_untracked()?;
         let table_offset = self.table_offset.take();
         check_table_rows(initial, table_offset.as_ref())?;
         // Only accepted coordinates reach row bindings. An invalid future
         // offset/count must not overflow a binding after structure reports it.
         let accepted_table_offset = table_offset
             .as_ref()
-            .map(|source| scope.cage(untracked(|| source.get())));
+            .map(|source| scope.cage(source.get_untracked()));
         let height = self.height;
         let row_height = self.row_height;
         let overscan = self.overscan;
@@ -40,7 +40,7 @@ impl<K: Clone + Eq + Hash + 'static> Widget for List<K> {
         let desired = self.position.take();
         let initial_position = desired
             .as_ref()
-            .map(|value| untracked(|| value.try_get()))
+            .map(Vary::try_get_untracked)
             .transpose()?
             .unwrap_or(0.0);
         let adaptive = self.adaptive;
