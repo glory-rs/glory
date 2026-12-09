@@ -72,16 +72,21 @@ const server = http.createServer((req, res) => {
             assert.equal(measurements.after.raw - measurements.before.raw, 1400);
             assert.equal(await page.locator('.raw').textContent(), String(measurements.after.raw));
             await settle();
-            let before = await stats();
-            await page.evaluate(() => app.island_shared_update());
-            let after = await stats();
-            assert.equal(after.island_flushes - before.island_flushes, count, 'shared runtime update must flush every affected island');
-            assert.deepEqual(await page.locator('.shared').allTextContents(), Array(count).fill('1'));
+            const sharedUpdate = await page.evaluate(() => {
+                const before = JSON.parse(app.island_stats()).island_flushes;
+                app.island_shared_update();
+                return {
+                    pumps: JSON.parse(app.island_stats()).island_flushes - before,
+                    labels: [...document.querySelectorAll('.shared')].map(node => node.textContent),
+                };
+            });
+            assert.equal(sharedUpdate.pumps, 1, 'shared update must pump the shared host once');
+            assert.deepEqual(sharedUpdate.labels, Array(count).fill('1'), 'shared update must synchronously commit every affected island');
             await settle();
             const index = Math.floor(count / 2);
-            before = await stats();
+            let before = await stats();
             await page.evaluate(index => app.island_local_update(index, 'programmatic'), index);
-            after = await stats();
+            let after = await stats();
             assert.equal(after.island_flushes - before.island_flushes, 1);
             assert.equal(await page.locator(`.editor-${index}`).inputValue(), 'programmatic');
             await settle();
@@ -97,7 +102,7 @@ const server = http.createServer((req, res) => {
             assert.equal(await page.evaluate(index => app.island_value(index), index), 'host input');
             await settle();
             const hostInputPumps = (await stats()).island_flushes - before.island_flushes;
-            assert.equal(hostInputPumps, 2, 'only the active island receives the coalesced follow-up pump');
+            assert.equal(hostInputPumps, 2, 'the shared host receives one coalesced follow-up pump');
             // Exercise Chrome-generated keyboard input through the independent RAF path too.
             await page.locator(`.editor-${index}`).fill('real browser edit'); await settle();
             assert.equal(await page.locator(`.editor-${index}`).inputValue(), 'real browser edit');
@@ -166,12 +171,12 @@ const server = http.createServer((req, res) => {
             assert.equal(await page.locator('#islands > *').count(), 0);
             assert.deepEqual(await windowListeners(), [0, 0]);
             const sorted = measurements.samples.slice().sort((a, b) => a - b);
-            evidence.cases.push({ count, rawIslandPumps: 0, sharedIslandPumps: count, localIslandPumps: 1, synchronousHostInputIslandPumps: 1, settledHostInputIslandPumps: hostInputPumps, samplesMs: measurements.samples, medianMsPer200Updates: sorted[3], medianUsPerUpdate: sorted[3] * 5, initial, closed });
+            evidence.cases.push({ count, rawIslandPumps: 0, sharedIslandPumps: sharedUpdate.pumps, localIslandPumps: 1, synchronousHostInputIslandPumps: 1, settledHostInputIslandPumps: hostInputPumps, samplesMs: measurements.samples, medianMsPer200Updates: sorted[3], medianUsPerUpdate: sorted[3] * 5, initial, closed });
             await page.close();
         }
         assert.deepEqual(evidence.errors, []);
         evidence.checks.push(`${counts.join('/')} live islands: raw field updates pump zero idle islands; shared and single-island presentations commit synchronously`, 'pending host input, real Chrome editing, dirty Bounds query barriers, two disposal/restoration cycles and final owner/DOM release pass');
-        evidence.boundaries = 'The document budget covers standalone WebApps. Embedded islands share their display runtime and still participate individually in event and layer coordination. Readiness still scans O(live islands); island_flushes counts actual explicit display-host pumps, not independent RAF callbacks. Debug elapsed times are local observations, not release throughput or a before/after speedup.';
+        evidence.boundaries = 'The document budget covers standalone WebApps. Embedded islands share one semantic host per display app. island_flushes counts explicit pumps of that host. Debug timings measure this local fixture.';
         evidence.passed = true;
         console.log(JSON.stringify(evidence));
     } finally {

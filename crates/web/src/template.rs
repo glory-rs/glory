@@ -173,7 +173,7 @@ pub struct Stats {
     pub templates: usize,
     pub applied: u64,
     pub islands: usize,
-    /// Actual island pump calls, excluding idle readiness checks.
+    /// Explicit pumps of the shared island host by this display app.
     pub island_flushes: u64,
 }
 
@@ -615,6 +615,10 @@ impl State {
         }
         if !self.pending_widgets.borrow().is_empty() {
             self.bridge.wake();
+        } else if self.widgets.borrow().is_empty() {
+            // Release the empty semantic host, including its document listeners.
+            let host = self.shared_host.borrow_mut().take();
+            drop(host);
         }
         self.check()?;
         self.flush_host()
