@@ -184,6 +184,18 @@ pub struct Toggle<V> {
     value: V,
 }
 impl<A> View<A> {
+    #[doc(hidden)]
+    pub fn __merge_generated_actions<B>(self, next: View<B>) -> View<(A, B)> {
+        assert!(std::ptr::eq(self.template, next.template));
+        View {
+            template: self.template,
+            actions: Some((
+                self.actions.expect("unbuilt view"),
+                next.actions.expect("unbuilt view"),
+            )),
+        }
+    }
+
     pub fn class_when<V: BoolValue>(self, field: Field, value: V) -> View<(A, Toggle<V>)> {
         View {
             template: self.template,

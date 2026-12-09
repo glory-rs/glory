@@ -801,10 +801,20 @@ fn expand(input: Input, live: bool) -> syn::Result<Tokens> {
     if !live {
         return Ok(template);
     }
-    let actions = emitter.actions;
-    Ok(
-        quote!({static __GLORY_TEMPLATE:#api::Template=#template;#api::view(&__GLORY_TEMPLATE)#(#actions)*}),
-    )
+    let view = bind_view_actions(&api, &emitter.actions);
+    Ok(quote!({static __GLORY_TEMPLATE:#api::Template=#template;#view}))
+}
+
+fn bind_view_actions(api: &Tokens, actions: &[Tokens]) -> Tokens {
+    // Keep short inline chains. For dense views, splitting also bounds the
+    // depth of the tuple implementations the Rust compiler must evaluate.
+    if actions.len() <= 16 {
+        return quote!(#api::view(&__GLORY_TEMPLATE)#(#actions)*);
+    }
+    let (left, right) = actions.split_at(actions.len() / 2);
+    let left = bind_view_actions(api, left);
+    let right = bind_view_actions(api, right);
+    quote!((#left).__merge_generated_actions(#right))
 }
 fn recover_xml_probes(
     stream: proc_macro2::TokenStream,
