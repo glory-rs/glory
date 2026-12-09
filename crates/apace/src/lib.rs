@@ -4,7 +4,13 @@
 //! Headless, window, editor/IME and accessibility evidence remain distinct.
 #[cfg(all(
     feature = "accesskit-base",
-    any(target_os = "windows", target_os = "linux", target_os = "macos")
+    any(
+        target_os = "windows",
+        target_os = "linux",
+        target_os = "macos",
+        target_os = "android",
+        target_os = "ios"
+    )
 ))]
 pub use ::accesskit;
 /// Native routing uses the same renderer-independent history and gesture
@@ -147,10 +153,13 @@ pub mod clipboard {
 
 /// Explicit native file grants and asynchronous picker/read drivers.
 #[cfg(all(feature = "files", not(target_arch = "wasm32")))]
+pub(crate) mod files_preview;
+
+/// Explicit native file grants and asynchronous picker/read drivers.
+#[cfg(all(feature = "files", not(target_arch = "wasm32")))]
 pub mod files {
+    pub(crate) use crate::files_preview as preview;
     pub use glory_native_io::files::*;
-    #[path = "../files_preview.rs"]
-    pub(crate) mod preview;
 }
 
 /// Transport hooks stay in this adapter; core/UI do not depend on engine types.

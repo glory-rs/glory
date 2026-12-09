@@ -1,9 +1,15 @@
 //! Application-owned UIKit permission connection. No native object or pointer
 //! crosses this ABI; the Swift host validates integers and serializes on main.
+#[cfg(target_os = "ios")]
+use glory::apace::permissions::{
+    IosPermissionFns, IosPermissions, PermissionError, PermissionLimits, Permissions,
+};
+#[cfg(not(target_os = "ios"))]
 use glory::apace::permissions::{
     Action, NativeStats, Permission, PermissionDriver, PermissionError, PermissionLimits,
     PermissionState, Permissions, bridge,
 };
+#[cfg(not(target_os = "ios"))]
 use std::cell::Cell;
 
 #[cfg(target_os = "ios")]
@@ -21,6 +27,7 @@ unsafe extern "C" {
     safe fn glory_permissions_stats(client: i64) -> i64;
 }
 
+#[cfg(not(target_os = "ios"))]
 #[derive(Clone, Copy)]
 struct Host {
     open: fn() -> i64,
@@ -31,10 +38,12 @@ struct Host {
     stats: fn(i64) -> i64,
 }
 
+#[cfg(not(target_os = "ios"))]
 struct IosPermissions {
     host: Host,
     client: Cell<Option<i64>>,
 }
+#[cfg(not(target_os = "ios"))]
 impl IosPermissions {
     fn open(host: Host) -> Result<Self, PermissionError> {
         let client = (host.open)();
@@ -57,6 +66,7 @@ impl IosPermissions {
         Ok(id)
     }
 }
+#[cfg(not(target_os = "ios"))]
 impl PermissionDriver for IosPermissions {
     fn begin(&self, id: u64, kind: Permission, action: Action) -> Result<(), PermissionError> {
         bridge::accepted((self.host.begin)(
@@ -83,6 +93,7 @@ impl PermissionDriver for IosPermissions {
         bridge::stats((self.host.stats)(self.client()?))
     }
 }
+#[cfg(not(target_os = "ios"))]
 impl Drop for IosPermissions {
     fn drop(&mut self) {
         self.close();
@@ -100,8 +111,8 @@ pub fn service() -> Result<Permissions, PermissionError> {
 }
 
 #[cfg(target_os = "ios")]
-fn native_host() -> Host {
-    Host {
+fn native_host() -> IosPermissionFns {
+    IosPermissionFns {
         open: || glory_permissions_open(),
         begin: |c, i, k, a| glory_permissions_begin(c, i, k, a),
         poll: |c, i| glory_permissions_poll(c, i),
@@ -113,6 +124,7 @@ fn native_host() -> Host {
 
 #[cfg(all(target_os = "ios", feature = "permissions-probe"))]
 pub(crate) fn audit_integer_abi() {
+    use glory::apace::permissions::PermissionDriver;
     for client in [i64::MIN, -1, 0, i64::MAX] {
         assert_eq!(glory_permissions_begin(client, 1, 1, 0), -3);
         assert_eq!(glory_permissions_poll(client, 1), -3);
@@ -121,7 +133,7 @@ pub(crate) fn audit_integer_abi() {
         glory_permissions_close(client);
     }
     let driver = IosPermissions::open(native_host()).unwrap();
-    let client = driver.client().unwrap();
+    let client = driver.client_id().unwrap();
     for (id, kind, action) in [
         (0, 1, 0),
         (i64::MIN, 1, 0),

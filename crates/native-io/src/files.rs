@@ -8,10 +8,14 @@ use std::{
 };
 #[cfg(target_os = "android")]
 mod android;
-#[cfg(any(target_os = "android", test))]
+#[cfg(any(target_os = "android", target_os = "ios", test))]
 mod android_protocol;
 #[cfg(target_os = "android")]
 pub use android::{AndroidFileStats, AndroidFiles};
+#[cfg(any(target_os = "ios", test))]
+mod ios;
+#[cfg(target_os = "ios")]
+pub use ios::{IosFileHost, IosFileStats, IosFiles};
 
 pub type Reply<T> = Pin<Box<dyn Future<Output = Result<T, FileRejection>> + Send + 'static>>;
 

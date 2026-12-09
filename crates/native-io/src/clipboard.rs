@@ -5,6 +5,10 @@ use std::{future::Future, pin::Pin, sync::Arc, time::Duration};
 mod android;
 #[cfg(target_os = "android")]
 pub use android::AndroidClipboard;
+#[cfg(any(target_os = "ios", test))]
+mod ios;
+#[cfg(target_os = "ios")]
+pub use ios::{IosClipboard, IosClipboardHost};
 
 pub type Reply<T> = Pin<Box<dyn Future<Output = Result<T, ClipboardError>> + Send + 'static>>;
 
