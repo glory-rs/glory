@@ -105,7 +105,7 @@ jobs:
       - name: Verify Rust 1.95 workspace and independent CLI
         run: |
           New-Item -ItemType Directory -Force $env:CARGO_TARGET_DIR,$env:TEMP | Out-Null
-          rustup toolchain install 1.95.0 --profile minimal
+          rustup toolchain install 1.95.0 --profile minimal --component clippy
           if ($LASTEXITCODE) { throw 'Rust installation failed' }
           rustup default 1.95.0
           python scripts/library_lockfiles.py
