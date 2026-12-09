@@ -130,8 +130,9 @@ At most `MAX_PIPELINE_BATCHES` (`8`) outbound command batches may be in flight
 concurrently (`Shell` enables `DEFAULT_PIPELINE_BATCHES = 4` by default, while
 standalone `Renderer` callers default to `1` and may configure `1..=8` via
 `Renderer::set_outbound_pipeline`), sharing the 8 MiB total pending-command
-byte budget across queued and unacknowledged batches. The stock shell fails on document startup or batch
-acknowledgement timeout after 15 seconds without progress. These are transfer/admission limits,
+byte budget across queued and unacknowledged batches. The stock shell fails on document startup timeout after 60 seconds
+or batch acknowledgement timeout after 30 seconds without IPC progress, while discounting host modal-loop/sleep gaps
+and minimized/hidden window occlusion suspension. These are transfer/admission limits,
 not limits on WebView or OS allocation. The shell serves a local document with
 CSP and blocks navigation; bootstrap scripts are explicit trusted application
 code, not IPC commands.
