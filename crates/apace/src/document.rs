@@ -487,10 +487,10 @@ impl Dom {
         part: Part,
         name: &'static str,
         value: &Property,
-    ) -> Result<(), Error> {
+    ) -> Result<bool, Error> {
         let node = self.range(id)?.part(part)?;
         if let ("selectedKeys", Property::SelectedKeys(keys)) = (name, value) {
-            return native_select::reflect(self, id, keys);
+            return native_select::reflect(self, id, keys).map(|()| true);
         }
         let value_seed = self.range(id)?.value_seed;
         let normalized = if name == "value"
@@ -516,7 +516,7 @@ impl Dom {
             let editing = &mut self.ranges.get_mut(&id).expect("live range").editing;
             if editing.composing && current != *value {
                 editing.pending = Some(value.clone());
-                return Ok(());
+                return Ok(false);
             }
             if current != *value
                 && let Some(superseded) = &mut editing.after_preedit
@@ -528,7 +528,7 @@ impl Dom {
             // Echoes acknowledge the new revision without touching the editor,
             // preserving native selection, preedit and horizontal scroll.
             if current == *value {
-                return Ok(());
+                return Ok(false);
             }
         }
         self.property_writes += 1;
@@ -549,7 +549,7 @@ impl Dom {
                         n.attr(apace_dom::LocalName::from("type")) == Some("radio")
                     })
                 {
-                    return Ok(());
+                    return Ok(false);
                 }
                 if !m.set_input_indeterminate(node, *value) {
                     return Err(invariant("indeterminate requires a native checkbox"));
@@ -564,7 +564,7 @@ impl Dom {
             ("disabled", Property::Bool(false)) => m.clear_attribute(node, attr(name)),
             _ => return Err(Error::Unsupported("Apace form property")),
         }
-        Ok(())
+        Ok(true)
     }
     fn text_value(&self, id: NodeId) -> Result<String, Error> {
         let control = self.control(id)?;
@@ -1000,6 +1000,9 @@ impl Sink for Dom {
                 if edits.is_empty() {
                     return Ok(());
                 }
+                // Revisions and deferred or echoed values update the editor
+                // protocol even when there is no change to the native document.
+                let mut needs_layout = self.range(id)?.edit != EditKind::Text;
                 for edit in edits {
                     match edit {
                         Edit::Revision(revision) => {
@@ -1012,6 +1015,7 @@ impl Sink for Dom {
                         Edit::Text { part, value } => {
                             let node = self.range(id)?.part(part)?;
                             self.doc.mutate().set_node_text(node, &value);
+                            needs_layout = true;
                         }
                         Edit::Attribute { part, name, value } => {
                             let range = self.range(id)?;
@@ -1029,9 +1033,10 @@ impl Sink for Dom {
                             } else {
                                 m.clear_attribute(node, attr(name));
                             }
+                            needs_layout = true;
                         }
                         Edit::Property { part, name, value } => {
-                            self.reflect_value(id, part, name, &value)?;
+                            needs_layout |= self.reflect_value(id, part, name, &value)?;
                             let node = self.range(id)?.part(part)?;
                             let attached = self
                                 .doc
@@ -1048,6 +1053,9 @@ impl Sink for Dom {
                     }
                 }
                 self.sync_image(id)?;
+                if !needs_layout {
+                    return Ok(());
+                }
             }
         }
         self.invalidate();
@@ -2266,11 +2274,89 @@ impl Render for Renderer {
 }
 
 #[cfg(test)]
-mod scroll_invalidation_tests {
+mod invalidation_tests {
     use super::*;
-    use glory_render::Action;
     use glory_render::style::{Length, Overflow, Style};
-    use glory_ui::{App, text, view};
+    use glory_render::{Action, Change, Patch};
+    use glory_ui::{App, input, text, view};
+
+    #[test]
+    fn acknowledging_the_live_editor_value_reuses_layout_and_pixels() {
+        let mut host = None;
+        let app = App::new(|runtime| {
+            let renderer = Renderer::new(runtime);
+            host = Some(renderer.clone());
+            renderer
+        });
+        let renderer = host.unwrap();
+        renderer.set_viewport(320, 240, 1.).unwrap();
+        app.mount(input().value("initial".to_owned())).unwrap();
+        app.settle(8).unwrap();
+        let id = app.tree().roots()[0];
+        {
+            let mut state = renderer.0.borrow_mut();
+            let control = state.dom.control(id).unwrap();
+            state.dom.doc.with_text_input(control, |mut driver| {
+                driver.select_byte_range(0, "initial".len());
+                driver.insert_or_replace_selection("typed");
+            });
+            state.dom.invalidate();
+            state.dom.resolve();
+            assert_eq!(state.dom.text_value(id).unwrap(), "typed");
+        }
+        let before = renderer.stats();
+        app.scope()
+            .patch(
+                id,
+                Patch::Value {
+                    value: Change::Set("typed".into()),
+                    revision: 2,
+                },
+            )
+            .unwrap();
+        app.settle(8).unwrap();
+        let acknowledged = renderer.stats();
+        assert_eq!(
+            renderer.0.borrow().dom.range(id).unwrap().editing.revision,
+            2
+        );
+        assert_eq!(
+            (
+                acknowledged.layouts - before.layouts,
+                acknowledged.visual_revision - before.visual_revision,
+                acknowledged.property_writes - before.property_writes
+            ),
+            (0, 0, 0),
+        );
+
+        app.scope()
+            .patch(
+                id,
+                Patch::Value {
+                    value: Change::Set("replacement".into()),
+                    revision: 3,
+                },
+            )
+            .unwrap();
+        app.settle(8).unwrap();
+        assert!(renderer.stats().layouts > acknowledged.layouts);
+        assert!(renderer.stats().visual_revision > acknowledged.visual_revision);
+        assert_eq!(
+            renderer.0.borrow().dom.text_value(id).unwrap(),
+            "replacement"
+        );
+
+        let before_style = renderer.stats();
+        app.scope()
+            .patch(
+                id,
+                Patch::Style(Change::Set(Style::new().width(Length::Px(120.)))),
+            )
+            .unwrap();
+        app.settle(8).unwrap();
+        assert!(renderer.stats().layouts > before_style.layouts);
+        assert_eq!(rect(&renderer, id).width, 120.);
+    }
 
     fn fixture() -> (App, Renderer, NodeId, NodeId) {
         let mut renderer = None;
