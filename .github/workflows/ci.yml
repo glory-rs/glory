@@ -114,6 +114,15 @@ jobs:
           finally {
             Stop-Process -Id $web.Id,$stream.Id -ErrorAction SilentlyContinue
           }
+      - name: Mixed streaming SSR and browser handoff
+        env:
+          PLAYWRIGHT_MODULE: ${{ github.workspace }}/target/verification/glory-semantic-ui/browser/node_modules/playwright
+        run: |
+          $client = cargo tree --locked -p glory --no-default-features --features stream-client --target wasm32-unknown-unknown -e normal --prefix none
+          if ($LASTEXITCODE -or ($client -match '^glory-ssr ') -or -not ($client -match '^glory-web ')) { throw 'Invalid stream-client dependencies' }
+          $server = cargo tree --locked -p glory --no-default-features --features stream-server -e normal --prefix none
+          if ($LASTEXITCODE -or ($server -match '^glory-web ') -or -not ($server -match '^glory-ssr ')) { throw 'Invalid stream-server dependencies' }
+          ./scripts/build-mixed-stream.ps1 -Verify -BuildRoot "${{ github.workspace }}/target/verification/glory-semantic-ui"
       - name: Mixed display island admission boundary
         env:
           GLORY_ISLAND_COUNTS: '64'
@@ -137,6 +146,12 @@ jobs:
         with:
           name: semantic-ui-browser-evidence
           path: ${{ github.workspace }}/target/verification/glory-semantic-ui/browser-validation
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: mixed-stream-evidence
+          path: ${{ github.workspace }}/target/verification/glory-semantic-ui/mixed-stream-site/evidence.json
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
