@@ -156,6 +156,7 @@ Apace's typed style support is defined separately by
 | Routing | Typed targets, nested outlets, retained layouts, history and SSR outcomes | [Routing](crates/routing/README.md) |
 | Localization | Opt-in Fluent catalogs and reactive application-local language selection | [i18n](crates/i18n/README.md) |
 | Application widgets | Controls, forms, navigation, themes and specialized widgets built on Glory | [Sapid](https://github.com/taidge/sapid) |
+| Charts | Rust chart layouts with SVG, browser Canvas and interactive Glory widgets | [Kartis](https://github.com/taidge/kartis) |
 
 `get()` clones a value; use `with(...)` to borrow large data. Reactive reads track
 inside bindings, derived values and effects. A bare widget-build read is not a
