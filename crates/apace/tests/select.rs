@@ -55,8 +55,8 @@ fn native_select_admission_selection_barriers_and_later_rejection_keep_prefix_an
         ]),
         Err(glory_render::ApplyError::new(
             Error::Unsupported("native file picker controls"),
-            glory_render::Receipt { applied: 2 },
-            2
+            glory_render::Receipt { applied: 3 },
+            3
         ))
     );
     assert_eq!(renderer.stats().nodes, 1);
