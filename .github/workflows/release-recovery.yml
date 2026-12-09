@@ -55,12 +55,19 @@ jobs:
           $head = git -C product rev-parse HEAD
           if ($LASTEXITCODE -or $commit -ne $head) { throw 'Product checkout must be the exact release tag' }
       - name: Check out exact published engine sources
-        shell: bash
         run: |
-          set -euo pipefail
-          git clone --depth 1 --branch takia-v0.16.0 https://github.com/glory-rs/takia takia
-          git clone --depth 1 --branch wingy-v0.31.2 https://github.com/glory-rs/wingy wingy
-          git clone --depth 1 --branch apace-v0.4.0 https://github.com/glory-rs/apace apace
+          $engines = (Get-Content -LiteralPath product/docs/engine-forks.json -Raw | ConvertFrom-Json).forks
+          foreach ($name in 'takia','wingy','apace') {
+            $engine = $engines | Where-Object name -eq $name
+            if (!$engine.version) { throw "Missing $name release version" }
+            $tag = "$name-v$($engine.version)"
+            git check-ref-format "refs/tags/$tag"
+            if ($LASTEXITCODE) { throw "Invalid $name release tag" }
+            git clone --depth 1 --branch $tag "https://github.com/glory-rs/$name" $name
+            if ($LASTEXITCODE) { throw "Could not check out the frozen $name release" }
+            $revision = git -C $name rev-parse HEAD
+            if ($LASTEXITCODE -or $revision -ne $engine.rev) { throw "$name differs from the frozen release record" }
+          }
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: '3.13'
