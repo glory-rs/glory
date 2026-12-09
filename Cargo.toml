@@ -105,7 +105,7 @@ reqwest = { version = "0.13.5", default-features = false }
 rfd = { version = "=0.16.1", default-features = false }
 rustls = { version = "0.23.46", default-features = false }
 rustls-platform-verifier = "0.7.1"
-salvo = { version = "1.2.1", default-features = false }
+salvo = { version = "2.0.0-rc.0", default-features = false }
 serde = "1.0.229"
 serde_json = "1.0.154"
 softbuffer_window_renderer = "=0.9.0"
