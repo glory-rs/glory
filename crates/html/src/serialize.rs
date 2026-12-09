@@ -22,34 +22,46 @@ fn escape_into(value: &str, out: &mut String) {
     }
 }
 pub fn serialize(tree: &Memory, key: impl Fn(NodeId) -> Option<u64>) -> Result<String, Error> {
-    fn node(
+    serialize_with_shapes(tree, key, |_, _, _| Ok(()))
+}
+
+/// Serialize the visible shell and visit each of its lowered shapes in DOM order.
+#[doc(hidden)]
+pub fn serialize_with_shapes<E: From<Error>>(
+    tree: &Memory,
+    key: impl Fn(NodeId) -> Option<u64>,
+    mut visit: impl FnMut(NodeId, u64, &Shape) -> Result<(), E>,
+) -> Result<String, E> {
+    fn node<E: From<Error>>(
         tree: &Memory,
         id: NodeId,
         key: &impl Fn(NodeId) -> Option<u64>,
+        visit: &mut impl FnMut(NodeId, u64, &Shape) -> Result<(), E>,
         out: &mut String,
-    ) -> Result<(), Error> {
+    ) -> Result<(), E> {
         let model = tree.node(id)?;
         if model.suspended {
             return Ok(());
         }
         let key_value = key(id).ok_or(Error::NodeGone(id))?;
         let shape = crate::shape_in(tree, id)?;
+        visit(id, key_value, &shape)?;
         if shape.pieces.is_empty() {
             write!(out, "<!--gly:s:{key_value}-->").expect("writing to a String");
             if let Some(crate::display::Placement::Root(frame)) = &shape.display {
                 for child in &model.children {
                     if !matches!(tree.node(*child)?.descriptor.view().options.get::<crate::display::Placement>(),Some(crate::display::Placement::Outlet{frame:other,..}) if std::rc::Rc::ptr_eq(frame,other))
                     {
-                        return Err(Error::InvalidPlacement("display child has no outlet"));
+                        return Err(Error::InvalidPlacement("display child has no outlet").into());
                     }
                 }
-                fn display(
+                fn display<E>(
                     nodes: &[crate::display::Tree],
                     frame: &crate::display::Frame,
                     parent: u64,
                     out: &mut String,
-                    outlet: &mut dyn FnMut(u16, &mut String) -> Result<(), Error>,
-                ) -> Result<(), Error> {
+                    outlet: &mut dyn FnMut(u16, &mut String) -> Result<(), E>,
+                ) -> Result<(), E> {
                     for item in nodes {
                         match item {
                             crate::display::Tree::Text(text) => {
@@ -95,38 +107,38 @@ pub fn serialize(tree: &Memory, key: impl Fn(NodeId) -> Option<u64>) -> Result<S
                     }
                     Ok(())
                 }
-                display(&frame.tree(), frame, key_value, out, &mut |slot, out| {
+                display::<E>(&frame.tree(), frame, key_value, out, &mut |slot, out| {
                     for child in &model.children {
                         if matches!(tree.node(*child)?.descriptor.view().options.get::<crate::display::Placement>(),Some(crate::display::Placement::Outlet{frame:other,slot:other_slot}) if std::rc::Rc::ptr_eq(frame,other) && slot==*other_slot)
                         {
-                            node(tree, *child, key, out)?;
+                            node(tree, *child, key, visit, out)?;
                         }
                     }
                     Ok(())
                 })?;
             } else {
                 for child in &model.children {
-                    node(tree, *child, key, out)?;
+                    node(tree, *child, key, visit, out)?;
                 }
             }
             write!(out, "<!--gly:e:{key_value}-->").expect("writing to a String");
         } else {
-            piece(&shape, shape.root_part()?, key_value, out, &mut |out| {
+            piece::<E>(&shape, shape.root_part()?, key_value, out, &mut |out| {
                 for child in &model.children {
-                    node(tree, *child, key, out)?;
+                    node(tree, *child, key, visit, out)?;
                 }
                 Ok(())
             })?;
         }
         Ok(())
     }
-    fn piece(
+    fn piece<E>(
         shape: &Shape,
         part: Part,
         key: u64,
         out: &mut String,
-        children: &mut dyn FnMut(&mut String) -> Result<(), Error>,
-    ) -> Result<(), Error> {
+        children: &mut dyn FnMut(&mut String) -> Result<(), E>,
+    ) -> Result<(), E> {
         let item = shape
             .pieces
             .iter()
@@ -201,7 +213,7 @@ pub fn serialize(tree: &Memory, key: impl Fn(NodeId) -> Option<u64>) -> Result<S
     }
     let mut out = String::new();
     for root in tree.roots() {
-        node(tree, *root, &key, &mut out)?;
+        node(tree, *root, &key, &mut visit, &mut out)?;
     }
     Ok(out)
 }

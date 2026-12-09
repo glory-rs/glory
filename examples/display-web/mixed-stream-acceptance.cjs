@@ -15,7 +15,7 @@ const server=http.createServer((req,res)=>{
         const record={child,bytes:[],stderr:'',done:false};requests.set(id,record);
         res.setHeader('Content-Type','text/html; charset=utf-8');res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; connect-src 'self'");
         child.stdout.on('data',data=>record.bytes.push(data));child.stdout.pipe(res);child.stderr.on('data',data=>record.stderr+=data);
-        child.on('close',code=>{record.done=true;record.code=code;if(code!==0)errors.push(record.stderr);});
+        child.on('close',(code,signal)=>{record.done=true;record.code=code;if(code!==0)errors.push(`${id}: ${signal || code}\n${record.stderr}`);});
         res.on('close',()=>{if(!res.writableFinished)child.stdin.end();});return;
     }
     if(url.pathname==='/step'){const record=requests.get(url.searchParams.get('id'));record.child.stdin.write(url.searchParams.get('stage')+'\n');res.statusCode=204;res.end();return;}
@@ -50,7 +50,8 @@ const until=async test=>{for(let attempt=0;attempt<100;attempt++){if(test())retu
         await step(3);await page.waitForFunction(()=>window.__READY__&&document.getElementById('stream-root').dataset.glyStreamState==='ready');
         assert.equal(await page.locator('.stream-mixed.active').count(),1);
         const ended=await page.evaluate(()=>({same: saved.editor===document.querySelector('.editor')&&saved.row===document.querySelector('.row-1')&&saved.raw===document.querySelector('.raw')&&saved.suspended===document.querySelector('.suspended-editor'),editor:saved.editor.value,row:saved.row.value,focus:document.activeElement===saved.row,selection:[saved.row.selectionStart,saved.row.selectionEnd],writes:valueWrites,active:GloryStream.active(),first:document.getElementById('stream-root').firstChild.nodeValue,order:[...document.querySelectorAll('.rows input')].map(node=>node.className.includes('row-2')?2:1),named:document.querySelector('.named-value').textContent,title:document.querySelector('.value').title,rows:document.querySelectorAll('tbody tr').length}));
-        assert(ended.same&&ended.focus);assert.equal(ended.editor,'typed while streaming 🦀');assert.equal(ended.row,'row draft');assert.deepEqual(ended.selection,[1,5]);assert.equal(ended.writes,0);assert.equal(ended.active,0);assert.equal(ended.first,'gly:v:14');assert.deepEqual(ended.order,[2,1]);assert.equal(ended.named,'3');assert.equal(ended.title,'value 3');assert.equal(ended.rows,2);
+        const formatVersion = await page.evaluate(() => app.html_format_version());
+        assert(ended.same&&ended.focus);assert.equal(ended.editor,'typed while streaming 🦀');assert.equal(ended.row,'row draft');assert.deepEqual(ended.selection,[1,5]);assert.equal(ended.writes,0);assert.equal(ended.active,0);assert.equal(ended.first,`gly:v:${formatVersion}`);assert.deepEqual(ended.order,[2,1]);assert.equal(ended.named,'3');assert.equal(ended.title,'value 3');assert.equal(ended.rows,2);
         assert.deepEqual(await page.locator('.vector-label').allTextContents(),['two 3','one 3']);
         assert.deepEqual(await page.locator('.vector-index').allTextContents(),['0','1']);
         assert(await page.evaluate(()=>saved.vector===document.querySelector('.vector-1')&&saved.vector.value==='vector draft'&&saved.vector.selectionStart===1&&saved.vector.selectionEnd===5));
@@ -91,7 +92,7 @@ const until=async test=>{for(let attempt=0;attempt<100;attempt++){if(test())retu
             ];
         },{shell,initial:frames[0]});assert.deepEqual(rejected,[true,true,true,true]);
         evidence.checks.push('malformed declaration, out-of-range slot and invalid field payload are refused without rewriting the existing shell');
-        await page.goto(base+'/page?id=cancel',{waitUntil:'commit'});await page.waitForFunction(()=>GloryStream.active()===1);await page.goto(base+'/empty');await until(()=>requests.get('cancel').done);const cancelled=JSON.parse(requests.get('cancel').stderr.trim());assert.equal(cancelled.completed,false);assert.equal(cancelled.nodes,0);assert.equal(cancelled.tasks,0);
+        await page.goto(base+'/page?id=cancel',{waitUntil:'commit'});await page.waitForFunction(()=>window.__READY__&&GloryStream.active()===1);await page.goto(base+'/empty');await until(()=>requests.get('cancel').done);const cancelled=JSON.parse(requests.get('cancel').stderr.trim());assert.equal(cancelled.completed,false);assert.equal(cancelled.nodes,0);assert.equal(cancelled.tasks,0);
         evidence.checks.push('disconnect cancels a pending server task and releases template instances');
         await until(()=>requests.get('main').done);assert.equal(requests.get('main').code,0);const complete=JSON.parse(requests.get('main').stderr.trim());assert(complete.completed&&complete.nodes===0&&complete.tasks===0&&complete.drops===2);assert.deepEqual(errors,[]);evidence.passed=true;evidence.browser=browser.version();console.log(JSON.stringify(evidence));
     }finally{fs.writeFileSync(path.join(site,'evidence.json'),JSON.stringify({...evidence,errors},null,2));await browser.close();for(const record of requests.values())if(!record.done)record.child.stdin.end();server.close();}

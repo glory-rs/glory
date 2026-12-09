@@ -358,10 +358,12 @@ impl RouterHandle {
         let guards = control.guards.borrow().clone();
         let mut visited = Vec::new();
         for _ in 0..16 {
-            location = control.routes.canonical(&Location::parse_with(
-                &location.to_string(),
-                control.routes.limits(),
-            )?);
+            // Matching validates parsed locations. Check the original limits too
+            // when a slash rewrite would otherwise hide an oversized input.
+            if let Some(path) = control.routes.canonical_path(location.path()) {
+                location.validate_for(control.routes.limits())?;
+                location = location.with_path(path);
+            }
             if visited.contains(&location) {
                 return Err(Error::RedirectLoop);
             }

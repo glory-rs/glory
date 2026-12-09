@@ -56,6 +56,8 @@ use glory_render::{Error, Mutation, NodeId, Receipt, Render, RuntimeId};
 use std::collections::{BTreeMap, HashMap};
 
 pub use mapping::{preflight, shape, shape_in};
+#[doc(hidden)]
+pub use serialize::serialize_with_shapes;
 pub use serialize::{escape, rich_document, select_options, serialize};
 pub use styles::style;
 pub const FORMAT_VERSION: u32 = 19;

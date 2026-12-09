@@ -90,12 +90,13 @@ pub(crate) fn decode(value: &str) -> Result<String> {
 fn decode_text(value: &str) -> Result<String> {
     decode_with(value, disallowed_text_control)
 }
+const SEGMENT: &percent_encoding::AsciiSet = &NON_ALPHANUMERIC
+    .remove(b'-')
+    .remove(b'.')
+    .remove(b'_')
+    .remove(b'~');
+
 pub(crate) fn encode(value: &str) -> String {
-    const SEGMENT: &percent_encoding::AsciiSet = &NON_ALPHANUMERIC
-        .remove(b'-')
-        .remove(b'.')
-        .remove(b'_')
-        .remove(b'~');
     utf8_percent_encode(value, SEGMENT).to_string()
 }
 impl Location {
@@ -143,7 +144,7 @@ impl Location {
             query: Query(pairs),
             fragment: url.fragment().map(decode_text).transpose()?,
         };
-        if location.to_string().len() > limits.url_bytes {
+        if location.encoded_len() > limits.url_bytes {
             return Err(Error::OverLimit("URL bytes"));
         }
         Ok(location)
@@ -168,7 +169,7 @@ impl Location {
         path.split('/').map(decode).collect()
     }
     pub(crate) fn validate_for(&self, limits: Limits) -> Result<()> {
-        if self.to_string().len() > limits.url_bytes {
+        if self.encoded_len() > limits.url_bytes {
             return Err(Error::OverLimit("URL bytes"));
         }
         // Builders may append decoded data after the path has been parsed.
@@ -189,6 +190,22 @@ impl Location {
             return Err(Error::OverLimit("query pairs"));
         }
         Ok(())
+    }
+    fn encoded_len(&self) -> usize {
+        let mut bytes = self.path.len();
+        for (key, value) in &self.query.0 {
+            // One leading '?' or '&', one '=', and the encoded pair.
+            bytes = url::form_urlencoded::byte_serialize(key.as_bytes())
+                .chain(url::form_urlencoded::byte_serialize(value.as_bytes()))
+                .map(str::len)
+                .fold(bytes.saturating_add(2), usize::saturating_add);
+        }
+        if let Some(fragment) = &self.fragment {
+            bytes = utf8_percent_encode(fragment, SEGMENT)
+                .map(str::len)
+                .fold(bytes.saturating_add(1), usize::saturating_add);
+        }
+        bytes
     }
     pub fn with_query(mut self, name: impl Into<String>, value: impl ToString) -> Self {
         self.query.0.push((name.into(), value.to_string()));
@@ -234,5 +251,37 @@ pub enum Target {
 impl From<Location> for Target {
     fn from(value: Location) -> Self {
         Self::Internal(value)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn encoded_limits_match_display_for_queries_and_fragments() {
+        let base = Location::parse("/caf%C3%A9/").unwrap();
+        for location in [
+            base.clone(),
+            base.clone().with_fragment(""),
+            base.with_query("", "")
+                .with_query("x +~*", "é\r\n% &=")
+                .with_fragment("日本語 +~*"),
+        ] {
+            let url_bytes = location.to_string().len();
+            let limits = Limits {
+                url_bytes,
+                ..Limits::default()
+            };
+            assert_eq!(location.encoded_len(), url_bytes);
+            assert!(location.validate_for(limits).is_ok());
+            assert!(matches!(
+                location.validate_for(Limits {
+                    url_bytes: url_bytes - 1,
+                    ..limits
+                }),
+                Err(Error::OverLimit("URL bytes"))
+            ));
+        }
     }
 }

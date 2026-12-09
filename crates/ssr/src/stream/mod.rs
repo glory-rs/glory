@@ -15,7 +15,6 @@ use glory_html::Mapper;
 use glory_render::{Capabilities, Input, Mutation, Query, QueryToken, Receipt, Render, RuntimeId};
 use glory_resource::Resources;
 use glory_ui::{App, Scope, Widget};
-use serde_json::json;
 
 #[derive(Clone, Debug)]
 pub enum Error {
@@ -272,38 +271,8 @@ pub fn stream_with<W: Widget>(
     });
     app.mount_with(|| factory(app.scope(), &resources))?;
     let mapper = mapper.expect("renderer created");
-    let shell = format!(
-        "<!--gly:stream:2-->{}<!--gly:/stream:2-->",
-        mapper.borrow().html()?
-    );
-    let initial = {
-        let model = mapper.borrow();
-        let mut edits = edits.borrow_mut();
-        let mut ids = edits.ids();
-        ids.sort_by_key(|id| model.key(*id));
-        // Encode in key order so template declarations still precede their uses.
-        // Only the current node needs a JSON value tree.
-        let mut encoded = vec![b'['];
-        for (index, id) in ids.into_iter().enumerate() {
-            let node = model.tree().node(id)?;
-            let key = |id| model.key(id).expect("live node key").to_string();
-            let shape = glory_html::shape_in(model.tree(), id)?;
-            let value = json!({
-                "key": key(id),
-                "shape": edits.shape(shape)?,
-                "parent": node.parent.and_then(|id| model.key(id)).map(|key| key.to_string()),
-                "children": node.children.iter().copied().map(key).collect::<Vec<_>>(),
-                "placed": node.placed,
-                "suspended": node.suspended,
-            });
-            if index != 0 {
-                encoded.push(b',');
-            }
-            serde_json::to_writer(&mut encoded, &value)?;
-        }
-        encoded.push(b']');
-        String::from_utf8(encoded).expect("JSON is UTF-8")
-    };
+    let (html, initial) = edits.borrow_mut().initial(&mapper.borrow())?;
+    let shell = format!("<!--gly:stream:2-->{html}<!--gly:/stream:2-->");
     if shell.len().saturating_add(initial.len()) > config.chunk_bytes {
         return Err(Error::Limit("shell bytes"));
     }
