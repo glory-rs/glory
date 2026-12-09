@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -6,6 +6,8 @@ use serde_json::Value;
 use crate::{Error, names};
 
 pub const VERSION: u32 = 1;
+// Small snapshots can scan names without allocating a second collection.
+const NAME_INDEX_THRESHOLD: usize = 32;
 #[derive(Clone, Copy, Debug)]
 pub struct Limits {
     pub bytes: usize,
@@ -83,9 +85,10 @@ impl std::io::Write for ByteCounter {
 /// schema. Keys are application data, never RuntimeId/NodeId or DOM paths.
 #[derive(Clone, Debug)]
 pub struct Snapshot {
-    pub(crate) records: Vec<Record>,
-    pub(crate) limits: Limits,
+    records: Vec<Record>,
+    limits: Limits,
     seeded_bytes: Option<usize>,
+    seeded_names: Option<HashSet<String>>,
 }
 impl Default for Snapshot {
     fn default() -> Self {
@@ -98,6 +101,7 @@ impl Snapshot {
             records: Vec::new(),
             limits,
             seeded_bytes: None,
+            seeded_names: None,
         }
     }
     pub fn len(&self) -> usize {
@@ -119,11 +123,21 @@ impl Snapshot {
         }
         let snapshot = Self {
             records: wire.records,
-            limits,
-            seeded_bytes: None,
+            ..Self::new(limits)
         };
         snapshot.validate()?;
         Ok(snapshot)
+    }
+    pub(crate) fn from_records(records: Vec<Record>, limits: Limits) -> Result<Self, Error> {
+        let mut snapshot = Self {
+            records,
+            ..Self::new(limits)
+        };
+        snapshot.validate_wire_size()?;
+        Ok(snapshot)
+    }
+    pub(crate) fn into_records(self) -> Vec<Record> {
+        self.records
     }
     pub fn to_json(&self) -> Result<String, Error> {
         self.validate()?;
@@ -179,7 +193,19 @@ impl Snapshot {
         result: Result<&T, &E>,
     ) -> Result<(), Error> {
         names(name, schema)?;
-        if self.records.iter().any(|record| record.name == name) {
+        let duplicate = if self.records.len() < NAME_INDEX_THRESHOLD {
+            self.records.iter().any(|record| record.name == name)
+        } else {
+            self.seeded_names
+                .get_or_insert_with(|| {
+                    self.records
+                        .iter()
+                        .map(|record| record.name.clone())
+                        .collect()
+                })
+                .contains(name)
+        };
+        if duplicate {
             return Err(Error::Duplicate(name.into()));
         }
         if self.records.len() >= self.limits.records {
@@ -205,6 +231,9 @@ impl Snapshot {
             .and_then(|base| base.checked_add(record_counter.bytes))
             .filter(|bytes| *bytes <= self.limits.bytes)
             .ok_or(Error::Limit("snapshot bytes"))?;
+        if let Some(names) = &mut self.seeded_names {
+            names.insert(record.name.clone());
+        }
         self.records.push(record);
         self.seeded_bytes = Some(bytes);
         Ok(())

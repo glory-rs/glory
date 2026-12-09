@@ -295,6 +295,45 @@ fn parser_limits_duplicates_versions_unknown_fields_and_names_are_explicit_error
 }
 
 #[test]
+fn indexed_names_survive_import_and_clone_without_reserving_failed_seeds() {
+    let limits = Limits {
+        bytes: 8192,
+        records: 65,
+    };
+    let mut original = Snapshot::new(limits);
+    for number in (0..64).rev() {
+        original
+            .seed(&format!("row/{number}"), "v1", &(), Ok::<_, &()>(&number))
+            .unwrap();
+    }
+    let json = original.to_json().unwrap();
+    let mut imported = Snapshot::from_json(&json, limits).unwrap();
+    for snapshot in [&mut original, &mut imported] {
+        assert!(matches!(
+            snapshot.seed("row/0", "v1", &(), Ok::<_, &()>(&())),
+            Err(Error::Duplicate(name)) if name == "row/0"
+        ));
+        assert!(matches!(
+            snapshot.seed("extra", "v1", &(), Ok::<_, &()>(&"x".repeat(limits.bytes))),
+            Err(Error::Limit("snapshot bytes"))
+        ));
+        assert_eq!(snapshot.to_json().unwrap(), json);
+    }
+    let mut cloned = imported.clone();
+    for snapshot in [&mut original, &mut imported, &mut cloned] {
+        snapshot
+            .seed("extra", "v1", &(), Ok::<_, &()>(&()))
+            .unwrap();
+        assert!(matches!(
+            snapshot.seed("extra", "v1", &(), Ok::<_, &()>(&())),
+            Err(Error::Duplicate(name)) if name == "extra"
+        ));
+    }
+    assert_eq!(original.to_json().unwrap(), imported.to_json().unwrap());
+    assert_eq!(original.to_json().unwrap(), cloned.to_json().unwrap());
+}
+
+#[test]
 fn unused_seeds_are_explicitly_discarded_and_snapshot_order_is_stable() {
     let mut snapshot = Snapshot::default();
     for name in ["z", "a", "unmounted"] {
