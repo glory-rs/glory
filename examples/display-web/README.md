@@ -74,11 +74,12 @@ The driver checks raw updates, shared and local reactive updates, pending host
 input, real editing, dirty query barriers, teardown and recreation. It writes
 fixed pump counts and seven debug timing samples to
 `target/verification/glory-semantic-ui/island-readiness-site/island-readiness-evidence.json`.
-`GLORY_ISLAND_COUNTS` may select a smaller comma-separated matrix. These local
-debug timings do not establish a release speedup; readiness still scans every
-live island, while `island_flushes` counts only actual display-host pump calls.
+`GLORY_ISLAND_COUNTS` may select a smaller comma-separated matrix.
+`island_flushes` counts explicit calls from the display app to pump its shared
+semantic host. The timing samples describe the local debug fixture.
 Each document admits up to 64 independently launched or hydrated semantic WebApps.
-Widget islands mounted inside a display App share its runtime and do not consume
-standalone slots. The fixture grows a live list from 64 to 65 islands while all
-standalone slots are occupied, checks rejection and reuse of standalone slots,
+Widget islands mounted inside a display App share its runtime and semantic host.
+The host is released when the last island retires. The fixture grows a live
+list from 64 to 65 islands while all standalone slots are occupied, checks
+rejection and reuse of standalone slots,
 and verifies modal isolation across display Apps and cleanup after a widget error.
