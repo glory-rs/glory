@@ -32,15 +32,16 @@ impl Default for Resources {
 impl Resources {
     pub fn restore(mut snapshot: Snapshot) -> Result<Self, Error> {
         snapshot.validate_wire_size()?;
+        let limits = snapshot.limits();
         Ok(Self(Rc::new(RefCell::new(Store {
             runtime: None,
             seeds: snapshot
-                .records
+                .into_records()
                 .into_iter()
                 .map(|record| (record.name.clone(), record))
                 .collect(),
             live: BTreeMap::new(),
-            limits: snapshot.limits,
+            limits,
         }))))
     }
     pub fn len(&self) -> usize {
@@ -181,14 +182,13 @@ impl Resources {
             (store.limits, readers)
         };
         untracked(|| {
-            let mut snapshot = Snapshot::new(limits);
+            let mut records = Vec::new();
             for read in readers {
                 if let Some(record) = read()? {
-                    snapshot.records.push(record);
+                    records.push(record);
                 }
             }
-            snapshot.validate_wire_size()?;
-            Ok(snapshot)
+            Snapshot::from_records(records, limits)
         })
     }
 }
