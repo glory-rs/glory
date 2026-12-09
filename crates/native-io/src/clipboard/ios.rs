@@ -221,6 +221,7 @@ impl ClipboardDriver for IosClipboard {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::wait_for_reply;
     use std::sync::Mutex;
     use std::task::Waker;
 
@@ -367,12 +368,7 @@ mod tests {
             s.record = Some((id, 2, Some(b"a\r\nb".to_vec())));
             s.busy = false;
         }
-        // Sleep slightly past 8ms poll delay or poll until ready.
-        std::thread::sleep(Duration::from_millis(12));
-        match read.as_mut().poll(&mut cx) {
-            Poll::Ready(Ok(text)) => assert_eq!(text, "a\nb"),
-            other => panic!("expected normalized read, got {other:?}"),
-        }
+        assert_eq!(wait_for_reply(read.as_mut()).unwrap(), "a\nb");
 
         // Dropping the last clone closes the host.
         let cloned = driver.clone();

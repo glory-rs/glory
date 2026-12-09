@@ -362,6 +362,7 @@ impl FilePicker for IosFiles {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::wait_for_reply;
     use std::collections::BTreeMap;
     use std::task::Waker;
 
@@ -496,13 +497,9 @@ mod tests {
             s.pick_metadata
                 .insert(1, meta_packet(42, 5, "hello.txt", "text/plain"));
         }
-        std::thread::sleep(Duration::from_millis(12));
-        let files = match pick.as_mut().poll(&mut cx) {
-            Poll::Ready(Ok(Some(files))) => files,
-            Poll::Ready(Err(err)) => panic!("expected adopted files, got Err({err:?})"),
-            Poll::Ready(Ok(None)) => panic!("expected adopted files, got Ok(None)"),
-            Poll::Pending => panic!("expected adopted files, got Pending"),
-        };
+        let files = wait_for_reply(pick.as_mut())
+            .expect("pick should succeed")
+            .expect("expected adopted files");
         assert_eq!(files.len(), 1);
         assert_eq!(files[0].name, "hello.txt");
         assert_eq!(state.lock().unwrap().adopted, vec![1]);
@@ -525,11 +522,7 @@ mod tests {
             s.read_status.insert(2, 2);
             s.read_data.insert(2, b"hello".to_vec());
         }
-        std::thread::sleep(Duration::from_millis(12));
-        match read.as_mut().poll(&mut cx) {
-            Poll::Ready(Ok(bytes)) => assert_eq!(bytes, b"hello"),
-            other => panic!("expected read bytes, got {other:?}"),
-        }
+        assert_eq!(wait_for_reply(read.as_mut()).unwrap(), b"hello");
 
         // Dropping the SelectedFile releases handle 42; dropping all futures + driver closes host.
         drop((pick, read, files, driver));

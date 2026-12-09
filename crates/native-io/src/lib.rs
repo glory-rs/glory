@@ -12,3 +12,10 @@ pub mod clipboard;
 /// Explicit native file grants and asynchronous picker/read/drop drivers.
 #[cfg(all(feature = "files", not(target_arch = "wasm32")))]
 pub mod files;
+
+#[cfg(all(
+    test,
+    not(target_arch = "wasm32"),
+    any(feature = "clipboard", feature = "files")
+))]
+mod test_support;
