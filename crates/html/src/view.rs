@@ -134,6 +134,17 @@ fn string(out: &mut String, value: &str) {
 }
 impl Compiled {
     pub fn slot(&self, name: &str) -> Option<(u16, Kind)> {
+        // The XML macro numbers generated slots in declaration order. Confirm
+        // the name before using the index, since handwritten names are arbitrary.
+        if self.slots.len() > 16
+            && let Some(index) = name
+                .strip_prefix("__glory_slot_")
+                .and_then(|suffix| suffix.parse::<u16>().ok())
+            && let Some(slot) = self.slots.get(usize::from(index))
+            && slot.name == Some(name)
+        {
+            return Some((index, slot.kind));
+        }
         self.slots
             .iter()
             .enumerate()
@@ -400,6 +411,30 @@ impl Template {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn indexed_generated_names_and_handwritten_names_resolve_to_the_same_slots_as_a_scan() {
+        let mut slots = vec![
+            Slot {
+                name: None,
+                kind: Kind::Text
+            };
+            18
+        ];
+        slots[2].name = Some("__glory_slot_9");
+        slots[9].name = Some("label");
+        slots[16].name = Some("__glory_slot_16");
+        let compiled = Compiled {
+            wire: String::new(),
+            slots,
+            node_count: 0,
+            paths: Vec::new(),
+        };
+        assert_eq!(compiled.slot("__glory_slot_9"), Some((2, Kind::Text)));
+        assert_eq!(compiled.slot("label"), Some((9, Kind::Text)));
+        assert_eq!(compiled.slot("__glory_slot_16"), Some((16, Kind::Text)));
+        assert_eq!(compiled.slot("__glory_slot_65535"), None);
+    }
+
     #[test]
     fn rejects_duplicate_names_cross_kind_and_ambiguous_attributes_before_wire_creation() {
         static DUPLICATE: Template = Template::new(&[button(
