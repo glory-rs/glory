@@ -54,11 +54,11 @@ accesskit_consumer = "=0.39.2"
 anyrender = "=0.14.0"
 anyrender_vello_cpu = "=0.18.0"
 anyrender_vello_hybrid = "=0.11.0"
-apace-dom = { version = "=0.4.0", default-features = false }
-apace-paint = { version = "=0.4.0", default-features = false }
-apace-shell = { version = "=0.4.0", default-features = false }
-apace-traits = { version = "=0.4.0", default-features = false }
-apace_accesskit = "=0.2.3"
+apace-dom = { version = "=0.4.1", default-features = false }
+apace-paint = { version = "=0.4.1", default-features = false }
+apace-shell = { version = "=0.4.1", default-features = false }
+apace-traits = { version = "=0.4.1", default-features = false }
+apace_accesskit = "=0.2.4"
 arboard = { version = "=3.7.0", default-features = false }
 base64 = "0.22.1"
 cap-fs-ext = "=3.4.6"
@@ -118,5 +118,5 @@ url = "2.5.8"
 wasm-bindgen = "=0.2.130"
 wasm-bindgen-futures = "=0.4.80"
 web-sys = "=0.3.107"
-wingy = "=0.31.2"
+wingy = "=0.31.3"
 wry = "=0.57.1"
