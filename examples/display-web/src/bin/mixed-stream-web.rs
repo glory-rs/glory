@@ -12,6 +12,11 @@ mod browser {
     }
     thread_local! {static APP:RefCell<Option<Demo>>=const{RefCell::new(None)};}
     #[wasm_bindgen]
+    pub fn html_format_version() -> u32 {
+        g::html::FORMAT_VERSION
+    }
+
+    #[wasm_bindgen]
     pub fn mixed_stream_hydrate() -> Result<(), JsValue> {
         let doc = web_sys::window().unwrap().document().unwrap();
         let root = doc.get_element_by_id("stream-root").unwrap();

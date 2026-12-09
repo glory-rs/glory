@@ -191,7 +191,6 @@ struct Position {
     anchor: Option<(glory_render::AnchorSide, f64, glory_render::AnchorArrow)>,
 }
 fn position(dom: &Dom, open: &Open, offset: (f64, f64)) -> Result<Option<Position>, Error> {
-    let bounds = open.element.get_bounding_client_rect();
     let window = dom
         .document
         .default_view()
@@ -207,6 +206,7 @@ fn position(dom: &Dom, open: &Open, offset: (f64, f64)) -> Result<Option<Positio
         .as_f64()
         .unwrap_or(0.0);
     if let LayerPlacement::Viewport(placement) = open.config.placement {
+        let bounds = open.element.get_bounding_client_rect();
         let resolved = placement.resolve(
             glory_render::Rect {
                 width: bounds.width(),
@@ -231,6 +231,7 @@ fn position(dom: &Dom, open: &Open, offset: (f64, f64)) -> Result<Option<Positio
     };
     let anchor = anchor.get_bounding_client_rect();
     if let LayerPlacement::ContextPoint(point) = open.config.placement {
+        let bounds = open.element.get_bounding_client_rect();
         return Ok(Some(Position {
             element: open.element.clone(),
             x: point.x.clamp(8.0, (width - bounds.width() - 8.0).max(8.0)),
@@ -243,14 +244,24 @@ fn position(dom: &Dom, open: &Open, offset: (f64, f64)) -> Result<Option<Positio
     let LayerPlacement::Anchor(placement) = open.config.placement else {
         return Ok(None);
     };
-    let style = open
-        .element
-        .dyn_ref::<web_sys::HtmlElement>()
-        .ok_or(Error::Unsupported("layer element"))?
-        .style();
-    style
-        .set_property("--gly-anchor-width", &format!("{}px", anchor.width()))
-        .map_err(backend)?;
+    if placement.match_width {
+        let style = open
+            .element
+            .dyn_ref::<web_sys::HtmlElement>()
+            .ok_or(Error::Unsupported("layer element"))?
+            .style();
+        let width = format!("{}px", anchor.width());
+        if style
+            .get_property_value("--gly-anchor-width")
+            .map_err(backend)?
+            != width
+        {
+            // Measure after an actual width change: wrapping can change panel height.
+            style
+                .set_property("--gly-anchor-width", &width)
+                .map_err(backend)?;
+        }
+    }
     let bounds = open.element.get_bounding_client_rect();
     let anchor = glory_render::Rect {
         x: anchor.x() + offset.0,
@@ -369,7 +380,8 @@ fn positions(dom: &Dom, stack: &[Open]) -> Result<(), Error> {
             "layer anchor geometry cannot contain cycles",
         ));
     }
-    // No layout-affecting writes occur until every observation is collected.
+    // Placement writes wait for all observations. A changed match-width must
+    // be applied before measuring its panel and any nested anchors.
     for position in pending.into_iter().flatten() {
         place(position)?;
     }

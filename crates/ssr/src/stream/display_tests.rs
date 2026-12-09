@@ -23,6 +23,42 @@ fn config(
         .on_click(CLICK, || {})
         .child(BODY, lazy(|| glory_ui::button().label("semantic")))
 }
+
+#[test]
+fn initial_manifest_keeps_key_order_when_the_first_template_instance_is_suspended() {
+    let mut stream = stream_with(Resources::default(), Config::default(), |_, _| {
+        widget(|scope| {
+            let hidden = config("hidden row", false).mount(scope)?;
+            let second = config("second row", false).mount(scope)?;
+            let third = config("third row", false).mount(scope)?;
+            third.place_before(Some(&second))?;
+            hidden.suspend()?;
+            scope.retain((hidden, second, third))
+        })
+    })
+    .unwrap();
+    let shell = frame(&mut stream);
+    assert!(!shell.body.contains("hidden row"));
+    assert!(shell.body.find("third row").unwrap() < shell.body.find("second row").unwrap());
+    let manifest: Vec<serde_json::Value> =
+        serde_json::from_str(shell.initial.as_ref().unwrap()).unwrap();
+    let keys = manifest
+        .iter()
+        .map(|node| node["key"].as_str().unwrap().parse::<u64>().unwrap());
+    assert!(keys.is_sorted());
+    let roots: Vec<_> = manifest
+        .iter()
+        .filter(|node| node["shape"]["display"]["kind"] == "root")
+        .collect();
+    assert_eq!(roots.len(), 3);
+    assert_eq!(roots[0]["suspended"], true);
+    assert!(roots[0]["shape"]["display"]["wire"].is_string());
+    assert!(
+        roots[1..]
+            .iter()
+            .all(|node| node["shape"]["display"]["wire"].is_null())
+    );
+}
 #[test]
 fn computed_sources_evaluate_once_per_binding_tick_and_retire_with_the_widget() {
     let reads = Rc::new(Cell::new(0));

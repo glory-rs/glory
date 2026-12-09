@@ -515,15 +515,18 @@ impl Routes {
             .any(|node| node.id == key.id && node.kind == TypeId::of::<P>())
     }
     pub fn canonical(&self, location: &Location) -> Location {
-        let path = location.path();
+        self.canonical_path(location.path())
+            .map_or_else(|| location.clone(), |path| location.with_path(path))
+    }
+    pub(crate) fn canonical_path(&self, path: &str) -> Option<String> {
         match self.0.slash {
             SlashPolicy::RedirectToSlash if path != "/" && !path.ends_with('/') => {
-                location.with_path(format!("{path}/"))
+                Some(format!("{path}/"))
             }
             SlashPolicy::RedirectWithoutSlash if path != "/" && path.ends_with('/') => {
-                location.with_path(path.trim_end_matches('/').into())
+                Some(path.trim_end_matches('/').into())
             }
-            _ => location.clone(),
+            _ => None,
         }
     }
     pub fn resolve(&self, location: &Location) -> Result<MatchPlan> {

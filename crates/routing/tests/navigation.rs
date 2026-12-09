@@ -10,6 +10,30 @@ fn routes() -> Routes {
         .finish()
         .unwrap()
 }
+
+#[test]
+fn slash_canonicalization_cannot_hide_an_oversized_navigation() {
+    let runtime = Runtime::new();
+    let scope = runtime.scope();
+    let routes = Routes::builder()
+        .limits(Limits {
+            url_bytes: 4,
+            ..Limits::default()
+        })
+        .slash_policy(SlashPolicy::RedirectWithoutSlash)
+        .root(RouteDef::new(RouteKey::<Params>::new("page"), "*path"))
+        .finish()
+        .unwrap();
+    let router = Router::new(&scope, routes, Rc::new(MemoryHistory::new(location("/")))).unwrap();
+    let handle = router.handle();
+    assert_eq!(
+        handle.push(location("/abc/")),
+        Err(Error::OverLimit("URL bytes"))
+    );
+    assert_eq!(handle.current().unwrap().location().path(), "/");
+    assert_eq!(handle.push(location("/ab/")), Ok(Navigation::Committed));
+    assert_eq!(handle.current().unwrap().location().path(), "/ab");
+}
 #[test]
 fn memory_history_truncates_forward_preserves_replace_identity_and_bounds_storage() {
     let history = MemoryHistory::with_capacity(location("/"), 3);

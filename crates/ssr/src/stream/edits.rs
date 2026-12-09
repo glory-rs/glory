@@ -1,7 +1,8 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
+use std::ops::Range;
 
 use glory_html::display::{Frame, Placement, Queue, Value as SlotValue};
-use glory_html::{Edit, Kind, Op, Property, Shape, Sink};
+use glory_html::{Edit, Kind, Mapper, Op, Property, Shape, Sink};
 use glory_render::{Error, NodeId};
 use serde_json::{Value, json};
 use std::rc::Rc;
@@ -48,9 +49,6 @@ impl Edits {
         self.keys = HashMap::new();
         self.encoded = Vec::new();
     }
-    pub fn ids(&self) -> Vec<NodeId> {
-        self.keys.keys().copied().collect()
-    }
     #[cfg(test)]
     pub(super) fn display_stats(&self) -> (usize, usize) {
         (self.frames.len(), self.declarations.len())
@@ -73,29 +71,102 @@ impl Edits {
             frame.bind(&self.queue, id);
         }
     }
-    pub fn shape(&mut self, node: Shape) -> Result<Value, Error> {
-        let placement = node.display.clone();
+    fn shape(&mut self, node: &Shape, initial_wire: Option<bool>) -> Result<Value, Error> {
         let mut value = shape(node);
-        if let Some(placement) = placement {
+        if let Some(placement) = &node.display {
             value["display"] = match placement {
                 Placement::Root(frame) => {
                     let declaration = self
                         .declarations
                         .get_mut(&(frame.compiled() as *const _ as usize))
                         .ok_or(Error::InvalidProps("unregistered stream template"))?;
-                    let wire = (!declaration.sent).then(|| frame.compiled().wire.as_str());
-                    declaration.sent = true;
+                    let send_wire = initial_wire.unwrap_or(!declaration.sent);
+                    let wire = send_wire.then(|| frame.compiled().wire.as_str());
+                    declaration.sent |= send_wire;
                     let values = (0..frame.compiled().slots.len())
                         .map(|slot| frame.value(slot as u16).map(slot_value))
                         .collect::<Result<Vec<_>, _>>()?;
                     json!({"kind":"root","declaration":declaration.key.to_string(),"wire":wire,"values":values})
                 }
                 Placement::Outlet { frame, slot } => {
-                    json!({"kind":"outlet","owner":self.key(*self.owners.get(&Rc::as_ptr(&frame)).ok_or(Error::InvalidPlacement("missing stream template owner"))?)?.to_string(),"slot":slot})
+                    json!({"kind":"outlet","owner":self.key(*self.owners.get(&Rc::as_ptr(frame)).ok_or(Error::InvalidPlacement("missing stream template owner"))?)?.to_string(),"slot":slot})
                 }
             };
         }
         Ok(value)
+    }
+
+    pub fn initial(&mut self, model: &Mapper) -> Result<(String, String), super::Error> {
+        let mut ids: Vec<_> = self.keys.iter().map(|(&id, &key)| (key, id)).collect();
+        ids.sort_unstable_by_key(|&(key, _)| key);
+        // The first live key carries the declaration on the wire, even when DOM
+        // order visits a later instance first or the first instance is detached.
+        let mut first = HashMap::new();
+        for &(key, id) in &ids {
+            if let Some(frame) = self.frames.get(&id) {
+                first.entry(frame.compiled() as *const _).or_insert(key);
+            }
+        }
+        let limit = self.limit;
+        let mut encode =
+            |id, key, shape: &Shape, bytes: &mut Vec<u8>| -> Result<Range<usize>, super::Error> {
+                let node = model.tree().node(id)?;
+                let key_of = |id| model.key(id).expect("live node key").to_string();
+                let initial_wire = match &shape.display {
+                    Some(Placement::Root(frame)) => {
+                        Some(first.get(&(frame.compiled() as *const _)) == Some(&key))
+                    }
+                    _ => None,
+                };
+                let value = json!({
+                    "key": key.to_string(),
+                    "shape": self.shape(shape, initial_wire)?,
+                    "parent": node.parent.map(key_of),
+                    "children": node.children.iter().copied().map(key_of).collect::<Vec<_>>(),
+                    "placed": node.placed,
+                    "suspended": node.suspended,
+                });
+                if bytes.len() > 1 {
+                    bytes.push(b',');
+                }
+                let start = bytes.len();
+                serde_json::to_writer(&mut *bytes, &value)?;
+                if bytes.len() >= limit {
+                    return Err(super::Error::Limit("shell bytes"));
+                }
+                Ok(start..bytes.len())
+            };
+        let mut bytes = vec![b'['];
+        let mut spans = BTreeMap::new();
+        let html = glory_html::serialize_with_shapes(
+            model.tree(),
+            |id| model.key(id),
+            |id, key, shape| {
+                spans.insert(key, encode(id, key, shape, &mut bytes)?);
+                Ok::<_, super::Error>(())
+            },
+        )?;
+        for (key, id) in ids {
+            if let std::collections::btree_map::Entry::Vacant(entry) = spans.entry(key) {
+                let shape = glory_html::shape_in(model.tree(), id)?;
+                entry.insert(encode(id, key, &shape, &mut bytes)?);
+            }
+        }
+        // Reorder encoded records only when physical traversal differed from
+        // wire key order. At most one node's JSON tree is retained at a time.
+        if !spans.values().map(|span| span.start).is_sorted() {
+            let mut ordered = Vec::with_capacity(bytes.len() + 1);
+            ordered.push(b'[');
+            for span in spans.into_values() {
+                if ordered.len() > 1 {
+                    ordered.push(b',');
+                }
+                ordered.extend_from_slice(&bytes[span]);
+            }
+            bytes = ordered;
+        }
+        bytes.push(b']');
+        Ok((html, String::from_utf8(bytes).expect("JSON is UTF-8")))
     }
     fn push(&mut self, value: Value) -> Result<(), Error> {
         let start = self.encoded.len();
@@ -137,7 +208,7 @@ fn slot_value(value: SlotValue) -> Value {
         SlotValue::None => Value::Null,
     }
 }
-fn property(value: Property) -> Value {
+fn property(value: &Property) -> Value {
     match value {
         Property::Text(value) => json!(value),
         Property::Bool(value) => json!(value),
@@ -148,7 +219,7 @@ fn property(value: Property) -> Value {
         }).collect::<Vec<_>>()),
     }
 }
-pub(super) fn shape(shape: Shape) -> Value {
+pub(super) fn shape(shape: &Shape) -> Value {
     fn option(value: &glory_render::SelectOption) -> Value {
         json!({"key":value.key.as_str(),"label":value.label,"value":value.value,"disabled":value.disabled})
     }
@@ -162,9 +233,9 @@ pub(super) fn shape(shape: Shape) -> Value {
     });
     let pieces: Vec<_> = shape
         .pieces
-        .into_iter()
+        .iter()
         .map(|piece| {
-            let mut value = match piece.kind {
+            let mut value = match &piece.kind {
                 Kind::Text(text) => json!({"text":text}),
                 Kind::Element {
                     tag,
@@ -172,8 +243,8 @@ pub(super) fn shape(shape: Shape) -> Value {
                     properties,
                 } => {
                     let properties: serde_json::Map<_, _> = properties
-                        .into_iter()
-                        .map(|(name, value)| (name.into(), property(value)))
+                        .iter()
+                        .map(|(&name, value)| (name.into(), property(value)))
                         .collect();
                     json!({"tag":tag,"attributes":attributes,"properties":properties})
                 }
@@ -196,7 +267,9 @@ impl Sink for Edits {
                 self.keys.insert(id, key);
                 self.register(id, key, &node);
                 if self.recording {
-                    Some(json!({"op":"create","key":key.to_string(),"shape":self.shape(node)?}))
+                    Some(
+                        json!({"op":"create","key":key.to_string(),"shape":self.shape(&node, None)?}),
+                    )
                 } else {
                     None
                 }
@@ -211,7 +284,7 @@ impl Sink for Edits {
                         Edit::Revision(revision) => json!({"edit":"revision","value":revision}),
                         Edit::Text { part, value } => json!({"edit":"text","part":part.name(),"value":value}),
                         Edit::Attribute { part, name, value } => json!({"edit":"attribute","part":part.name(),"name":name,"value":value}),
-                        Edit::Property { part, name, value } => json!({"edit":"property","part":part.name(),"name":name,"value":property(value)}),
+                        Edit::Property { part, name, value } => json!({"edit":"property","part":part.name(),"name":name,"value":property(&value)}),
                     })
                     .collect();
                 (!edits.is_empty())
