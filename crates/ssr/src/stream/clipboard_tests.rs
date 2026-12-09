@@ -6,11 +6,8 @@ use glory_render::{
 fn stream_private_renderer_refuses_clipboard_actions_and_nonphysical_source_patch_emits_no_edits() {
     let runtime = RuntimeId::new();
     let id = NodeIds::new(runtime).allocate();
-    let mut renderer = Renderer {
-        mapper: Rc::new(RefCell::new(Mapper::new(runtime))),
-        edits: Rc::new(RefCell::new(edits::Edits::new(4096))),
-        inputs: Vec::new(),
-    };
+    let mut renderer =
+        Renderer::with_edits(runtime, Rc::new(RefCell::new(edits::Edits::new(4096))));
     let mut node = Descriptor::new(Props::Button(ButtonProps {
         label: "Copy".into(),
         ..Default::default()
@@ -65,7 +62,7 @@ fn stream_private_renderer_refuses_clipboard_actions_and_nonphysical_source_patc
         assert_eq!(sync.action(action), Err(expected.clone()));
         assert_eq!(renderer.action(action), Err(expected));
     }
-    let before = renderer.mapper.borrow().html().unwrap();
+    let before = renderer.html().unwrap();
     renderer
         .apply(&[Mutation::Patch {
             id,
@@ -80,7 +77,7 @@ fn stream_private_renderer_refuses_clipboard_actions_and_nonphysical_source_patc
             )))),
         }])
         .unwrap();
-    assert_eq!(renderer.mapper.borrow().html().unwrap(), before);
+    assert_eq!(renderer.html().unwrap(), before);
     assert!(!before.contains("private") && !before.contains("clipboard"));
-    assert_eq!(renderer.mapper.borrow().receipt().applied, 3);
+    assert_eq!(renderer.0.borrow().mapper.receipt().applied, 3);
 }

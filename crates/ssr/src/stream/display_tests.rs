@@ -112,8 +112,8 @@ fn slot_only_updates_coalesce_without_semantic_mutations_or_new_declarations() {
             .count(),
         1
     );
-    let model = stream.mapper.as_ref().unwrap().clone();
-    let applied = model.borrow().receipt().applied;
+    let model = stream.renderer.as_ref().unwrap().clone();
+    let applied = model.0.borrow().mapper.receipt().applied;
     let (text, active) = sources.borrow().unwrap();
     text.revise(|value| *value = "superseded".into());
     text.revise(|value| *value = "final <&\0\r\n".into());
@@ -133,7 +133,7 @@ fn slot_only_updates_coalesce_without_semantic_mutations_or_new_declarations() {
             .iter()
             .any(|change| change[1] == "final <&�\n")
     );
-    assert_eq!(model.borrow().receipt().applied, applied);
+    assert_eq!(model.0.borrow().mapper.receipt().applied, applied);
     assert_eq!(stream.edits.borrow().display_stats(), (1, 1));
     let end = frame(&mut stream);
     assert_eq!(end.kind, FrameKind::End);

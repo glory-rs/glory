@@ -1,7 +1,7 @@
 //! Pull-driven SSR. The first frame is available before any loader is polled;
 //! demand polls ready local tasks and commits incremental HTML edits. Dropping
 //! the body cancels its App and futures. HTTP/DOM bootstrap is an outer adapter.
-mod edits;
+pub(super) mod edits;
 mod host;
 #[cfg(test)]
 mod tests;
@@ -11,8 +11,10 @@ use std::pin::Pin;
 use std::rc::Rc;
 use std::task::{Context, Poll};
 
-use glory_html::Mapper;
-use glory_render::{Capabilities, Input, Mutation, Query, QueryToken, Receipt, Render, RuntimeId};
+use super::Renderer;
+use glory_render::RuntimeId;
+#[cfg(test)]
+use glory_render::{Input, Mutation, Query, QueryToken, Render};
 use glory_resource::Resources;
 use glory_ui::{App, Scope, Widget};
 
@@ -173,62 +175,6 @@ impl Bootstrap {
         ))
     }
 }
-struct Renderer {
-    mapper: Rc<RefCell<Mapper>>,
-    edits: Rc<RefCell<edits::Edits>>,
-    inputs: Vec<Input>,
-}
-impl Render for Renderer {
-    fn preflight(
-        &self,
-        node: glory_render::DescriptorView<'_>,
-        patch: Option<&glory_render::Patch>,
-    ) -> Result<(), glory_render::Error> {
-        glory_html::preflight(node, patch)
-    }
-    fn flush_display(&mut self) -> Result<(), glory_render::Error> {
-        self.edits.borrow_mut().flush_display()
-    }
-    fn preflight_place(
-        &self,
-        tree: &glory_render::memory::Memory,
-        child: glory_render::memory::Subtree<'_>,
-        parent: Option<glory_render::NodeId>,
-    ) -> Result<(), glory_render::Error> {
-        glory_html::preflight_place(tree, child, parent)
-    }
-    fn style_profile(&self) -> glory_render::style::Profile {
-        glory_render::style::Profile::HTML
-    }
-    fn capabilities(&self) -> Capabilities {
-        Capabilities::default()
-    }
-    fn listen(
-        &mut self,
-        node: glory_render::NodeId,
-        kind: glory_render::EventKind,
-        enabled: bool,
-    ) -> Result<(), glory_render::Error> {
-        super::validate_listener(&self.mapper.borrow(), node, kind, enabled)
-    }
-    fn action(&mut self, action: glory_render::Action) -> Result<(), glory_render::Error> {
-        super::physical_action(&self.mapper.borrow(), action)
-    }
-    fn apply(&mut self, mutations: &[Mutation]) -> Result<Receipt, glory_render::ApplyError> {
-        self.mapper
-            .borrow_mut()
-            .apply(mutations, &mut *self.edits.borrow_mut())
-    }
-    fn request(&mut self, query: Query, token: QueryToken) -> Result<(), glory_render::Error> {
-        self.inputs
-            .push(super::query_response(&self.mapper.borrow(), query, token)?);
-        Ok(())
-    }
-    fn drain(&mut self, inputs: &mut Vec<Input>) {
-        inputs.append(&mut self.inputs);
-    }
-}
-
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Stats {
     pub tasks: usize,
@@ -239,7 +185,7 @@ pub struct Stats {
 /// polling on the host's local executor. There is no eager producer or channel.
 pub struct Stream {
     app: Option<App>,
-    mapper: Option<Rc<RefCell<Mapper>>>,
+    renderer: Option<Renderer>,
     edits: Rc<RefCell<edits::Edits>>,
     executor: Rc<host::Executor>,
     resources: Resources,
@@ -259,19 +205,15 @@ pub fn stream_with<W: Widget>(
     }
     let executor = Rc::new(host::Executor::new(config.tasks));
     let edits = Rc::new(RefCell::new(edits::Edits::new(config.chunk_bytes)));
-    let mut mapper = None;
+    let mut renderer = None;
     let app = App::with_host(executor.clone(), |runtime: RuntimeId| {
-        let model = Rc::new(RefCell::new(Mapper::new(runtime)));
-        mapper = Some(model.clone());
-        Renderer {
-            mapper: model,
-            edits: edits.clone(),
-            inputs: Vec::new(),
-        }
+        let host = Renderer::with_edits(runtime, edits.clone());
+        renderer = Some(host.clone());
+        host
     });
     app.mount_with(|| factory(app.scope(), &resources))?;
-    let mapper = mapper.expect("renderer created");
-    let (html, initial) = edits.borrow_mut().initial(&mapper.borrow())?;
+    let renderer = renderer.expect("renderer created");
+    let (html, initial) = edits.borrow_mut().initial(&renderer.0.borrow().mapper)?;
     let shell = format!("<!--gly:stream:2-->{html}<!--gly:/stream:2-->");
     if shell.len().saturating_add(initial.len()) > config.chunk_bytes {
         return Err(Error::Limit("shell bytes"));
@@ -279,7 +221,7 @@ pub fn stream_with<W: Widget>(
     edits.borrow_mut().recording = true;
     Ok(Stream {
         app: Some(app),
-        mapper: Some(mapper),
+        renderer: Some(renderer),
         edits,
         executor,
         resources,
@@ -303,7 +245,7 @@ impl Stream {
         self.shell = None;
         self.initial = None;
         drop(self.app.take());
-        drop(self.mapper.take());
+        drop(self.renderer.take());
         self.executor.close();
         self.edits.borrow_mut().clear();
         self.resources.discard_unused();
@@ -339,10 +281,12 @@ impl Stream {
             Err(error) => return Poll::Ready(Err(error.into())),
         };
         let pairs = match self
-            .mapper
+            .renderer
             .as_ref()
-            .expect("mapper")
+            .expect("renderer")
+            .0
             .borrow_mut()
+            .mapper
             .canonicalize()
         {
             Ok(pairs) => pairs,
