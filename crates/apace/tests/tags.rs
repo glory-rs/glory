@@ -37,8 +37,8 @@ fn native_tags_policy_admits_plain_and_refined_inputs_and_preserves_later_reject
         ]),
         Err(glory_render::ApplyError::new(
             Error::Unsupported("native file picker controls"),
-            glory_render::Receipt { applied: 2 },
-            2
+            glory_render::Receipt { applied: 3 },
+            3
         ))
     );
     renderer.listen(input, EventKind::Tags, true).unwrap();
