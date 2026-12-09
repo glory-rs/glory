@@ -27,6 +27,21 @@ fn send_ack(renderer: &Renderer, seq: u64) -> Result<bool, Error> {
 }
 
 #[test]
+fn shell_pipeline_defaults_preserve_explicit_depths() {
+    let renderer = Renderer::new(RuntimeId::new());
+    assert_eq!(renderer.outbound_pipeline(), 1);
+    renderer.use_shell_pipeline_default().unwrap();
+    assert_eq!(renderer.outbound_pipeline(), DEFAULT_PIPELINE_BATCHES);
+
+    for depth in [1, MAX_PIPELINE_BATCHES] {
+        let renderer = Renderer::new(RuntimeId::new());
+        renderer.set_outbound_pipeline(depth).unwrap();
+        renderer.use_shell_pipeline_default().unwrap();
+        assert_eq!(renderer.outbound_pipeline(), depth);
+    }
+}
+
+#[test]
 fn pipelined_batches_stream_within_window_enforce_fifo_acks_and_share_byte_budget() {
     let runtime = RuntimeId::new();
     let mut ids = NodeIds::new(runtime);
