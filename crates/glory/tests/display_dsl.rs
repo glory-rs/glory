@@ -1,6 +1,42 @@
 use glory as renamed;
 use glory::display::*;
 
+#[test]
+fn dense_xml_views_preserve_action_order_at_the_default_recursion_limit() {
+    fn next(counter: &std::cell::Cell<usize>, value: usize) -> usize {
+        assert_eq!(counter.get(), value);
+        counter.set(value + 1);
+        value
+    }
+
+    macro_rules! dense {
+        ($counter:expr; $($index:literal),+) => {
+            renamed::view! {
+                <div> $(<span title={next($counter, $index * 2)}>{next($counter, $index * 2 + 1)}</span>)+ </div>
+            }
+        };
+    }
+
+    let counter = std::cell::Cell::new(0);
+    let view = dense!(&counter;
+        0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
+        16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31,
+        32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47,
+        48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63
+    );
+    assert_eq!(counter.get(), 128);
+    let runtime = Runtime::new();
+    view.validate(&runtime.scope()).unwrap();
+    assert_eq!(view.template().cached().unwrap().slots.len(), 128);
+    #[cfg(feature = "ssr")]
+    {
+        let html = glory::ssr::render(view).unwrap();
+        assert!(html.contains("title=\"0\""));
+        assert!(html.contains("title=\"126\""));
+        assert!(html.contains(">127</span>"));
+    }
+}
+
 #[cfg(all(feature = "stream", not(target_arch = "wasm32")))]
 #[test]
 fn incremental_stream_accepts_raw_templates_with_widget_outlets() {
