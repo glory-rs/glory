@@ -1,6 +1,6 @@
 # glory-salvo
 
-Native Salvo 1.0 integration for the current semantic UI and `glory-ssr`.
+Native Salvo `2.0.0-rc.0` integration for the current semantic UI and `glory-ssr`.
 This package is an active workspace member. It replaces the former
 `ServerHolder` adapter; no legacy HTML API or feature aliases are retained.
 
