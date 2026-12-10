@@ -4,8 +4,8 @@ This desktop browser uses Glory widgets for its tabs and toolbar and embeds
 each page as an Apace HTML document through `glory-apace`. It supports
 HTTP and HTTPS navigation, link and form actions,
 per-tab back and forward history, local SQLite history and address suggestions,
-favicons, page source, and PNG screenshots of the page viewport. Cache and
-cookies are enabled by default.
+favicons, page source, and PNG screenshots of the page viewport. Cookies are
+enabled by default.
 
 ```sh
 cargo run --manifest-path apps/browser/Cargo.toml -- https://example.org
@@ -16,7 +16,7 @@ The browser uses the CPU window backend by default. To try Vello Hybrid,
 select the GPU feature without the default CPU feature.
 
 ```sh
-cargo run --manifest-path apps/browser/Cargo.toml --no-default-features --features gpu,cache,cookies -- https://example.org
+cargo run --manifest-path apps/browser/Cargo.toml --no-default-features --features gpu,cookies -- https://example.org
 ```
 
 This build needs a compatible graphics adapter. The default CPU build can also

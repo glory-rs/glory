@@ -271,10 +271,10 @@
       ],
       "auxiliary_versions": {
         "servo_arc": [
-          "0.4.3"
+          "0.5.0"
         ],
         "selectors": [
-          "0.38.0"
+          "0.41.0"
         ]
       },
       "previous_release": {

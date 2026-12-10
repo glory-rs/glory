@@ -79,7 +79,7 @@ jobs:
         run: |
           cargo test --locked --manifest-path apps/browser/Cargo.toml --workspace --features scene-capture
           if ($LASTEXITCODE) { throw 'Native browser tests failed' }
-          cargo check --locked --manifest-path apps/browser/Cargo.toml --no-default-features --features gpu,cache,cookies,scene-capture
+          cargo check --locked --manifest-path apps/browser/Cargo.toml --no-default-features --features gpu,cookies,scene-capture
           if ($LASTEXITCODE) { throw 'GPU browser compilation failed' }
           cargo test --locked --manifest-path examples/counter/Cargo.toml --features seven-guis --bin seven-guis
           if ($LASTEXITCODE) { throw 'Seven GUIs tests failed' }

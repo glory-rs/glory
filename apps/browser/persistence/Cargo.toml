@@ -7,10 +7,10 @@ license = "Apache-2.0"
 publish = false
 
 [dependencies]
-rusqlite = { version = "0.40.0", features = ["bundled"] }
-rusqlite_migration = "2.6.0"
+rusqlite = { version = "0.43.0", features = ["bundled"] }
+rusqlite_migration = "2.9.0"
 tracing = "0.1"
-url = "2"
+url = "2.5.9"
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 directories = "6"
