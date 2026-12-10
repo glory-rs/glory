@@ -1,8 +1,8 @@
 # 引擎依赖维护
 
 当前开发源码使用 Apace 0.5.0。同级 Apace 源码检出须包含 `crates/`
-目录。Glory 的构建、质量检查和发布工作流使用 `apace-v0.5.0`；
-发布 Glory 前需要先发布 Apace 0.5.0 及其三个更名的支持包
+目录。Glory 的构建和质量检查使用 `docs/engine-forks.json` 中的确切提交。
+Glory 发布流程使用 `apace-v0.5.0`，需要先发布 Apace 0.5.0 及其三个更名的支持包
 `apace-stylo-takia`、`apace-accesskit-adapter` 和 `apace-debug-timing`。
 
 0.10.0 协调发布使用 Apace 0.4.0、Takia 0.16.0、Wingy 0.31.2；支持包为
