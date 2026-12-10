@@ -25,7 +25,7 @@
     {
       "name": "apace",
       "git": "https://github.com/glory-rs/apace",
-      "rev": "4e2eea4b16e19788e93d2e7f55f2329d1e69aecc",
+      "rev": "685f873bec264523251c0ad6ede8307927f678e7",
       "upstream": "https://github.com/DioxusLabs/blitz",
       "upstream_rev": "631cf24bb2246fa9fe6066e436f1f4c821bcbc9a",
       "packages": [
