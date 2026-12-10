@@ -72,19 +72,22 @@ fn window_renders_documents_and_preserves_tab_navigation() {
     http.set_nonblocking(true).unwrap();
     let (stop, stopped) = std::sync::mpsc::channel();
     let server = std::thread::spawn(move || {
-        loop {
-            if stopped.try_recv().is_ok() {
-                break;
-            }
+        while matches!(
+            stopped.try_recv(),
+            Err(std::sync::mpsc::TryRecvError::Empty)
+        ) {
             let Ok((mut connection, _)) = http.accept() else {
                 std::thread::sleep(Duration::from_millis(4));
                 continue;
             };
+            connection.set_nonblocking(false).unwrap();
             connection
                 .set_read_timeout(Some(Duration::from_secs(2)))
                 .unwrap();
             let mut request = String::new();
-            BufReader::new(&connection).read_line(&mut request).unwrap();
+            if BufReader::new(&connection).read_line(&mut request).is_err() {
+                continue;
+            }
             let body = match request.split_ascii_whitespace().nth(1) {
                 Some("/first") => {
                     "<title>First page</title><style>html{background:#42cf6d}</style><a id='next' href='/second'>Next page</a>"

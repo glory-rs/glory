@@ -59,6 +59,31 @@ impl Renderer {
         }
         info
     }
+    /// Record the attached document's viewport without the surrounding Glory UI.
+    /// Resolves the host layout first so the document uses its current viewport.
+    pub fn paint_subdocument(
+        &self,
+        id: glory_render::NodeId,
+        scene: &mut impl anyrender::PaintScene,
+    ) -> Result<Option<(u32, u32)>, Error> {
+        scene.reset();
+        let mut state = self.0.borrow_mut();
+        layers::sync(&mut state, &[])?;
+        state.dom.resolve();
+        let node = state.dom.range(id)?.part(Part::Main)?;
+        let Some(doc) = state.dom.doc.subdoc_mut(node) else {
+            return Ok(None);
+        };
+        let mut doc = doc.inner_mut();
+        let viewport = doc.viewport();
+        let (width, height) = viewport.window_size;
+        let scale = viewport.scale_f64();
+        if width == 0 || height == 0 {
+            return Ok(None);
+        }
+        apace_paint::paint_scene(scene, &mut doc, scale, width, height, 0, 0);
+        Ok(Some((width, height)))
+    }
 }
 fn frame_info(state: &State) -> FrameInfo {
     let viewport = state.dom.doc.viewport();
