@@ -1,4 +1,5 @@
-use glory_render::{memory::Memory, *};
+use glory_render::memory::Memory;
+use glory_render::*;
 
 #[test]
 fn collected_retirement_matches_apply_including_parked_descendants_and_focus_names() {

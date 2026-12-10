@@ -1,6 +1,7 @@
 //! Benchmark observations and optional acceptance exports.
-use super::APP;
 use wasm_bindgen::prelude::*;
+
+use super::APP;
 #[wasm_bindgen]
 pub fn stats() -> String {
     APP.with(|slot|{let slot=slot.borrow();let demo=slot.as_ref().unwrap();let d=demo.app.stats();let g=demo.app.runtime().stats();let rows=demo.model.rows.len_untracked();

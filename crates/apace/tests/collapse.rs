@@ -125,11 +125,14 @@ fn native_collapse_admission_preserves_shared_revisions_prefixes_and_query_water
 
 #[cfg(feature = "raster")]
 mod pixels {
-    use super::*;
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
     use glory_apace::{Config, Raster};
     use glory_render::style::*;
     use glory_ui::{App, view};
-    use std::{cell::RefCell, rc::Rc};
+
+    use super::*;
     fn declaration(open: bool, revision: u64) -> Option<Box<Semantics>> {
         Some(Box::new(Semantics {
             collapse: Some(CollapseConfig {

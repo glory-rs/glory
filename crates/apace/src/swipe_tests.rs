@@ -1,5 +1,6 @@
-use super::*;
 use glory_render::{DragPhase, Orientation, Semantics, SwipeCapture};
+
+use super::*;
 
 #[test]
 fn actual_native_mouse_axis_intent_revision_cancel_and_editor_exclusion() {

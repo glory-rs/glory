@@ -122,9 +122,10 @@ impl Drop for IosPermissions {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use std::cell::RefCell;
     use std::collections::BTreeMap;
+
+    use super::*;
 
     #[derive(Default)]
     struct MockHost {

@@ -1,6 +1,7 @@
 //! Same display declarations as the XML branch, used only by the handwritten comparison.
-use super::BODY;
 use glory::display::*;
+
+use super::BODY;
 pub const CLASS: Field = Field::new("class");
 pub const ID: Field = Field::new("id");
 pub const LABEL: Field = Field::new("label");

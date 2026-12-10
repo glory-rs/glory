@@ -1,13 +1,12 @@
 #![cfg(not(target_arch = "wasm32"))]
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::sync::{Arc, Mutex};
+
 use glory_apace::assets::{Bytes, NetHandler, NetProvider, Request};
 use glory_apace::{Config, Renderer};
 use glory_render::{Event, EventKind, ImageStatus};
 use glory_ui::{App, Widget, image};
-use std::{
-    cell::RefCell,
-    rc::Rc,
-    sync::{Arc, Mutex},
-};
 
 struct Job {
     url: String,

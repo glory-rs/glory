@@ -1,4 +1,5 @@
-use glory_render::{memory::Memory, *};
+use glory_render::memory::Memory;
+use glory_render::*;
 
 fn capture(mode: DragCapture, focus: FocusMode) -> Descriptor {
     let mut node = Descriptor::new(Props::View);

@@ -1,10 +1,9 @@
+use std::cell::Cell;
+use std::collections::{BTreeMap, HashMap};
+use std::hash::{Hash, Hasher};
+use std::rc::Rc;
+
 use glory_core::{AccessError, Cage, Runtime};
-use std::{
-    cell::Cell,
-    collections::{BTreeMap, HashMap},
-    hash::{Hash, Hasher},
-    rc::Rc,
-};
 
 fn observe<T: 'static>(owner: &glory_core::Owner, cage: Cage<T>) -> Rc<Cell<usize>> {
     let calls = Rc::new(Cell::new(0));

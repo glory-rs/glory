@@ -1,7 +1,8 @@
 //! Keep up to three subscriber edges inline in the same enum footprint as a
 //! BTreeSet while preserving Key order for fan-out and invalidation schedules.
-use super::Key;
 use std::collections::{BTreeSet, btree_set};
+
+use super::Key;
 
 #[derive(Default)]
 pub(super) enum Subscribers {

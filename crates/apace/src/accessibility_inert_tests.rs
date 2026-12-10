@@ -1,5 +1,6 @@
-use super::*;
 use glory_render::{Action, Semantics};
+
+use super::*;
 #[test]
 fn inherited_inert_retires_the_complete_ax_branch_and_focus_without_replacing_engine_nodes() {
     let app = WindowApp::new();

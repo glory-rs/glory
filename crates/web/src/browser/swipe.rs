@@ -1,10 +1,11 @@
 //! One current axis-intent controller; listeners perform no layout/application work.
-use super::{backend, dom::Dom};
-use glory_render::{
-    DragPhase, Error, Event, EventKind, NodeId, Orientation, SwipeCapture, memory::Memory,
-};
+use glory_render::memory::Memory;
+use glory_render::{DragPhase, Error, Event, EventKind, NodeId, Orientation, SwipeCapture};
 use wasm_bindgen::JsCast;
 use web_sys::{Element, PointerEvent};
+
+use super::backend;
+use super::dom::Dom;
 #[derive(Clone, Copy)]
 pub(super) struct Session {
     pub node: NodeId,

@@ -1,4 +1,5 @@
-use glory_render::{memory::Memory, *};
+use glory_render::memory::Memory;
+use glory_render::*;
 fn part(part: DocumentPart) -> Descriptor {
     let mut d = Descriptor::new(Props::View);
     d.semantics = Some(Box::new(Semantics {

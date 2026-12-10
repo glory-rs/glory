@@ -1,6 +1,7 @@
 //! Finite vector geometry. No host markup, fonts, resources or GPU objects.
-use crate::Error;
 use glory_style::Color;
+
+use crate::Error;
 
 pub const MAX_GRAPHIC_COMMANDS: usize = 256;
 pub const MAX_GRAPHIC_COORDINATE: f64 = 1_000_000.0;

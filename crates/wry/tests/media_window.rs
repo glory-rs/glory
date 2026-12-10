@@ -1,14 +1,15 @@
 #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
 mod desktop {
     //! Native media acceptance without autoplay or audio hardware access.
-    use glory_ui::{events::*, *};
-    use glory_wry::{LocalMedia, MediaKind, shell::*};
-    use std::{
-        cell::{Cell, RefCell},
-        rc::Rc,
-        sync::{Arc, Mutex},
-        time::{Duration, Instant},
-    };
+    use std::cell::{Cell, RefCell};
+    use std::rc::Rc;
+    use std::sync::{Arc, Mutex};
+    use std::time::{Duration, Instant};
+
+    use glory_ui::events::*;
+    use glory_ui::*;
+    use glory_wry::shell::*;
+    use glory_wry::{LocalMedia, MediaKind};
     struct Wav {
         bytes: Vec<u8>,
         offsets: Mutex<Vec<u64>>,

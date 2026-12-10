@@ -1,8 +1,10 @@
 #[cfg(not(target_arch = "wasm32"))]
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
     use glory::prelude::*;
     use glory::render::{Query, QueryValue};
-    use std::{cell::RefCell, rc::Rc};
 
     let mut output = None;
     let app = App::new(|runtime| {

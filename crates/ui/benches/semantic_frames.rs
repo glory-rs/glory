@@ -1,12 +1,13 @@
 //! Real runtime/UI/list + reference interpreter. No browser/layout/FPS claim.
 #[cfg(not(target_arch = "wasm32"))]
 mod native {
-    use glory_render::profile::{Profile, Snapshot};
-    use glory_ui::{App, list, text};
     use std::cell::Cell;
     use std::hint::black_box;
     use std::rc::Rc;
     use std::time::{Duration, Instant};
+
+    use glory_render::profile::{Profile, Snapshot};
+    use glory_ui::{App, list, text};
 
     fn phases(rows: usize, kind: &str, interval: &str, repetition: usize, snapshot: Snapshot) {
         for (phase, sample) in snapshot.iter().filter(|(_, sample)| sample.calls > 0) {

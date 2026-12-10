@@ -1,4 +1,9 @@
 #![cfg(not(target_arch = "wasm32"))]
+use std::cell::Cell;
+#[cfg(feature = "raster")]
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use glory_apace::Renderer;
 #[cfg(feature = "raster")]
 use glory_render::profile::{Phase, Profile};
@@ -7,10 +12,6 @@ use glory_render::style::Color;
 use glory_render::style::{Length, Style};
 use glory_render::{Action, Event, Query, Render};
 use glory_ui::{App, events, list, text, view};
-use std::cell::Cell;
-#[cfg(feature = "raster")]
-use std::cell::RefCell;
-use std::rc::Rc;
 
 fn fixture() -> (App, Renderer) {
     let mut renderer = None;
@@ -115,11 +116,10 @@ fn query_resolved_layout_and_clamped_scroll_ack_remain_observable() {
 
 #[test]
 fn pending_external_io_does_not_spin_but_completed_messages_are_observed() {
-    use glory_apace::{
-        Config,
-        assets::{NetHandler, NetProvider, Request},
-    };
     use std::sync::{Arc, Mutex};
+
+    use glory_apace::Config;
+    use glory_apace::assets::{NetHandler, NetProvider, Request};
     #[derive(Default)]
     struct Held(Mutex<Vec<(String, Box<dyn NetHandler>)>>);
     impl NetProvider for Held {

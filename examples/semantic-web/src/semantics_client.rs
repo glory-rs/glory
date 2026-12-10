@@ -1,7 +1,8 @@
+use std::cell::RefCell;
+
 use glory::prelude::*;
 use glory::render::{Action, Change, Descriptor, Error, NodeId, Patch, Props};
 use glory::web::WebApp;
-use std::cell::RefCell;
 use wasm_bindgen::prelude::*;
 
 type Result<T = ()> = std::result::Result<T, JsValue>;

@@ -1,14 +1,12 @@
 //! Explicit safe-JNI connection to the application's bounded clipboard host.
-use super::*;
+use std::sync::atomic::{AtomicI64, Ordering};
+use std::task::{Context, Poll};
+
 use futures_timer::Delay;
-use jni::{
-    Env, JavaVM, jni_sig, jni_str,
-    objects::{Global, JByteArray, JObject, JValue},
-};
-use std::{
-    sync::atomic::{AtomicI64, Ordering},
-    task::{Context, Poll},
-};
+use jni::objects::{Global, JByteArray, JObject, JValue};
+use jni::{Env, JavaVM, jni_sig, jni_str};
+
+use super::*;
 
 struct Inner {
     vm: JavaVM,

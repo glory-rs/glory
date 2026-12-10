@@ -1,4 +1,5 @@
-use glory_render::{memory::Memory, *};
+use glory_render::memory::Memory;
+use glory_render::*;
 fn change(configuration: FileConfig, revision: u64) -> Patch {
     Patch::File {
         configuration: Change::Set(Box::new(configuration)),

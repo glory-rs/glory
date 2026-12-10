@@ -1,9 +1,7 @@
 #![cfg(not(target_arch = "wasm32"))]
 use glory_apace::Renderer;
-use glory_render::{
-    Query,
-    style::{Length, PointerEvents, Position, Style},
-};
+use glory_render::Query;
+use glory_render::style::{Length, PointerEvents, Position, Style};
 use glory_ui::{App, view};
 #[test]
 fn real_native_hit_testing_passes_through_none_and_resets_to_auto_without_replacing_nodes() {

@@ -1,9 +1,7 @@
 //! Internal numeric/schema maps. The common zero/one case needs no tree node.
 //! These keys and values are runtime metadata, never application-owned values.
-use std::{
-    collections::{BTreeMap, btree_map},
-    ops::{Bound, RangeBounds},
-};
+use std::collections::{BTreeMap, btree_map};
+use std::ops::{Bound, RangeBounds};
 pub(super) enum SparseMap<K, V> {
     One(Option<(K, V)>),
     Many(BTreeMap<K, V>),

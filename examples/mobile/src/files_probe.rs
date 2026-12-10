@@ -1,18 +1,16 @@
 //! Owned activity-result/provider acceptance, separate from system dialog input.
-use glory::apace::{
-    Renderer,
-    files::{AndroidFiles, FilePicker, Files},
-};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use glory::apace::Renderer;
+use glory::apace::files::{AndroidFiles, FilePicker, Files};
 use glory::prelude::*;
 use glory::render::{
     FileConfig, FileFilter, FileInfo, FileOutcome, FileRead, FileRejection, Query, QueryValue,
 };
 use glory::ui::file;
-use jni::{JavaVM, jni_sig, jni_str, objects::JValue};
-use std::{
-    sync::Arc,
-    time::{Duration, Instant},
-};
+use jni::objects::JValue;
+use jni::{JavaVM, jni_sig, jni_str};
 
 type ProbeResult<T = ()> = std::result::Result<T, Box<dyn std::error::Error>>;
 fn native<T>(result: std::result::Result<T, FileRejection>) -> ProbeResult<T> {

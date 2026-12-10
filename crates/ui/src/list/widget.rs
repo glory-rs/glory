@@ -10,13 +10,12 @@ use glory_style::{Edges, Length, Overflow, Position, Style};
 
 use super::builder::{List, ListStats, check_table_rows};
 use super::measure::Measurements;
-use super::navigation;
 use super::rows::{Row, Rows, row_style};
 use super::viewport::{
     ExpectedScroll, Focused, ScrollState, Viewport, install_navigation_listener,
     install_viewport_listeners,
 };
-use super::{Anchor, Cache, Error, ScrollSpace, check_rows};
+use super::{Anchor, Cache, Error, ScrollSpace, check_rows, navigation};
 use crate::app::{Error as UiError, Result, Scope, Widget};
 
 impl<K: Clone + Eq + Hash + 'static> Widget for List<K> {

@@ -1,5 +1,6 @@
-use super::*;
 use glory_render::{SelectEntry, SelectOption, SelectProps, SemanticId};
+
+use super::*;
 
 #[test]
 fn select_stream_uses_v4_shape_v2_envelope_and_preserves_native_selection_through_end() {

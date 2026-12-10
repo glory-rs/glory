@@ -29,7 +29,7 @@ are included wherever the runtime uses them.
 
 ## Reproduce
 
-Requirements: Rust 1.98.0 with wasm32-unknown-unknown, wasm-bindgen **0.2.130**,
+Requirements: Rust 1.99.0 with wasm32-unknown-unknown, wasm-bindgen **0.2.130**,
 Node **24.3.0**, Binaryen npm **132.0.0**, and Playwright with installed Chrome.
 The measured versions are recorded in every report; comparisons reject a
 different recorded toolchain. Set `WASM_BINDGEN` (or `--bindgen`) to a matching

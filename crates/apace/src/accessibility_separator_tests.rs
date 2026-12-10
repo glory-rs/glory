@@ -1,5 +1,6 @@
-use super::*;
 use glory_render::{Orientation, Semantics};
+
+use super::*;
 #[test]
 fn passive_separator_has_native_orientation_and_no_adjustment_or_focus_actions() {
     let app = WindowApp::new();

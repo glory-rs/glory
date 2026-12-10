@@ -1,8 +1,10 @@
 //! The legacy key writer is intentionally independent of the shared projection:
 //! full-shape differences alone could otherwise hide a shared precedence bug.
-use crate::*;
-use glory_render::*;
 use std::collections::BTreeMap;
+
+use glory_render::*;
+
+use crate::*;
 
 fn roles() -> Vec<Option<Role>> {
     use Role::*;

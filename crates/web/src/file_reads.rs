@@ -139,8 +139,9 @@ impl<T> Reads<T> {
 }
 #[cfg(test)]
 mod tests {
-    use super::*;
     use glory_render::{FileDocumentId, NodeIds, RuntimeId};
+
+    use super::*;
     fn consumer(query: u64) -> Consumer {
         Consumer {
             file: FileToken {

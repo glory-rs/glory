@@ -1,7 +1,8 @@
 //! Current native pointer gesture. No business callback or per-frame state.
-use super::*;
 use apace_traits::events::{ApacePointerId, DomEventData, MouseEventButton};
 use glory_render::{DragPhase, Orientation, Props, SwipeCapture};
+
+use super::*;
 
 pub(super) struct Session {
     pub node: NodeId,

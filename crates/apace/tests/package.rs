@@ -1,16 +1,12 @@
 #![cfg(all(feature = "package", not(target_arch = "wasm32")))]
 
+use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, mpsc};
+use std::time::{Duration, Instant};
+
 use glory_apace::assets::{
     Bytes, LoadConfig, LoadLimits, Loader, NetHandler, NetProvider, NetReady, Request, Url,
-};
-use std::{
-    collections::BTreeMap,
-    sync::{
-        Arc,
-        atomic::{AtomicUsize, Ordering},
-        mpsc,
-    },
-    time::{Duration, Instant},
 };
 
 type Reply = Result<Bytes, String>;

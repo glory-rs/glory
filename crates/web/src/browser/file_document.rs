@@ -1,11 +1,11 @@
 //! Real browser-Document budgets shared by independent semantic consumers.
-use super::files::Picker;
+use std::cell::{Cell, RefCell};
+use std::rc::{Rc, Weak};
+
 use glory_render::{Error, MAX_FILE_READS};
-use std::{
-    cell::{Cell, RefCell},
-    rc::{Rc, Weak},
-};
 use web_sys::Document;
+
+use super::files::Picker;
 const MAX_REFERENCES: usize = 128;
 const MAX_METADATA: usize = 128 * 1024;
 const MAX_SELECTED_BYTES: u64 = 1024 * 1024 * 1024;

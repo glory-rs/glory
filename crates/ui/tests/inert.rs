@@ -1,6 +1,8 @@
+use std::cell::Cell;
+use std::rc::Rc;
+
 use glory_render::{Change, Event, EventKind, Patch, Semantics};
 use glory_ui::{App, button, input, view};
-use std::{cell::Cell, rc::Rc};
 fn inert(value: bool) -> Patch {
     Patch::Semantics(Change::Set(Some(Box::new(Semantics {
         inert: value,

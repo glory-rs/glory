@@ -1,5 +1,6 @@
-use glory_render::*;
 use std::sync::Arc;
+
+use glory_render::*;
 
 fn key(value: &str) -> SemanticId {
     SemanticId::new(value).unwrap()

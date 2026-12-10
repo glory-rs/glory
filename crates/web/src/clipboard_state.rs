@@ -1,6 +1,7 @@
 //! Numeric ownership of the document's single non-abortable platform write.
-use glory_render::{ClipboardOutcome, NodeId};
 use std::collections::BTreeMap;
+
+use glory_render::{ClipboardOutcome, NodeId};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Consumer {
     pub node: NodeId,
@@ -83,8 +84,9 @@ impl Writes {
 }
 #[cfg(test)]
 mod tests {
-    use super::*;
     use glory_render::{NodeIds, RuntimeId};
+
+    use super::*;
     fn consumer() -> Consumer {
         Consumer {
             node: NodeIds::new(RuntimeId::new()).allocate(),

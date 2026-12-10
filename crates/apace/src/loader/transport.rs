@@ -1,5 +1,7 @@
+use std::io;
+use std::time::Instant;
+
 use super::{Bytes, LoadConfig, Url};
-use std::{io, time::Instant};
 
 #[cfg(all(
     feature = "network",

@@ -1,5 +1,6 @@
-use crate::*;
 use glory_render::*;
+
+use crate::*;
 #[derive(Default)]
 struct Record(Vec<Op>);
 impl Sink for Record {

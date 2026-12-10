@@ -1,8 +1,9 @@
 //! UI-thread platform ownership. Foreign-thread callbacks only enqueue messages.
-use super::*;
 use apace_accesskit::{Adapter, EventHandler, WindowEvent as AxEvent};
 use wingy::raw_window_handle::HasWindowHandle;
 use wingy::window::Window;
+
+use super::*;
 
 pub(super) struct Message {
     pub window: WindowId,

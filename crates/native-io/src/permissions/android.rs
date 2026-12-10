@@ -1,8 +1,7 @@
+use jni::objects::{Global, JObject, JValue};
+use jni::{Env, JavaVM, jni_sig, jni_str};
+
 use super::*;
-use jni::{
-    Env, JavaVM, jni_sig, jni_str,
-    objects::{Global, JObject, JValue},
-};
 
 /// A single application-owned Java permission host. It must implement the
 /// scalar v1 contract used by examples/mobile's GloryPermissions.Host. That

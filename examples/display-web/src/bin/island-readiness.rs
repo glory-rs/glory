@@ -1,17 +1,14 @@
 //! Browser acceptance and measured counts for sparse display Widget islands.
 #[cfg(target_arch = "wasm32")]
 mod browser {
-    use g::{
-        Cage, Widget,
-        display::App,
-        render::{NodeId, Query},
-        ui::{Event, EventKind, Scope, WeakScope},
-    };
-    use std::{
-        cell::{Cell, RefCell},
-        collections::BTreeMap,
-        rc::Rc,
-    };
+    use std::cell::{Cell, RefCell};
+    use std::collections::BTreeMap;
+    use std::rc::Rc;
+
+    use g::display::App;
+    use g::render::{NodeId, Query};
+    use g::ui::{Event, EventKind, Scope, WeakScope};
+    use g::{Cage, Widget};
     use wasm_bindgen::prelude::*;
 
     struct Handle {

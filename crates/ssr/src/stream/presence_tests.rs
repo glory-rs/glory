@@ -1,5 +1,6 @@
-use super::*;
 use glory_render::{PresenceConfig, PresenceEffect, Semantics};
+
+use super::*;
 #[test]
 fn presence_stream_patches_current_configuration_and_rekeys_without_replacing_content() {
     let gate = Gate::default();

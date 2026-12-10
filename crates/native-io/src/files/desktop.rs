@@ -1,14 +1,14 @@
 //! Native chooser plus stable opened-file grants. The private worker owns
 //! non-abortable OS work after the caller withdraws its result future.
+use std::fs::File;
+use std::io::{Read, Seek, SeekFrom};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+use tokio::sync::oneshot;
+
 use super::worker::Worker;
 use super::*;
-use std::{
-    fs::File,
-    io::{Read, Seek, SeekFrom},
-    path::PathBuf,
-    sync::atomic::{AtomicBool, AtomicUsize, Ordering},
-};
-use tokio::sync::oneshot;
 pub(super) struct Desktop {
     worker: Arc<Worker>,
     picker: Arc<AtomicBool>,
@@ -244,11 +244,10 @@ impl FileDrop for Desktop {
 
 #[cfg(test)]
 mod tests {
+    use std::task::{Context, Poll, Wake, Waker};
+    use std::time::{Duration, Instant};
+
     use super::*;
-    use std::{
-        task::{Context, Poll, Wake, Waker},
-        time::{Duration, Instant},
-    };
     struct Thread(std::thread::Thread);
     impl Wake for Thread {
         fn wake(self: Arc<Self>) {

@@ -1,8 +1,11 @@
 //! Explicit reusable construction from the ordinary handwritten Rust builders.
-use crate::{Result, Scope, WeakScope, Widget};
+use std::rc::Rc;
+use std::sync::Arc;
+
 use glory_core::Vary;
 use glory_render::{Change, Event, EventKind, NodeId, Patch};
-use std::{rc::Rc, sync::Arc};
+
+use crate::{Result, Scope, WeakScope, Widget};
 
 #[derive(Clone, Debug)]
 pub struct Plan {

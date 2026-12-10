@@ -1,4 +1,5 @@
-use glory_render::{memory::Memory, *};
+use glory_render::memory::Memory;
+use glory_render::*;
 fn descriptor(text: &str, revision: u64) -> Descriptor {
     let mut d = Descriptor::new(Props::Button(ButtonProps::default()));
     d.semantics = Some(Box::new(Semantics {

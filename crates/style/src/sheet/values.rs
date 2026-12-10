@@ -1,6 +1,7 @@
+use cssparser::{ParseError, Parser, Token};
+
 use super::{Error, ErrorKind, custom};
 use crate::*;
-use cssparser::{ParseError, Parser, Token};
 type Result<T> = std::result::Result<T, ParseError<Error>>;
 
 fn invalid<'i>(input: &Parser<'i>, expected: &str) -> ParseError<Error> {

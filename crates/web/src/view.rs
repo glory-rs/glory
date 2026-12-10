@@ -1,10 +1,12 @@
 //! Declarative template configuration implementing the portable Widget contract.
 //! Direct sparse display::App mounting is browser-only.
-use glory_core::{Bond, Cage, RuntimeId, Scope, Vary};
-pub use glory_html::view::{Click, Field, Outlet, Template};
-use glory_html::{template::Kind, view::Compiled};
-pub use glory_ui::Widget;
 use std::fmt::Display;
+
+use glory_core::{Bond, Cage, RuntimeId, Scope, Vary};
+use glory_html::template::Kind;
+use glory_html::view::Compiled;
+pub use glory_html::view::{Click, Field, Outlet, Template};
+pub use glory_ui::Widget;
 mod content;
 mod flags;
 #[doc(hidden)]

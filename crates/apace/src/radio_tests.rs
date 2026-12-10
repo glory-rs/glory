@@ -1,7 +1,8 @@
-use super::focus_tests::{focus, key, settle};
-use super::*;
 use glory_render::{Change, CheckMode, FieldPart, FormControl, Patch, SemanticId, Semantics};
 use glory_ui::{button, check, events, group, view};
+
+use super::focus_tests::{focus, key, settle};
+use super::*;
 
 fn metadata(name: &str) -> Option<Box<Semantics>> {
     Some(Box::new(Semantics {

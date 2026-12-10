@@ -1,10 +1,12 @@
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::task::Waker;
+
+use glory_render::FileConfig;
+
 use super::focus_tests::{focus, key};
 use super::tests::pointer;
 use super::*;
 use crate::files::{FilePicker, Files, Reply, SelectedFile};
-use glory_render::FileConfig;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::task::Waker;
 #[derive(Default)]
 struct Picker(AtomicUsize);
 impl FilePicker for Picker {

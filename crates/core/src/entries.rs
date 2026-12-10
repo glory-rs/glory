@@ -1,7 +1,8 @@
 //! Collection selection never retains a reference or address into the data.
-use super::*;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{BuildHasher, Hash, Hasher};
+
+use super::*;
 
 #[derive(Default)]
 pub(super) struct EntryIndex {
@@ -310,7 +311,9 @@ impl<K: Ord + Hash + 'static, V: 'static> Cage<BTreeMap<K, V>> {
     /// let row = rows.entry(7);
     /// row.revise(|value| value.push('!'));
     /// assert_eq!(row.get(), "row!");
-    /// rows.revise(|rows| { rows.remove(&7); });
+    /// rows.revise(|rows| {
+    ///     rows.remove(&7);
+    /// });
     /// assert_eq!(row.try_get(), Err(glory_core::AccessError::MissingField));
     /// ```
     pub fn entry(self, key: K) -> Cage<V> {

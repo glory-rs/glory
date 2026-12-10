@@ -1,9 +1,9 @@
 //! Browser acceptance of public structure APIs; no application RowHost or cleanup.
-use g::{Cage, display::*};
-use std::{
-    cell::{Cell, RefCell},
-    rc::Rc,
-};
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+
+use g::Cage;
+use g::display::*;
 use wasm_bindgen::prelude::*;
 struct Row {
     id: usize,

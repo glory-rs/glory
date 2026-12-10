@@ -1,6 +1,7 @@
-use super::*;
 use glory_render::style::{Length, Style};
 use glory_render::{Action, EventKind, Semantics};
+
+use super::*;
 #[test]
 fn native_inert_prevents_pointer_caret_edits_tab_and_business_callbacks_without_a_scroll_lock() {
     let mut app = WindowApp::new();

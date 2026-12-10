@@ -1,10 +1,9 @@
 #![cfg(feature = "widgets")]
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+
 use glory_routing::*;
 use glory_ui::{App, Widget, text, view, widget};
-use std::{
-    cell::{Cell, RefCell},
-    rc::Rc,
-};
 
 const ROOT: RouteKey<()> = RouteKey::new("root");
 const USER: RouteKey<Params> = RouteKey::new("user");

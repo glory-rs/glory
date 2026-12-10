@@ -1,4 +1,5 @@
-use glory_render::{memory::Memory, *};
+use glory_render::memory::Memory;
+use glory_render::*;
 fn node() -> Descriptor {
     let mut node = Descriptor::new(Props::View);
     node.semantics = Some(Box::new(Semantics {

@@ -1,11 +1,11 @@
 #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    use glory::{
-        apace::shell::{Shell, WindowApp, WindowAttributes},
-        routing::{Location, MemoryHistory, Router},
-        ui::{Widget, widget},
-    };
-    use std::{cell::RefCell, rc::Rc};
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    use glory::apace::shell::{Shell, WindowApp, WindowAttributes};
+    use glory::routing::{Location, MemoryHistory, Router};
+    use glory::ui::{Widget, widget};
     let window = WindowApp::new();
     let handle = Rc::new(RefCell::new(None));
     let capture = handle.clone();

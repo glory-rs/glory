@@ -1,9 +1,10 @@
 //! One current editor receipt; no clipboard history or editor text snapshot.
-use super::super::shell::{AppleInput, editing, tags};
-use super::*;
 use apace_traits::events::{ApaceKeyEvent, UiEvent};
 use glory_render::{Props, Purpose, TagSeparators};
 use keyboard_types::Modifiers;
+
+use super::super::shell::{AppleInput, editing, tags};
+use super::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Command {

@@ -1,7 +1,9 @@
 //! Source adapters. Keyed members keep their direct aliases; vectors keep row cages.
-use super::*;
-use glory_core::{Bond, Cage, KeyedEntry, KeyedList, RowToken, RuntimeId, Vary};
 use std::borrow::Cow;
+
+use glory_core::{Bond, Cage, KeyedEntry, KeyedList, RowToken, RuntimeId, Vary};
+
+use super::*;
 
 mod sealed {
     pub trait Source {}

@@ -1,8 +1,11 @@
 #[path = "../../model.rs"]
 mod model;
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
+
 use glory::prelude::*;
 use model::{Market, Quote};
-use std::{cell::RefCell, collections::HashMap, rc::Rc};
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]

@@ -1,7 +1,9 @@
 //! One keyed Each API and controller for all sources and Widget hosts.
-use crate::{Result, Widget};
-use glory_core::Scope as CoreScope;
 use std::hash::Hash;
+
+use glory_core::Scope as CoreScope;
+
+use crate::{Result, Widget};
 pub mod source;
 use source::{Initial, IntoSource, Seeds, Source, Unkeyed, Values};
 mod mounting;

@@ -1,18 +1,13 @@
 #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
 mod desktop {
     //! Real native reader isolation/history acceptance against an owned HTTP fixture.
-    use glory_wry::shell::{
-        browser::{Action, Controller},
-        *,
-    };
-    use std::{
-        io::{Read, Write},
-        sync::{
-            Arc,
-            atomic::{AtomicBool, AtomicUsize, Ordering},
-        },
-        time::{Duration, Instant},
-    };
+    use std::io::{Read, Write};
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use std::time::{Duration, Instant};
+
+    use glory_wry::shell::browser::{Action, Controller};
+    use glory_wry::shell::*;
     pub(super) fn run() -> Result<(), Box<dyn std::error::Error>> {
         if std::env::var("GLORY_WRY_BROWSER").as_deref() != Ok("1") {
             println!("Set GLORY_WRY_BROWSER=1 for native reader acceptance");

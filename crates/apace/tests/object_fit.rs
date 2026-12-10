@@ -1,9 +1,10 @@
 #![cfg(all(not(target_arch = "wasm32"), feature = "raster"))]
+use std::sync::{Arc, Mutex};
+
 use glory_apace::assets::{Bytes, NetHandler, NetProvider, Request};
 use glory_apace::{Config, Raster, Renderer};
 use glory_render::style::{Length, ObjectFit, Style};
 use glory_ui::{App, image};
-use std::sync::{Arc, Mutex};
 
 #[derive(Default)]
 struct Provider(Mutex<Vec<(String, Box<dyn NetHandler>)>>);

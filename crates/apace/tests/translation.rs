@@ -1,8 +1,11 @@
 #![cfg(all(not(target_arch = "wasm32"), feature = "raster"))]
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use glory_apace::{Config, Raster, Renderer};
-use glory_render::{style::*, *};
+use glory_render::style::*;
+use glory_render::*;
 use glory_ui::{App, view};
-use std::{cell::RefCell, rc::Rc};
 fn motion(x: f64) -> TranslationMotion {
     TranslationMotion {
         kind: TranslationKind::To {

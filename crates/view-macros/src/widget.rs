@@ -1,6 +1,7 @@
 use proc_macro2::TokenStream;
 use quote::{format_ident, quote};
-use syn::{FnArg, ItemFn, Pat, PathArguments, Type, spanned::Spanned};
+use syn::spanned::Spanned;
+use syn::{FnArg, ItemFn, Pat, PathArguments, Type};
 
 fn peel_type(mut ty: &Type) -> &Type {
     loop {

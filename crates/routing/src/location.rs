@@ -1,5 +1,6 @@
-use crate::{Error, Result};
 use percent_encoding::{NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
+
+use crate::{Error, Result};
 
 /// Ordered decoded query pairs. Duplicate keys and unknown fields are retained.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

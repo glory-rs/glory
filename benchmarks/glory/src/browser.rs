@@ -1,6 +1,8 @@
-use crate::model::Model;
-use glory::display::*;
 use std::cell::RefCell;
+
+use glory::display::*;
+
+use crate::model::Model;
 #[cfg(feature = "handwritten")]
 #[path = "browser/handwritten.rs"]
 mod handwritten;

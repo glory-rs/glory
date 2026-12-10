@@ -1,9 +1,12 @@
 #[cfg(not(target_arch = "wasm32"))]
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    use std::fs::File;
+    use std::io::BufWriter;
+    use std::path::Path;
+
     use glory_apace::{Raster, Renderer};
     use glory_render::TextKind;
     use glory_ui::{App, button, check, input, list, text, view};
-    use std::{fs::File, io::BufWriter, path::Path};
 
     fn save(raster: &Raster, path: &Path) -> Result<(), Box<dyn std::error::Error>> {
         let frame = raster.frame().expect("drawn frame");

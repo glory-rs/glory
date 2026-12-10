@@ -1,11 +1,10 @@
 //! Explicit file capabilities. Display names are never reopened as paths.
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
 use glory_render::{FileConfig, FileRejection};
-use std::{
-    future::Future,
-    pin::Pin,
-    sync::{Arc, Mutex},
-    time::Duration,
-};
 #[cfg(target_os = "android")]
 mod android;
 #[cfg(any(target_os = "android", target_os = "ios", test))]
@@ -384,7 +383,8 @@ mod tests {
         assert_eq!(origin.stats().metadata_bytes, 64);
         assert_eq!(origin.stats().selected_bytes, 1024);
 
-        // Populated destination also rejects a foreign lease without disarming it or corrupting stats.
+        // Populated destination also rejects a foreign lease without disarming it or corrupting
+        // stats.
         let other_lease = other
             .select(
                 None,

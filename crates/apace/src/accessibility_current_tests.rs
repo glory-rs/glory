@@ -1,5 +1,6 @@
-use super::*;
 use glory_render::{Current, Semantics};
+
+use super::*;
 
 #[test]
 fn checked_tree_items_export_each_toggled_state_and_clear_without_list_selection() {
@@ -266,10 +267,8 @@ fn grid_cells_expose_real_grid_selection_coordinates_and_today_independently() {
 
 #[test]
 fn clipped_zero_sized_text_remains_an_accessible_description_and_button_name() {
-    use glory_render::{
-        SemanticId,
-        style::{Display, Edges, Overflow, Position},
-    };
+    use glory_render::SemanticId;
+    use glory_render::style::{Display, Edges, Overflow, Position};
     let host = WindowApp::new();
     let detail = host.app.scope().cage("Hidden detail".to_string());
     let key = SemanticId::new("clipped-description").unwrap();

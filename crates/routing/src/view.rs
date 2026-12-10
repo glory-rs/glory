@@ -1,13 +1,13 @@
-use crate::{Error, Params, Result, RouteId, RouteKey, RouteParams, RouterHandle, Routes};
+use std::any::Any;
+use std::cell::Cell;
+use std::collections::BTreeMap;
+use std::marker::PhantomData;
+use std::rc::{Rc, Weak};
+
 use glory_core::{Bond, Owner, Scope};
 use glory_ui::{Widget, each};
-use std::{
-    any::Any,
-    cell::Cell,
-    collections::BTreeMap,
-    marker::PhantomData,
-    rc::{Rc, Weak},
-};
+
+use crate::{Error, Params, Result, RouteId, RouteKey, RouteParams, RouterHandle, Routes};
 
 type Factory = Rc<dyn Fn(RouteContext<Params>) -> Box<dyn Widget>>;
 type InstanceKey = Rc<dyn Fn(&Rc<dyn Any>) -> Result<String>>;

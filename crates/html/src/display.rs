@@ -1,15 +1,13 @@
 //! Shared template-instance data. Static elements have no semantic identities.
-use crate::{
-    template::Kind,
-    view::{Attribute, Compiled, Node, Template},
-};
+use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
+use std::rc::{Rc, Weak};
+use std::sync::Arc;
+
 use glory_render::{Error, NodeId};
-use std::{
-    cell::{Cell, RefCell},
-    collections::BTreeMap,
-    rc::{Rc, Weak},
-    sync::Arc,
-};
+
+use crate::template::Kind;
+use crate::view::{Attribute, Compiled, Node, Template};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Value {

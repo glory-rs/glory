@@ -1,12 +1,12 @@
 //! Explicit iOS clipboard driver over an application-owned protocol-v1 UIKit host.
 //! The Swift/UIKit host serializes `UIPasteboard.general` work on the main actor
 //! and retains physical operation admission until UIKit settles.
-use super::*;
+use std::sync::atomic::{AtomicI64, Ordering};
+use std::task::{Context, Poll};
+
 use futures_timer::Delay;
-use std::{
-    sync::atomic::{AtomicI64, Ordering},
-    task::{Context, Poll},
-};
+
+use super::*;
 
 /// Application-owned protocol-v1 UIKit clipboard host (`UIPasteboard.general`).
 /// Implementations must never call back into Rust UI state and must retain
@@ -220,10 +220,11 @@ impl ClipboardDriver for IosClipboard {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::test_support::wait_for_reply;
     use std::sync::Mutex;
     use std::task::Waker;
+
+    use super::*;
+    use crate::test_support::wait_for_reply;
 
     #[derive(Default)]
     struct MockState {
@@ -286,7 +287,7 @@ mod tests {
         }
         fn take(&self, id: i64) -> Option<Vec<u8>> {
             let mut s = self.0.lock().unwrap();
-            if s.record.as_ref().is_some_and(|(rid, _, _)| *rid == id) {
+            if s.record.as_ref().is_some_and(|(rid, ..)| *rid == id) {
                 s.record.take().and_then(|(_, _, bytes)| bytes)
             } else {
                 None
@@ -295,7 +296,7 @@ mod tests {
         fn cancel(&self, id: i64) {
             let mut s = self.0.lock().unwrap();
             s.cancels += 1;
-            if s.record.as_ref().is_some_and(|(rid, _, _)| *rid == id) {
+            if s.record.as_ref().is_some_and(|(rid, ..)| *rid == id) {
                 s.record = None;
             }
             // Note: s.busy remains true until UIKit settles!

@@ -1,5 +1,6 @@
-use glory_style::*;
 use std::fmt::Write;
+
+use glory_style::*;
 
 fn length(value: Length) -> String {
     match value {

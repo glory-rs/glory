@@ -1,6 +1,8 @@
-use crate::*;
-use glory_render::{Change, Error, FocusMode, Patch, Props, Purpose, Role, TextKind};
 use std::collections::BTreeMap;
+
+use glory_render::{Change, Error, FocusMode, Patch, Props, Purpose, Role, TextKind};
+
+use crate::*;
 
 fn normalize_in_place(value: &mut String) {
     if let std::borrow::Cow::Owned(normalized) = glory_render::normalize_text(value, true) {

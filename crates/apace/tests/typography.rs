@@ -1,13 +1,12 @@
 #![cfg(not(target_arch = "wasm32"))]
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+
 use glory_apace::Renderer;
 use glory_html::Part;
 use glory_render::style::{BorderStyle, Color, Edges, Family, Length, Style, WhiteSpace};
 use glory_render::{NodeId, Query, QueryValue, Rect, TextKind};
 use glory_ui::{App, input, list, text, view};
-use std::{
-    cell::{Cell, RefCell},
-    rc::Rc,
-};
 
 fn fixture() -> (App, Renderer) {
     let mut renderer = None;
@@ -192,7 +191,8 @@ fn typography_growth_above_a_hundred_million_row_anchor_stays_bounded() {
                                 } else {
                                     WhiteSpace::NoWrap
                                 });
-                                // Keep the initial estimate exact; decorations are tested separately.
+                                // Keep the initial estimate exact; decorations are tested
+                                // separately.
                                 s.border_width(Edges::all(0.0))
                             })
                             .with_partial_eq(),

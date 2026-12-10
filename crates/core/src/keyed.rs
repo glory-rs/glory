@@ -1,8 +1,9 @@
 //! Ordered entity storage. Values are stored once; order has its own channel.
-use super::*;
 use std::borrow::Cow;
 use std::collections::HashSet;
 use std::hash::Hash;
+
+use super::*;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ListError {

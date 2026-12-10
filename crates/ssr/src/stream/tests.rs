@@ -730,8 +730,8 @@ fn standing_background_tasks_do_not_block_stream_end_and_clean_up_on_completion(
     assert_eq!(shell.kind, FrameKind::Shell);
     assert!(shell.body().contains("shell") && shell.body().contains("loading"));
 
-    // 2. Background task's initial poll publishes "listening", producing a Patch,
-    //    while the pending foreground task keeps the stream open (`Poll::Pending`).
+    // 2. Background task's initial poll publishes "listening", producing a Patch, while the pending
+    //    foreground task keeps the stream open (`Poll::Pending`).
     let bg_patch = frame(&mut stream);
     assert_eq!(bg_patch.kind, FrameKind::Patch);
     assert!(bg_patch.body().contains("listening"));
@@ -745,9 +745,8 @@ fn standing_background_tasks_do_not_block_stream_end_and_clean_up_on_completion(
         Poll::Pending
     ));
 
-    // 3. Complete the foreground task: its Patch flushes, and then `End` arrives
-    //    immediately without waiting for the parked background tasks, dropping and
-    //    cancelling them cleanly.
+    // 3. Complete the foreground task: its Patch flushes, and then `End` arrives immediately
+    //    without waiting for the parked background tasks, dropping and cancelling them cleanly.
     fg_gate.set(true);
     fg_waker.borrow_mut().take().unwrap().wake();
 

@@ -3,8 +3,9 @@
 use crate::{Error, NodeId};
 #[path = "file_preview.rs"]
 mod preview;
-pub use preview::*;
 use std::sync::atomic::{AtomicU64, Ordering};
+
+pub use preview::*;
 
 pub const MAX_FILE_COUNT: usize = 32;
 pub const MAX_FILE_FILTERS: usize = 32;

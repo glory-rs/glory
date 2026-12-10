@@ -1,14 +1,16 @@
 //! Request-bound image decode observations. No application reentry from JS.
-use super::{
-    backend,
-    dom::{Dom, Entry},
-};
+use std::collections::BTreeMap;
+use std::rc::Rc;
+
 use futures_util::future::{AbortHandle, Abortable};
-use glory_render::{Error, Event, EventKind, ImageStatus, Input, NodeId, memory::Memory};
-use std::{collections::BTreeMap, rc::Rc};
+use glory_render::memory::Memory;
+use glory_render::{Error, Event, EventKind, ImageStatus, Input, NodeId};
 use wasm_bindgen::JsCast;
 use wasm_bindgen_futures::JsFuture;
 use web_sys::HtmlImageElement;
+
+use super::backend;
+use super::dom::{Dom, Entry};
 
 pub(super) struct Observer {
     revision: u64,

@@ -359,7 +359,8 @@ fn server_list_builds_only_a_window_and_document_metadata_is_escaped() {
 
 #[test]
 fn document_stylesheets_allow_relative_and_http_https_urls_only_before_mounting_body() {
-    use std::{cell::Cell, rc::Rc};
+    use std::cell::Cell;
+    use std::rc::Rc;
 
     for href in [
         "/style.css?a=1&b=2",

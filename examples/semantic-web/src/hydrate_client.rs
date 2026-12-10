@@ -1,7 +1,9 @@
-use crate::hydration::State;
-use glory::web::WebApp;
 use std::cell::RefCell;
+
+use glory::web::WebApp;
 use wasm_bindgen::prelude::*;
+
+use crate::hydration::State;
 thread_local! { static APP: RefCell<Option<(WebApp, State)>> = const { RefCell::new(None) }; }
 pub(crate) fn clear() {
     APP.with(|app| {

@@ -1,20 +1,17 @@
 #![cfg(all(feature = "clipboard", not(target_arch = "wasm32")))]
-use glory_apace::{
-    Config, Renderer,
-    clipboard::{Clipboard, ClipboardDriver, ClipboardError, Reply},
-};
+use std::cell::RefCell;
+use std::future::Future;
+use std::pin::Pin;
+use std::rc::Rc;
+use std::sync::{Arc, Mutex};
+use std::task::{Context, Poll, Waker};
+use std::time::Duration;
+
+use glory_apace::clipboard::{Clipboard, ClipboardDriver, ClipboardError, Reply};
+use glory_apace::{Config, Renderer};
 use glory_core::Cage;
 use glory_render::*;
 use glory_ui::{App, Widget, button};
-use std::{
-    cell::RefCell,
-    future::Future,
-    pin::Pin,
-    rc::Rc,
-    sync::{Arc, Mutex},
-    task::{Context, Poll, Waker},
-    time::Duration,
-};
 
 #[derive(Default)]
 struct Gate {

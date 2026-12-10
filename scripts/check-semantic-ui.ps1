@@ -48,7 +48,7 @@ try {
     try {
     $toolMetadata = cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json
     if ($LASTEXITCODE -ne 0 -or [IO.Path]::GetFullPath($toolMetadata.target_directory) -ne [IO.Path]::GetFullPath($expectedToolTarget)) { throw 'Unexpected CLI target directory' }
-    cargo fmt -- --check
+    cargo +nightly fmt -- --check
     if ($LASTEXITCODE -ne 0) { throw 'project CLI formatting failed' }
     cargo test --locked
     if ($LASTEXITCODE -ne 0) { throw 'project CLI tests failed' }
@@ -64,7 +64,7 @@ try {
     python scripts/check-engine-forks.py --test
     if ($LASTEXITCODE -ne 0) { throw 'pinned engine fork verification/tests failed' }
 
-    cargo fmt --all -- --check
+    cargo +nightly fmt -- --check
     if ($LASTEXITCODE -ne 0) { throw 'semantic formatting failed' }
     cargo test --locked --workspace --all-features
     if ($LASTEXITCODE -ne 0) { throw 'semantic tests failed' }
@@ -107,12 +107,12 @@ try {
     if ($Web) {
         cargo clippy --locked --workspace --all-features --all-targets --target wasm32-unknown-unknown -- -D warnings
         if ($LASTEXITCODE -ne 0) { throw 'Web workspace clippy failed' }
-        cargo fmt --manifest-path examples/semantic-web/Cargo.toml -- --check
+        cargo +nightly fmt --manifest-path examples/semantic-web/Cargo.toml -- --check
         if ($LASTEXITCODE -ne 0) { throw 'Web fixture formatting failed' }
         cargo clippy --locked --manifest-path examples/semantic-web/Cargo.toml --target wasm32-unknown-unknown --all-targets -- -D warnings
         if ($LASTEXITCODE -ne 0) { throw 'Web fixture clippy failed' }
         foreach ($manifest in @('benchmarks/scenarios/glory/Cargo.toml', 'benchmarks/wasm-size/Cargo.toml')) {
-            cargo fmt --manifest-path $manifest -- --check
+            cargo +nightly fmt --manifest-path $manifest -- --check
             if ($LASTEXITCODE -ne 0) { throw "Benchmark formatting failed: $manifest" }
             cargo clippy --locked --manifest-path $manifest --target wasm32-unknown-unknown --all-targets -- -D warnings
             if ($LASTEXITCODE -ne 0) { throw "Benchmark clippy failed: $manifest" }
@@ -140,7 +140,7 @@ try {
         try { $mobileMetadata = cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json }
         finally { Pop-Location }
         if ($LASTEXITCODE -ne 0 -or [IO.Path]::GetFullPath($mobileMetadata.target_directory) -ne [IO.Path]::GetFullPath($expectedMobileTarget)) { throw 'Unexpected mobile target directory' }
-        cargo fmt --manifest-path examples/mobile/Cargo.toml -- --check
+        cargo +nightly fmt --manifest-path examples/mobile/Cargo.toml -- --check
         if ($LASTEXITCODE -ne 0) { throw 'Mobile formatting failed' }
         $mobileGraph = cargo tree --locked --manifest-path examples/mobile/Cargo.toml --target aarch64-linux-android --edges normal,build --prefix none
         if ($LASTEXITCODE -ne 0) { throw 'mobile dependency graph failed' }

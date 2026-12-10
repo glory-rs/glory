@@ -46,19 +46,18 @@ mod styles;
 mod tags_tests;
 #[cfg(test)]
 mod translation_tests;
-#[cfg(feature = "css")]
-pub use glory_style::Sheet;
-#[cfg(feature = "css")]
-pub use sheets::sheet;
+use std::collections::{BTreeMap, HashMap};
 
 use glory_render::memory::{Memory, Subtree};
 use glory_render::{Error, Mutation, NodeId, Receipt, Render, RuntimeId};
-use std::collections::{BTreeMap, HashMap};
-
+#[cfg(feature = "css")]
+pub use glory_style::Sheet;
 pub use mapping::{preflight, shape, shape_in};
 #[doc(hidden)]
 pub use serialize::serialize_with_shapes;
 pub use serialize::{escape, rich_document, select_options, serialize};
+#[cfg(feature = "css")]
+pub use sheets::sheet;
 pub use styles::style;
 pub const FORMAT_VERSION: u32 = 19;
 /// Namespace is determined solely by the mapper's finite element vocabulary.
@@ -859,8 +858,9 @@ mod tree_tests;
 
 #[cfg(test)]
 mod file_shape_tests {
-    use super::*;
     use glory_render::{Descriptor, FileConfig, FileFilter, FileProps, Mutation, NodeIds, Props};
+
+    use super::*;
 
     #[test]
     fn file_range_root_keeps_real_button_and_hidden_picker_siblings() {

@@ -1,8 +1,7 @@
 use std::future::Future;
 use std::io;
 use std::pin::Pin;
-use std::sync::mpsc as std_mpsc;
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::{Arc, Mutex, Weak, mpsc as std_mpsc};
 use std::task::{Context, Poll, ready};
 use std::time::{Duration, Instant};
 

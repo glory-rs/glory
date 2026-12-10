@@ -1,6 +1,10 @@
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use glory::Cage;
+use glory::display::*;
+
 use crate::data::{Generator, Row};
-use glory::{Cage, display::*};
-use std::{cell::RefCell, rc::Rc};
 
 #[derive(Clone)]
 pub struct Model {

@@ -1,18 +1,16 @@
 //! Explicit HTTP(S) reader windows, isolated from the trusted UI WebView.
 //! No IPC, application protocols, bootstrap or application credentials are
 //! installed in page windows. Native callbacks enqueue bounded observations.
-use super::{Message, ShellError};
-use std::{
-    collections::{BTreeMap, VecDeque},
-    sync::{Arc, Mutex},
-    task::Waker,
-};
-use tao::{
-    event::WindowEvent,
-    event_loop::EventLoopWindowTarget,
-    window::{Window, WindowBuilder, WindowId},
-};
+use std::collections::{BTreeMap, VecDeque};
+use std::sync::{Arc, Mutex};
+use std::task::Waker;
+
+use tao::event::WindowEvent;
+use tao::event_loop::EventLoopWindowTarget;
+use tao::window::{Window, WindowBuilder, WindowId};
 use wry::{WebView, WebViewBuilder};
+
+use super::{Message, ShellError};
 const LIMIT: usize = 16;
 #[derive(Clone, Debug)]
 pub struct Snapshot {

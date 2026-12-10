@@ -1,7 +1,8 @@
-use super::tests::{bounds_now, native_focus, pointer, tick};
-use super::*;
 use glory_render::{DragPhase, KeyboardCommand};
 use glory_ui::{button, input, view};
+
+use super::tests::{bounds_now, native_focus, pointer, tick};
+use super::*;
 
 fn key(app: &mut WindowApp, key: &str, modifiers: Modifiers, composing: bool, repeat: bool) {
     app.handle_ui_event(UiEvent::KeyDown(ApaceKeyEvent {
@@ -19,8 +20,9 @@ fn key(app: &mut WindowApp, key: &str, modifiers: Modifiers, composing: bool, re
 #[test]
 fn native_grid_navigation_is_queued_two_dimensional_and_preserves_nested_editor_and_modified_keys()
 {
-    use super::focus_tests::{focus, settle};
     use glory_render::{GridCommand, Semantics};
+
+    use super::focus_tests::{focus, settle};
     let mut host = WindowApp::new();
     let day = host.app.scope().cage(None);
     let editor = host.app.scope().cage(None);
@@ -71,10 +73,11 @@ fn native_grid_navigation_is_queued_two_dimensional_and_preserves_nested_editor_
 
 #[test]
 fn native_opt_in_edit_captures_current_selection_intent_and_ime_without_the_legacy_value_path() {
-    use super::focus_tests::{focus, key as editor_key, settle};
     use glory_render::{
         InputEdit, InputEditCapture, InputEditIntent, InputEditRejection, TextSelection,
     };
+
+    use super::focus_tests::{focus, key as editor_key, settle};
     let mut app = WindowApp::new();
     let r = app.app.scope().cage(None);
     let edits = Rc::new(RefCell::new(Vec::new()));
@@ -179,8 +182,9 @@ fn native_opt_in_edit_captures_current_selection_intent_and_ime_without_the_lega
 
 #[test]
 fn native_select_text_preserves_direction_revision_and_refuses_subcluster_positions() {
-    use super::focus_tests::{focus, selection, settle};
     use glory_render::{Action, SelectionDirection, TextSelection};
+
+    use super::focus_tests::{focus, selection, settle};
     for masked in [false, true] {
         let mut app = WindowApp::new();
         let r = app.app.scope().cage(None);
@@ -277,8 +281,9 @@ fn native_select_text_preserves_direction_revision_and_refuses_subcluster_positi
 
 #[test]
 fn native_unicode_selection_round_trips_direction_cancel_and_cjk_replacement() {
-    use super::focus_tests::{focus, selection, settle};
     use glory_render::{SelectionDirection, TextSelection};
+
+    use super::focus_tests::{focus, selection, settle};
     for masked in [false, true] {
         for direction in [SelectionDirection::Forward, SelectionDirection::Backward] {
             let mut app = WindowApp::new();
@@ -359,9 +364,10 @@ fn native_unicode_selection_round_trips_direction_cancel_and_cjk_replacement() {
 
 #[test]
 fn native_ch_input_assist_preserves_real_pointer_caret_keyboard_editing_and_whole_replacement() {
-    use super::focus_tests::{focus, key as editor_key, selection, settle};
     use glory_render::style::{Edges, Family, Length, Style};
     use glory_render::{InputAssist, InputAutofill, InputMode, Purpose, Semantics};
+
+    use super::focus_tests::{focus, key as editor_key, selection, settle};
     for masked in [false, true] {
         let mut app = WindowApp::new();
         let model = app.app.scope().cage("000000".to_owned());
@@ -1709,10 +1715,11 @@ fn native_single_line_enter_queues_commit_before_form_submit_and_keeps_textarea_
 
 #[test]
 fn native_tree_commands_are_queued_cross_groups_and_leave_nested_editors_and_chords_native() {
-    use super::focus_tests::focus;
     use glory_render::{
         Direction, FocusMode, Role, Semantics, TreeCommand, TreeItem, TreeNavigation,
     };
+
+    use super::focus_tests::focus;
     let mut host = WindowApp::new();
     let item = host.app.scope().cage(None);
     let editor = host.app.scope().cage(None);
@@ -1786,8 +1793,9 @@ fn native_tree_commands_are_queued_cross_groups_and_leave_nested_editors_and_cho
 
 #[test]
 fn apple_text_commands_capture_deletion_and_respect_readonly_before_engine_mutation() {
-    use super::focus_tests::{focus, settle};
     use glory_render::{InputEditCapture, InputEditIntent, TextSelection};
+
+    use super::focus_tests::{focus, settle};
     for readonly in [false, true] {
         let mut app = WindowApp::new();
         let reference = app.app.scope().cage(None);

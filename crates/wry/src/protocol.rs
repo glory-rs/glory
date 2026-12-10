@@ -1,5 +1,6 @@
 //! Document-local wire format. Core/HTML types deliberately remain unserialized.
-use glory_html::{Edit, Kind, Op, Property, Shape, display::Value as DisplayValue};
+use glory_html::display::Value as DisplayValue;
+use glory_html::{Edit, Kind, Op, Property, Shape};
 use glory_render::{Error, NodeId};
 use serde::Deserialize;
 use serde_json::{Value, json};

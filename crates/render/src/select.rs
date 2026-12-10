@@ -1,5 +1,6 @@
 //! Finite intrinsic selection controls. Keys identify options; values are form data.
-use std::{collections::HashSet, sync::Arc};
+use std::collections::HashSet;
+use std::sync::Arc;
 
 use crate::{Error, SemanticId};
 

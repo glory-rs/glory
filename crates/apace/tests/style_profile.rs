@@ -1,5 +1,8 @@
 #![cfg(not(target_arch = "wasm32"))]
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use glory_apace::Renderer;
 use glory_html::Part;
 use glory_render::style::{
@@ -7,8 +10,6 @@ use glory_render::style::{
 };
 use glory_render::*;
 use glory_ui::{App, Error as UiError, input, view};
-use std::cell::RefCell;
-use std::rc::Rc;
 
 fn app() -> (App, Renderer) {
     let mut output = None;

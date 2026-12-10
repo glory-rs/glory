@@ -1,5 +1,6 @@
-use super::*;
 use glory_render::{Direction, Environment, LanguageTag, Semantics};
+
+use super::*;
 
 #[test]
 fn environment_direction_language_and_classic_start_end_share_the_current_format() {

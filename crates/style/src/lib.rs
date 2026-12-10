@@ -61,7 +61,9 @@ impl Length {
 ///
 /// ```
 /// use glory_style::{Limit, Style};
-/// let style = Style::new().max_width(Limit::None).max_height(Limit::Px(400.0));
+/// let style = Style::new()
+///     .max_width(Limit::None)
+///     .max_height(Limit::Px(400.0));
 /// assert!(style.validate().is_ok());
 /// ```
 /// ```compile_fail

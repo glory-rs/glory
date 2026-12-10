@@ -1356,7 +1356,8 @@ mod task_host;
 
 #[test]
 fn pure_owner_compute_is_untracked_without_graph_nodes_and_restores_context_after_unwind() {
-    use std::{cell::Cell, rc::Rc};
+    use std::cell::Cell;
+    use std::rc::Rc;
     let runtime = glory_core::Runtime::new();
     let owner = Rc::new(runtime.owner());
     let observed = owner.cage(0);
@@ -1415,7 +1416,8 @@ fn pure_owner_compute_is_untracked_without_graph_nodes_and_restores_context_afte
 
 #[test]
 fn derived_value_drop_restores_effect_mode_and_stays_untracked() {
-    use std::{cell::Cell, rc::Rc};
+    use std::cell::Cell;
+    use std::rc::Rc;
     let runtime = glory_core::Runtime::new();
     let owner = runtime.owner();
     let trigger = owner.cage(0);
@@ -1462,10 +1464,8 @@ fn derived_value_drop_restores_effect_mode_and_stays_untracked() {
 
 #[test]
 fn owner_cleanup_keeps_value_drops_untracked_and_cancels_remaining_tasks_on_panic() {
-    use std::{
-        cell::{Cell, RefCell},
-        rc::Rc,
-    };
+    use std::cell::{Cell, RefCell};
+    use std::rc::Rc;
 
     struct PanicCancelHost(Rc<Cell<usize>>);
     impl glory_core::Host for PanicCancelHost {

@@ -1,6 +1,8 @@
 //! Live animation membership and frame queues shared by the browser motion drivers.
-use glory_render::{NodeId, memory::Memory};
 use std::collections::{BTreeMap, BTreeSet};
+
+use glory_render::NodeId;
+use glory_render::memory::Memory;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) struct Accepted<C> {
@@ -80,9 +82,10 @@ impl<C: Copy + Eq> MotionState<C> {
 
 #[cfg(test)]
 mod tests {
+    use glory_render::*;
+
     use super::*;
     use crate::semantic_changes::collect;
-    use glory_render::*;
 
     fn check_transitions<C: Copy + Eq + Default>(
         metadata: impl Fn(u64) -> Semantics,

@@ -1,5 +1,7 @@
+use std::cell::Cell;
+use std::rc::Rc;
+
 use glory_core::{AccessError, ListError, Runtime};
-use std::{cell::Cell, rc::Rc};
 #[derive(Debug)]
 struct Row {
     id: usize,

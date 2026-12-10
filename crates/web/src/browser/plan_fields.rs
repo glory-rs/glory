@@ -65,8 +65,9 @@ impl Batch {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use glory_html::Property;
+
+    use super::*;
     fn decode(batch: &Batch) -> Vec<Edit> {
         let strings: Vec<_> = batch.strings().encode_utf16().collect();
         let mut start = 0;

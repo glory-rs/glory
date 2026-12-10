@@ -1,7 +1,9 @@
-use crate::{Kind, Part, Property, Shape};
+use std::fmt::Write;
+
 use glory_render::memory::Memory;
 use glory_render::{Error, NodeId};
-use std::fmt::Write;
+
+use crate::{Kind, Part, Property, Shape};
 
 pub fn escape(value: &str) -> String {
     let mut out = String::with_capacity(value.len());

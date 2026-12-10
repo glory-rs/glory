@@ -1,5 +1,6 @@
-use super::*;
 use glory_render::{DocumentPart, TextKind};
+
+use super::*;
 
 fn document() -> impl Widget {
     view().class("stream-document").fill((

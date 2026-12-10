@@ -1,6 +1,8 @@
-use super::*;
-use glory_render::{GraphicTransition, PathCommand};
 use std::cell::{Cell, RefCell};
+
+use glory_render::{GraphicTransition, PathCommand};
+
+use super::*;
 
 /// Current source geometry only, released on completion/cancellation. The
 /// target remains in the widget's current GraphicProps, never a path history.

@@ -1,7 +1,8 @@
 //! Current native layer leases. The engine owns viewport layout, paint and hit
 //! testing; this adapter owns finite semantic placement and queued input policy.
-use super::*;
 use glory_render::{Action, Change, DismissReason, Layer, LayerPlacement, Patch};
+
+use super::*;
 
 #[derive(Clone)]
 pub(super) struct Open {
@@ -732,7 +733,7 @@ fn sync_inner(
                 .set_attribute(main, attr("style"), &css);
             state.dom.invalidate();
         }
-        let resolved = arrow.map(|(side, _, _)| side.as_str());
+        let resolved = arrow.map(|(side, ..)| side.as_str());
         let current = state
             .dom
             .doc
@@ -1005,8 +1006,9 @@ pub(super) fn receive(
 
 #[cfg(test)]
 mod handoff_tests {
-    use super::*;
     use glory_render::{Descriptor, NodeIds, Props, Render, RuntimeId, SemanticId, Semantics};
+
+    use super::*;
 
     fn closed(id: NodeId, previous: Option<NodeId>, previous_scope: Option<NodeId>) -> Open {
         Open {

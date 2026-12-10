@@ -1,5 +1,6 @@
-use super::*;
 use glory_render::{ProgressValue, Role, Semantics};
+
+use super::*;
 #[test]
 fn read_only_progress_numeric_and_indeterminate_metadata_survives_stream_patch_and_end() {
     let gate = Gate::default();

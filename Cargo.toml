@@ -10,7 +10,7 @@ version = "0.10.0"
 authors = ["Chris Young <chris@veco.id>"]
 edition = "2024"
 # Minimum supported Rust version for the coordinated 0.10.0 development series.
-rust-version = "1.95"
+rust-version = "1.99"
 homepage = "https://glory.taidge.org"
 repository = "https://github.com/glory-rs/glory"
 documentation = "https://docs.rs/glory/"

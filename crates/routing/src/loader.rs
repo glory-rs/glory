@@ -1,16 +1,15 @@
+use std::any::Any;
+use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
+use std::future::Future;
+use std::pin::Pin;
+use std::rc::Rc;
+use std::task::{Context, Poll};
+
 use crate::request::request_error;
 use crate::{
     Decision, Error, Location, Match, MatchPlan, Params, Result, RouteId, RouteKey, RouteParams,
     RouterHandle, Routes,
-};
-use std::{
-    any::Any,
-    cell::{Cell, RefCell},
-    collections::BTreeMap,
-    future::Future,
-    pin::Pin,
-    rc::Rc,
-    task::{Context, Poll},
 };
 
 pub type LoaderFuture = Pin<Box<dyn Future<Output = Result>>>;
@@ -256,7 +255,8 @@ impl<Ctx: 'static> RouteLoaders<Ctx> {
     }
 
     /// Resolve an incoming request and, on a `200 OK` match without redirect or guard denial,
-    /// run matching synchronous loaders before returning the HTTP-neutral [`crate::RequestResolution`].
+    /// run matching synchronous loaders before returning the HTTP-neutral
+    /// [`crate::RequestResolution`].
     pub fn resolve_and_load(
         &self,
         request: &crate::RequestLocation,
@@ -283,7 +283,8 @@ impl<Ctx: 'static> RouteLoaders<Ctx> {
     }
 
     /// Resolve an incoming request and, on a `200 OK` match without redirect or guard denial,
-    /// await matching synchronous and asynchronous loaders before returning [`crate::RequestResolution`].
+    /// await matching synchronous and asynchronous loaders before returning
+    /// [`crate::RequestResolution`].
     pub async fn resolve_and_load_async(
         &self,
         request: &crate::RequestLocation,

@@ -1,5 +1,8 @@
 //! Explicit native text clipboard I/O, separate from semantic request ownership.
-use std::{future::Future, pin::Pin, sync::Arc, time::Duration};
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::Arc;
+use std::time::Duration;
 
 #[cfg(target_os = "android")]
 mod android;
@@ -77,16 +80,14 @@ impl Clipboard {
 
 #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
 mod desktop {
-    use super::*;
+    use std::sync::Mutex;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::mpsc::{self, SyncSender};
+    use std::task::{Context, Poll, Waker};
+
     use glory_render::MAX_CLIPBOARD_BYTES;
-    use std::{
-        sync::{
-            Mutex,
-            atomic::{AtomicBool, Ordering},
-            mpsc::{self, SyncSender},
-        },
-        task::{Context, Poll, Waker},
-    };
+
+    use super::*;
 
     enum Payload {
         Written,

@@ -1,10 +1,11 @@
 //! The semantic target matrix exercised through a real browser document.
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+
 use glory::prelude::*;
 use glory::render::{Error, EventKind, NodeId, Query};
 use glory::style::{Display, Length, Style};
 use glory::web::WebApp;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 
 type Result<T = ()> = std::result::Result<T, JsValue>;

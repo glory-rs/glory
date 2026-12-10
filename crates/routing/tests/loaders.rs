@@ -1,16 +1,17 @@
 #![cfg(not(target_arch = "wasm32"))]
 
+use std::cell::{Cell, RefCell};
+use std::future::Future;
+use std::pin::Pin;
+use std::rc::Rc;
+use std::task::{Context, Poll, Waker};
+
 use glory_core::Runtime;
 use glory_core::executor::Executor;
 use glory_routing::{
     Decision, Error, Location, MemoryHistory, Params, RequestLocation, RouteDef, RouteKey,
     RouteLoaders, RouteParams, Router, Routes,
 };
-use std::cell::{Cell, RefCell};
-use std::future::Future;
-use std::pin::Pin;
-use std::rc::Rc;
-use std::task::{Context, Poll, Waker};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct UserParams(u32);

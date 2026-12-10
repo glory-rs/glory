@@ -344,10 +344,11 @@ fn col_label(c: usize) -> String {
 }
 
 pub(crate) fn mount(scope: &glory::Scope) -> glory::ui::Result {
-    use super::tasks::{action, field, section};
     use glory::prelude::*;
     use glory::render::Event;
     use glory::ui::events::commit;
+
+    use super::tasks::{action, field, section};
 
     const PAGE: usize = 8;
     let sheet = scope.cage(Sheet::default());

@@ -1,6 +1,7 @@
-use super::*;
 use glory_render::EventKind;
 use glory_ui::image;
+
+use super::*;
 
 #[test]
 fn image_source_revision_and_real_src_delta_survive_stream_patch_and_end_without_status_callbacks()

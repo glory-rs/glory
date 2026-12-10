@@ -58,7 +58,8 @@ class EngineLockfileTests(unittest.TestCase):
                 os.environ.pop("CARGO_TARGET_DIR", None)
                 checker.test_fork({"path": ".", "git": origin, "tests": ["--lib"]},
                                   root, root / "caller-target", False)
-            self.assertTrue((root / "own-target/debug/deps").is_dir())
+            artifacts = (root / "own-target").rglob("engine_own_target-*")
+            self.assertTrue(any(path.is_file() and path.suffix in {"", ".exe"} for path in artifacts))
             self.assertFalse((root / "caller-target").exists())
 
 

@@ -1,14 +1,10 @@
 //! Opt-in real socket/platform TLS checks. Never block the UIKit/Activity loop.
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, mpsc};
+use std::time::{Duration, Instant};
+
 use glory::apace::assets::{
     Bytes, LoadConfig, Loader, NetHandler, NetProvider, NetReady, Request, Url,
-};
-use std::{
-    sync::{
-        Arc,
-        atomic::{AtomicUsize, Ordering},
-        mpsc,
-    },
-    time::{Duration, Instant},
 };
 
 type Reply = Result<(String, Bytes), String>;

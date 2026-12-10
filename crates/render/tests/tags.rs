@@ -1,4 +1,5 @@
-use glory_render::{memory::Memory, *};
+use glory_render::memory::Memory;
+use glory_render::*;
 fn editor() -> Descriptor {
     let mut value = Descriptor::new(Props::Input(InputProps {
         revision: 8,

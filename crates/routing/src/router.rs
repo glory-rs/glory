@@ -1,12 +1,12 @@
-use crate::{Entry, Error, History, Location, MatchPlan, Result, Routes, Traversal};
+use std::cell::{Cell, RefCell};
+use std::future::Future;
+use std::pin::Pin;
+use std::rc::{Rc, Weak};
+use std::task::{Context, Poll, Waker};
+
 use glory_core::{Bond, Cage, Owner, Scope};
-use std::{
-    cell::{Cell, RefCell},
-    future::Future,
-    pin::Pin,
-    rc::{Rc, Weak},
-    task::{Context, Poll, Waker},
-};
+
+use crate::{Entry, Error, History, Location, MatchPlan, Result, Routes, Traversal};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NavigationKind {

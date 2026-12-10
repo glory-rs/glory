@@ -1,10 +1,8 @@
 #![cfg(not(target_arch = "wasm32"))]
 
 use std::collections::VecDeque;
-use std::sync::{
-    Arc, Mutex,
-    atomic::{AtomicUsize, Ordering},
-};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 
 use glory_apace::assets::{Bytes, NetHandler, NetProvider, Request};
 use glory_apace::{Config, Renderer};
@@ -177,10 +175,8 @@ fn image_rows(app: &App) -> Vec<(usize, glory_render::NodeId)> {
 
 #[test]
 fn intrinsic_image_height_changes_preserve_a_huge_list_anchor() {
-    use std::{
-        cell::{Cell, RefCell},
-        rc::Rc,
-    };
+    use std::cell::{Cell, RefCell};
+    use std::rc::Rc;
     let (app, renderer, provider) = fixture(apace_dom::ResourceLimits {
         image_cache_entries: 8,
         image_cache_bytes: 64 * 1024,

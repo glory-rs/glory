@@ -5,8 +5,7 @@ use glory_core::Cage;
 use glory_render::{Event, EventKind, NodeId};
 use glory_style::{Length, Overflow, Position, Style};
 
-use super::ScrollSpace;
-use super::navigation;
+use super::{ScrollSpace, navigation};
 use crate::app::{Result, Scope};
 use crate::events;
 

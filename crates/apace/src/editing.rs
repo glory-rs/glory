@@ -99,7 +99,7 @@ pub(super) fn text_event(state: &mut State, node: NodeId, text: &str) -> Result<
             .editing
             .input_before
             .take()
-            .filter(|(r, _, _)| *r == revision)
+            .filter(|(r, ..)| *r == revision)
             .map(|(_, s, i)| (s, i));
         if value.len() > capture.max_bytes {
             return Ok(Event::InputEdit(glory_render::InputEdit::Rejected {
@@ -378,7 +378,7 @@ pub(super) fn ime_event(
                 .with_text_input(control, |mut driver| driver.set_compose(text, cursor));
             native_value(state, node)?;
         }
-        ApaceImeEvent::Preedit(_, _) => {
+        ApaceImeEvent::Preedit(..) => {
             // Empty preedit may mean cancel, or precede Commit in a later OS
             // event/turn. Complete now; a differing program write supersedes
             // the trailing commit instead of inserting it into the new value.

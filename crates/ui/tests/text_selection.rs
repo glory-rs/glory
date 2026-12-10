@@ -1,7 +1,9 @@
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use glory_render::memory::Memory;
 use glory_render::*;
 use glory_ui::{App, input};
-use std::{cell::RefCell, rc::Rc};
 struct Capture {
     tree: Memory,
     actions: Rc<RefCell<Vec<Action>>>,

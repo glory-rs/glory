@@ -1,13 +1,14 @@
 //! Physical template targets shared by CSR and hydration.
-use super::{backend, dom::Dom};
-use glory_html::{
-    display::{Frame, Tree, Value},
-    template::Kind,
-};
-use glory_render::{Error, Event, EventKind, NodeId};
 use std::rc::Rc;
+
+use glory_html::display::{Frame, Tree, Value};
+use glory_html::template::Kind;
+use glory_render::{Error, Event, EventKind, NodeId};
 use wasm_bindgen::JsCast;
 use web_sys::{Document, Element, Node};
+
+use super::backend;
+use super::dom::Dom;
 
 #[derive(Clone)]
 pub(super) struct Instance {

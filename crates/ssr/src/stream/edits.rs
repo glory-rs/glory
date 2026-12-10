@@ -1,11 +1,11 @@
 use std::collections::{BTreeMap, HashMap};
 use std::ops::Range;
+use std::rc::Rc;
 
 use glory_html::display::{Frame, Placement, Queue, Value as SlotValue};
 use glory_html::{Edit, Kind, Mapper, Op, Property, Shape, Sink};
 use glory_render::{Error, NodeId};
 use serde_json::{Value, json};
-use std::rc::Rc;
 
 // Declaration identities are request-local wire keys, never pointer/Runtime IDs.
 // Keep only declarations referenced by live (including suspended) instances.

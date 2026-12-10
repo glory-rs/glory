@@ -3,10 +3,8 @@
 use std::collections::{BTreeMap, VecDeque};
 use std::io;
 use std::path::PathBuf;
-use std::sync::{
-    Arc, Mutex,
-    atomic::{AtomicBool, Ordering},
-};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use apace_traits::net::{Body, Bytes, Method, NetHandler, NetProvider, Request, Url};
@@ -601,8 +599,9 @@ async fn work(inner: Arc<Inner>, mut job: Job) {
 
 #[cfg(test)]
 mod worker_tests {
-    use super::*;
     use std::sync::mpsc;
+
+    use super::*;
 
     struct Panics;
     impl NetHandler for Panics {

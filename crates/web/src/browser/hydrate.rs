@@ -7,7 +7,8 @@ use glory_ui::{App, Scope, Widget};
 use wasm_bindgen::JsCast;
 use web_sys::{Element, Node};
 
-use super::{Renderer, WebApp, backend, dom, frame::Frame, perform};
+use super::frame::Frame;
+use super::{Renderer, WebApp, backend, dom, perform};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum HydrationError {

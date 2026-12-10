@@ -1,7 +1,8 @@
 //! Finite single-key selection: only the old and new live key channels publish.
-use super::*;
 use std::cell::Cell;
 use std::hash::{BuildHasher, Hash, RandomState};
+
+use super::*;
 
 struct Channel<K> {
     id: u64,

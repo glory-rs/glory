@@ -1,6 +1,7 @@
+use glory_render::{Semantics, TagSeparators};
+
 use super::*;
 use crate::document::shell::focus_tests::settle;
-use glory_render::{Semantics, TagSeparators};
 
 #[test]
 fn native_tags_accesskit_keeps_textbox_value_actions_and_retires_without_popup_roles() {

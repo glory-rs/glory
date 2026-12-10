@@ -1,5 +1,6 @@
-use super::*;
 use glory_render::{GraphicPoint, GraphicProps, GraphicStroke, PathCommand, StrokeCap};
+
+use super::*;
 #[test]
 fn finite_graphic_construction_and_field_patch_survive_stream_end() {
     let gate = Gate::default();

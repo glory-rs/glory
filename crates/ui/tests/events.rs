@@ -1,8 +1,9 @@
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+
 use glory_render::memory::Memory;
 use glory_render::*;
 use glory_ui::{App, Widget, button, input, view};
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
 
 #[test]
 fn repeated_event_path_selection_and_derived_values_belong_to_the_mounted_listener() {

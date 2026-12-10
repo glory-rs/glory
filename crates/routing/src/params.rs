@@ -1,5 +1,6 @@
-use crate::{Error, Result};
 use std::collections::BTreeMap;
+
+use crate::{Error, Result};
 
 /// Catch-all captures retain segment boundaries, including encoded slashes.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

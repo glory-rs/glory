@@ -1,8 +1,9 @@
-use super::*;
 use glory_render::{
     ComboboxKind, FocusMode, Layer, LayerFocus, LayerPlacement, OptionSemantics, Orientation,
     PopupKind, Role, SemanticId, Semantics,
 };
+
+use super::*;
 
 #[test]
 fn choice_stream_retains_focus_preserving_intrinsics_and_live_active_descendant() {

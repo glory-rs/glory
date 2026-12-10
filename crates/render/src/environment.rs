@@ -1,6 +1,7 @@
 //! Finite inherited direction and language metadata, independent of UI locale
 //! tables, application text, fonts, editors and platform APIs.
-use crate::{Direction, Error, NodeId, memory::Memory};
+use crate::memory::Memory;
+use crate::{Direction, Error, NodeId};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LanguageTag(String);

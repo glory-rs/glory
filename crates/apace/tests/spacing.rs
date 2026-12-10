@@ -1,10 +1,12 @@
 #![cfg(not(target_arch = "wasm32"))]
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use glory_apace::Renderer;
 use glory_html::Part;
 use glory_render::style::{Edges, Family, Length, Style};
 use glory_render::{NodeId, Purpose, Query, QueryValue, Rect};
 use glory_ui::{App, input, view};
-use std::{cell::RefCell, rc::Rc};
 
 fn bounds(app: &App, node: NodeId) -> Rect {
     let reply = Rc::new(RefCell::new(None));

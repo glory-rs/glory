@@ -1,5 +1,6 @@
-use super::*;
 use std::cell::RefCell;
+
+use super::*;
 
 #[derive(Default)]
 struct State {

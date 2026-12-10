@@ -1,6 +1,8 @@
 #![cfg(not(target_arch = "wasm32"))]
-use glory_core::{AccessError, Runtime, executor::Executor};
 use std::rc::Rc;
+
+use glory_core::executor::Executor;
+use glory_core::{AccessError, Runtime};
 #[test]
 fn presence_observation_is_pure_and_validates_the_current_owner_and_runtime() {
     let runtime = Runtime::new();

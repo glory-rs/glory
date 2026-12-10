@@ -1,7 +1,8 @@
-use super::*;
 #[cfg(feature = "paint")]
 use glory_render::GraphicProps;
 use glory_render::Props;
+
+use super::*;
 
 pub(super) fn check(
     node: glory_render::DescriptorView<'_>,
@@ -52,11 +53,12 @@ pub(super) fn check(
 
 #[cfg(feature = "paint")]
 mod paint {
-    use super::*;
     use anyrender::{PaintScene, Scene};
     use glory_render::{GraphicAnimation, PathCommand, StrokeCap};
     use kurbo::{Affine, BezPath, Cap, Join, Rect, Stroke};
     use peniko::{BlendMode, Color, Fill};
+
+    use super::*;
 
     struct Graphic(
         GraphicProps,

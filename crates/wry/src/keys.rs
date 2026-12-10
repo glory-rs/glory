@@ -1,9 +1,10 @@
 //! Derive synchronous WebView default-prevention tables from the render contract.
 //! IPC carries a finite binding and a generational physical origin. The normal
 //! Memory validation still checks ownership, enablement and current ancestry.
+use std::sync::LazyLock;
+
 use glory_render::*;
 use serde_json::{Map, Value};
-use std::sync::LazyLock;
 
 #[derive(Clone, Debug, PartialEq)]
 enum Command {

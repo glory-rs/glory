@@ -1,10 +1,12 @@
-use crate::streaming::State;
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use glory::prelude::*;
 use glory::resources::Limits;
 use glory::web::WebApp;
-use std::cell::RefCell;
-use std::rc::Rc;
 use wasm_bindgen::prelude::*;
+
+use crate::streaming::State;
 
 thread_local! { static APP: RefCell<Option<(WebApp,State,Resources)>> = const { RefCell::new(None) }; }
 fn js(error: impl std::fmt::Display) -> JsValue {

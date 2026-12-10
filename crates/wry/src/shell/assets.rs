@@ -1,12 +1,9 @@
 //! Bounded range reads from explicit host-owned capabilities, outside callbacks.
-use std::{
-    sync::{Arc, Mutex, mpsc},
-    thread,
-};
-use wry::{
-    RequestAsyncResponder,
-    http::{Request, Response},
-};
+use std::sync::{Arc, Mutex, mpsc};
+use std::thread;
+
+use wry::RequestAsyncResponder;
+use wry::http::{Request, Response};
 pub const MAX_RANGE_BYTES: usize = 1024 * 1024;
 const MAX_WHOLE_BYTES: usize = 8 * MAX_RANGE_BYTES;
 

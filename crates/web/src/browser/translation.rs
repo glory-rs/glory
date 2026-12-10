@@ -1,11 +1,17 @@
 //! One current WAAPI object per live inert translation. All computed-style
 //! reads precede animation writes; callbacks only request a host observation.
-use super::{backend, dom::Dom};
-use glory_render::{Error, NodeId, TranslationKind, TranslationMotion, memory::Memory};
+use std::collections::BTreeMap;
+use std::rc::Rc;
+
+use glory_render::memory::Memory;
+use glory_render::{Error, NodeId, TranslationKind, TranslationMotion};
 use js_sys::{Array, Object, Reflect};
-use std::{collections::BTreeMap, rc::Rc};
-use wasm_bindgen::{JsCast, JsValue, closure::Closure};
+use wasm_bindgen::closure::Closure;
+use wasm_bindgen::{JsCast, JsValue};
 use web_sys::{Element, Event, MediaQueryList};
+
+use super::backend;
+use super::dom::Dom;
 
 struct Animation(JsValue);
 impl Drop for Animation {

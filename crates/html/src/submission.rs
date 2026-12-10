@@ -1,7 +1,8 @@
 //! Pure bounded preparation, with explicit host-prefix confirmation.
-use super::*;
 use std::ops::Range;
 use std::rc::Rc;
+
+use super::*;
 
 pub enum PreparedOp {
     Plan {
@@ -167,8 +168,9 @@ impl Drop for Submission<'_> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use glory_render::{Change, Descriptor, NodeIds, Patch, Plan, PlanNode, Props, RuntimeId};
+
+    use super::*;
     fn scenario(runtime: RuntimeId) -> Vec<Mutation> {
         let mut ids = NodeIds::new(runtime);
         let first = ids.allocate();
@@ -520,7 +522,8 @@ mod tests {
             .unwrap();
         assert_eq!(recorded.0, vec![Some(children[12]), None]);
 
-        // Verify Submission::prepare produces identical active `before` targets on >2048 indexed siblings.
+        // Verify Submission::prepare produces identical active `before` targets on >2048 indexed
+        // siblings.
         let mut sub_mapper = Mapper::new(runtime);
         sub_mapper.apply(&init, &mut Null).unwrap();
         for chunk in children[1..201].chunks(200) {

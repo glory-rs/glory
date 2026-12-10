@@ -20,22 +20,17 @@ pub mod shell;
 #[cfg(test)]
 mod tests;
 
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
+use std::rc::Rc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+
 use glory_html::{Mapper, Op, Sink};
-use glory_render::{
-    memory::{Memory, Subtree},
-    *,
-};
+use glory_render::memory::{Memory, Subtree};
+use glory_render::*;
 use protocol::{Payload, WireEvent};
 use serde_json::{Value, json};
-use std::{
-    cell::RefCell,
-    collections::{BTreeMap, BTreeSet, HashMap, VecDeque},
-    rc::Rc,
-    sync::{
-        Arc, Mutex,
-        atomic::{AtomicU64, Ordering},
-    },
-};
 
 /// Internal custom-protocol endpoint serving staged large JSON command batches.
 pub const BATCH_PULL_PATH: &str = "/__glory/batch";
@@ -548,8 +543,8 @@ impl Renderer {
             edit_receipts: BTreeMap::new(),
         })))
     }
-    /// Explicit write-only clipboard opt-in, before shell initialization. The platform may still refuse a
-    /// request; completion carries the actual outcome and original revision.
+    /// Explicit write-only clipboard opt-in, before shell initialization. The platform may still
+    /// refuse a request; completion carries the actual outcome and original revision.
     pub fn enable_text_clipboard(&self) {
         self.0.borrow_mut().text_clipboard = true;
     }

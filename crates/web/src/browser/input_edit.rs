@@ -1,11 +1,13 @@
 //! Read-only capture at the actual native edit boundary, never business reentry.
-use super::{backend, dom::Entry};
 use glory_render::{
     Error, Event, InputEdit, InputEditIntent, InputEditRejection, MAX_INPUT_EDIT_BYTES,
     SelectionDirection, TextSelection,
 };
 use wasm_bindgen::JsCast;
 use web_sys::{Element, Node};
+
+use super::backend;
+use super::dom::Entry;
 pub(super) fn budget(element: &Element) -> Option<usize> {
     element
         .get_attribute("data-gly-input-edit")?
@@ -124,7 +126,7 @@ pub(super) fn event(
         let before = edit
             .input_before
             .take()
-            .filter(|(r, _, _)| *r == revision)
+            .filter(|(r, ..)| *r == revision)
             .map(|(_, s, i)| (s, i));
         (revision, before)
     };

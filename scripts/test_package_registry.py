@@ -72,13 +72,13 @@ class PackageRegistryTests(unittest.TestCase):
                 preview = nullcontext((flags, save_to_registry))
                 with patch.object(release, "ROOT", root), patch.object(sys, "argv", args), \
                      patch.object(release, "registry_version", return_value=None), \
-                     patch.dict(os.environ, {"RUSTUP_TOOLCHAIN": "1.98.0"}), \
+                     patch.dict(os.environ, {"RUSTUP_TOOLCHAIN": "1.99.0"}), \
                      patch.object(release, "staged_registry", return_value=preview), redirect_stdout(io.StringIO()):
                     release.main()
             (empty / "config.json").write_text(json.dumps({"dl": origin + "/{crate}-{version}.crate"}))
             flags = ["--config", 'source.crates-io.replace-with="fixture"',
                      "--config", f'source.fixture.registry="sparse+{origin}/"']
-            with patch.object(release, "ROOT", root), patch.dict(os.environ, {"RUSTUP_TOOLCHAIN": "1.98.0"}):
+            with patch.object(release, "ROOT", root), patch.dict(os.environ, {"RUSTUP_TOOLCHAIN": "1.99.0"}):
                 proof = json.loads((proof_dir / "verified.json").read_bytes())
                 metadata = json.loads(release.run("cargo", "metadata", "--no-deps", "--format-version", "1", capture=True))
                 owned = {p["name"]: p for p in metadata["packages"]}

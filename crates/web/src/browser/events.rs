@@ -2,10 +2,12 @@ use std::rc::Rc;
 
 use glory_html::EditKind;
 use glory_render::{Event, EventKind, KeyboardCommand, KeyboardInput, Navigation, NodeId};
-use wasm_bindgen::{JsCast, closure::Closure};
+use wasm_bindgen::JsCast;
+use wasm_bindgen::closure::Closure;
 use web_sys::{Element, EventTarget, KeyboardEvent, Node, ResizeObserver};
 
-use super::{backend, dom::Dom};
+use super::backend;
+use super::dom::Dom;
 #[path = "context_menu.rs"]
 mod context_menu;
 #[path = "drag.rs"]

@@ -1,13 +1,11 @@
 //! Resolve a request before rendering; retain real 404/3xx/HEAD semantics.
-use glory_routing::{Bootstrap, RequestHistory, RequestResolution, Router, RouterHandle, Routes};
-use glory_ui::{Scope, Widget};
-use salvo::{
-    Response,
-    http::{HeaderValue, StatusCode, header},
-};
 use std::rc::Rc;
 
+use glory_routing::{Bootstrap, RequestHistory, RequestResolution, Router, RouterHandle, Routes};
 pub use glory_routing::{Decision, RequestLocation};
+use glory_ui::{Scope, Widget};
+use salvo::Response;
+use salvo::http::{HeaderValue, StatusCode, header};
 
 /// Non-executable `<script type="...">` MIME type carrying serialized [`Bootstrap`] payloads.
 pub const ROUTE_SCRIPT_TYPE: &str = "application/x-glory-route";

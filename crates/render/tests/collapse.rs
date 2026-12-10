@@ -1,4 +1,6 @@
-use glory_render::{memory::Memory, style::*, *};
+use glory_render::memory::Memory;
+use glory_render::style::*;
+use glory_render::*;
 
 fn node(open: bool, revision: u64) -> Descriptor {
     let mut node = Descriptor::new(Props::View);

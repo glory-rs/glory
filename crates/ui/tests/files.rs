@@ -1,9 +1,9 @@
-use glory_render::{memory::Memory, *};
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+
+use glory_render::memory::Memory;
+use glory_render::*;
 use glory_ui::App;
-use std::{
-    cell::{Cell, RefCell},
-    rc::Rc,
-};
 struct Wire {
     document: FileDocumentId,
     events: RefCell<Vec<Input>>,

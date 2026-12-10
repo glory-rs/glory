@@ -1,7 +1,5 @@
-use glory_render::{
-    memory::{Memory, Subtree},
-    *,
-};
+use glory_render::memory::{Memory, Subtree};
+use glory_render::*;
 
 fn document(part: DocumentPart) -> Descriptor {
     let mut d = Descriptor::new(Props::View);

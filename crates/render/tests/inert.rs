@@ -1,4 +1,5 @@
-use glory_render::{memory::Memory, *};
+use glory_render::memory::Memory;
+use glory_render::*;
 fn add(memory: &mut Memory, ids: &mut NodeIds, props: Props, parent: Option<NodeId>) -> NodeId {
     let id = ids.allocate();
     memory

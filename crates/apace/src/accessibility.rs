@@ -1,12 +1,14 @@
 //! The AccessKit tree follows live semantic identities, not physical wrapper IDs.
 //! IDs are never recycled within a document; only the live snapshot is retained.
-use super::*;
+use std::collections::{BTreeMap, HashMap, HashSet};
+
 use ::accesskit::{
     Action as AxAction, ActionData, ActionRequest, Affine, Live, Node, NodeId as AxId,
     Role as AxRole, Toggled, TreeId, TreeInfo, TreeUpdate,
 };
 use glory_render::{FocusMode, Props, Purpose, Role, TextKind};
-use std::collections::{BTreeMap, HashMap, HashSet};
+
+use super::*;
 
 const ROOT: AxId = AxId(0);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -1072,10 +1074,7 @@ impl Tree {
         let mut tree_removals: HashMap<AxId, HashSet<AxId>> = HashMap::new();
         for (id, item_id, old_parent, tree, item) in tree_items {
             let stack = stacks.entry(tree).or_default();
-            while stack
-                .last()
-                .is_some_and(|(level, _, _)| *level >= item.level)
-            {
+            while stack.last().is_some_and(|(level, ..)| *level >= item.level) {
                 stack.pop();
             }
             let container = if item.level == 1 {
@@ -1083,7 +1082,7 @@ impl Tree {
             } else if let Some((_, parent, parent_id)) = stack
                 .last()
                 .copied()
-                .filter(|(level, _, _)| *level + 1 == item.level)
+                .filter(|(level, ..)| *level + 1 == item.level)
             {
                 let key = Key::TreeChildren(parent);
                 let group = self.id(key)?;

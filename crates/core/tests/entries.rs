@@ -1,8 +1,9 @@
-use glory_core::{AccessError, Runtime};
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashMap};
 use std::hash::{Hash, Hasher};
 use std::rc::Rc;
+
+use glory_core::{AccessError, Runtime};
 
 struct Row {
     name: String,

@@ -6,7 +6,8 @@ use glory_render::{Error, Event, LayerPlacement, Mutation, NodeId, SheetConfig};
 use wasm_bindgen::JsCast;
 use web_sys::{Element, HtmlElement, PointerEvent};
 
-use super::{backend, dom::Dom};
+use super::backend;
+use super::dom::Dom;
 
 pub(super) fn cancel_outside_document_modal(dom: &Dom) -> Result<(), Error> {
     let current = dom

@@ -1,9 +1,11 @@
 //! The client runs in a separate process; the event loop keeps servicing UIA.
-use super::*;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
 use wingy::application::ApplicationHandler;
 use wingy::event_loop::{ActiveEventLoop, EventLoop};
+
+use super::*;
 
 #[test]
 #[ignore = "requires an interactive Windows desktop and .NET UI Automation"]

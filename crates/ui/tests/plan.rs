@@ -1,6 +1,8 @@
+use std::cell::Cell;
+use std::rc::Rc;
+
 use glory_render::{ButtonProps, Change, Descriptor, Patch, Props};
 use glory_ui::*;
-use std::{cell::Cell, rc::Rc};
 
 #[test]
 fn live_instances_bind_and_route_independently_then_retire_without_a_retained_scope() {

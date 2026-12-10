@@ -1,6 +1,8 @@
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use glory_render::{DragPhase, Event, EventKind, KeyboardCommand, Props};
 use glory_ui::*;
-use std::{cell::RefCell, rc::Rc};
 
 #[test]
 fn keyboard_bubbles_across_groups_only_to_nearest_live_observer_and_keeps_origin() {

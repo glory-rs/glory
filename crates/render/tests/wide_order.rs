@@ -1,5 +1,7 @@
-use glory_render::{memory::Memory, *};
 use std::collections::HashMap;
+
+use glory_render::memory::Memory;
+use glory_render::*;
 
 fn create(tree: &mut Memory, id: NodeId) {
     tree.apply(&[Mutation::Create {

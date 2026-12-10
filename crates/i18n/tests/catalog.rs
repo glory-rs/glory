@@ -1,6 +1,8 @@
+use std::cell::Cell;
+use std::rc::Rc;
+
 use glory_core::{AccessError, Runtime};
 use glory_i18n::{Args, Catalog, Error, I18n, Locale, TranslationIssue};
-use std::{cell::Cell, rc::Rc};
 
 fn locale(value: &str) -> Locale {
     value.parse().unwrap()

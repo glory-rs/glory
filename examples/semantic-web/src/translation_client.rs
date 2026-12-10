@@ -1,11 +1,12 @@
 //! Production browser driver acceptance for unrelated patches and motion state.
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use glory::prelude::*;
 use glory::render::{
     Change, NodeId, Patch, Semantics, TranslationKind, TranslationMotion, TranslationOffset,
 };
 use glory::web::WebApp;
-use std::cell::RefCell;
-use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 
 type Result<T = ()> = std::result::Result<T, JsValue>;

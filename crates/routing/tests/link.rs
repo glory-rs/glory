@@ -1,16 +1,17 @@
 #![cfg(all(feature = "widgets", not(target_arch = "wasm32")))]
 
-use glory_core::{AccessError, executor::Executor};
-use glory_render::{Event, memory::Memory};
+use std::cell::{Cell, RefCell};
+use std::future::Future;
+use std::pin::Pin;
+use std::rc::Rc;
+use std::task::{Context, Poll};
+
+use glory_core::AccessError;
+use glory_core::executor::Executor;
+use glory_render::Event;
+use glory_render::memory::Memory;
 use glory_routing::*;
 use glory_ui::{App, Widget};
-use std::{
-    cell::{Cell, RefCell},
-    future::Future,
-    pin::Pin,
-    rc::Rc,
-    task::{Context, Poll},
-};
 
 fn location(path: &str) -> Location {
     Location::parse(path).unwrap()

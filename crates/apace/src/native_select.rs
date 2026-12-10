@@ -1,7 +1,8 @@
 //! Intrinsic Select owns only its bounded immutable declaration and current
 //! physical state. Business sources and semantic children never participate.
-use super::*;
 use glory_render::{SelectEntry, SelectOption};
+
+use super::*;
 
 pub(super) const CSS: &str = r#"
 [data-gly-select]{display:inline-flex;flex-direction:column;box-sizing:border-box;min-width:120px;min-height:30px;position:relative;border:1px solid #888;background:#fff;color:#202020;font:inherit;user-select:none}

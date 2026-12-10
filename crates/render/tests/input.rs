@@ -1,6 +1,7 @@
+use std::borrow::Cow;
+
 use glory_render::memory::Memory;
 use glory_render::*;
-use std::borrow::Cow;
 
 #[test]
 fn canonical_text_is_borrowed_and_host_normalization_handles_crlf_nul_and_unicode() {

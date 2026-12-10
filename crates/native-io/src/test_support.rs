@@ -1,10 +1,8 @@
-use std::{
-    future::Future,
-    pin::Pin,
-    sync::{Arc, mpsc},
-    task::{Context, Poll, Wake, Waker},
-    time::{Duration, Instant},
-};
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::{Arc, mpsc};
+use std::task::{Context, Poll, Wake, Waker};
+use std::time::{Duration, Instant};
 
 pub(crate) fn wait_for_reply<F: Future + ?Sized>(mut future: Pin<&mut F>) -> F::Output {
     struct Signal(mpsc::SyncSender<()>);

@@ -1,5 +1,6 @@
-use super::*;
 use glory_render::{Semantics, TranslationKind, TranslationMotion, TranslationOffset};
+
+use super::*;
 #[test]
 fn translated_inert_visual_copies_are_absent_while_static_text_is_announced_once() {
     let app = WindowApp::new();

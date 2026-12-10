@@ -1,9 +1,10 @@
 //! Actual image loading/ResizeObserver and controlled navigation acceptance.
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+
 use glory::prelude::*;
 use glory::ui::list::ListStats;
 use glory::web::WebApp;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 type Result<T = ()> = std::result::Result<T, JsValue>;
 struct Demo {

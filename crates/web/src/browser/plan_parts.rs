@@ -110,9 +110,10 @@ impl Retirement {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use glory_html::shape;
     use glory_render::*;
+
+    use super::*;
     #[test]
     fn submission_rejects_editor_properties_ranges_and_disabled_disagreement() {
         let mut shapes = PlanShape {

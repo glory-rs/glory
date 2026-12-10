@@ -1,8 +1,6 @@
 //! Current focus boundaries and bounded live-subtree admission, without layout.
-use crate::{
-    DescriptorView, Error, NodeId, SemanticId,
-    memory::{Memory, Subtree},
-};
+use crate::memory::{Memory, Subtree};
+use crate::{DescriptorView, Error, NodeId, SemanticId};
 
 pub const MAX_FOCUS_SCOPES: usize = 1024;
 pub const MAX_FOCUS_SCOPE_NODES: usize = 4096;

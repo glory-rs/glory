@@ -1,5 +1,6 @@
-use super::*;
 use glory_render::{Role, Semantics, SortDirection, TableMetadata};
+
+use super::*;
 fn table() -> impl Widget {
     view()
         .role(Role::Table)

@@ -1,6 +1,7 @@
 //! Finite rich editor values and observations; no DOM or editing engine types.
-use crate::{Error, RichDocument, RichSelection};
 use std::sync::Arc;
+
+use crate::{Error, RichDocument, RichSelection};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RichCommand {
     Undo,

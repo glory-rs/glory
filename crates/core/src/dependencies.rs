@@ -1,9 +1,10 @@
 //! Empty/small dependencies need no tree allocation. Multi-source consumers
 //! share a copy-on-write Key-sorted BTreeMap so Status::Check validation does
 //! not clone the map on every pass.
-use super::Key;
 use std::collections::{BTreeMap, btree_map};
 use std::rc::Rc;
+
+use super::Key;
 
 #[derive(Clone, Default)]
 pub(super) enum Dependencies {

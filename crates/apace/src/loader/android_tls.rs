@@ -1,9 +1,8 @@
 //! Safe, explicit initialization of the platform verifier's application context.
-use jni::{
-    Env, jni_sig, jni_str,
-    objects::{JClassLoader, JObject},
-};
 use std::io;
+
+use jni::objects::{JClassLoader, JObject};
+use jni::{Env, jni_sig, jni_str};
 
 /// A configured Android platform certificate verifier. This contains no Activity
 /// or UI state. The verifier library keeps the process's Application context.

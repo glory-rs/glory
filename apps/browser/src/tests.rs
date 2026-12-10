@@ -1,12 +1,14 @@
-use super::*;
-use apace_dom::Document;
-use apace_traits::events::{
-    ApacePointerEvent, ApacePointerId, MouseEventButton, MouseEventButtons, PointerCoords, UiEvent,
-};
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
 use std::task::{Context, Waker};
 use std::time::{Duration, Instant};
+
+use apace_dom::Document;
+use apace_traits::events::{
+    ApacePointerEvent, ApacePointerId, MouseEventButton, MouseEventButtons, PointerCoords, UiEvent,
+};
+
+use super::*;
 
 #[track_caller]
 fn until(app: &WindowApp, ready: impl Fn() -> bool) {

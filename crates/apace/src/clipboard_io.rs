@@ -1,15 +1,15 @@
 //! Document-local clipboard admission. Driver futures are polled without an
 //! engine borrow; completions only enqueue validated current semantic events.
-use super::*;
-use crate::clipboard::{Clipboard, ClipboardError};
+use std::future::Future;
+use std::pin::Pin;
+use std::task::{Context, Poll, Waker};
+use std::time::Instant;
+
 use futures_timer::Delay;
 use glory_render::ClipboardOutcome;
-use std::{
-    future::Future,
-    pin::Pin,
-    task::{Context, Poll, Waker},
-    time::Instant,
-};
+
+use super::*;
+use crate::clipboard::{Clipboard, ClipboardError};
 #[cfg(feature = "shell-base")]
 #[path = "clipboard_editor.rs"]
 pub(super) mod editor;

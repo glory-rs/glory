@@ -1,6 +1,8 @@
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use glory_render::Props;
 use glory_ui::*;
-use std::{cell::RefCell, rc::Rc};
 
 #[test]
 fn seeds_keep_local_state_on_reorder_but_reinsertion_constructs_a_fresh_owner() {

@@ -1,6 +1,3 @@
-use super::focus_tests::{focus, key, settle};
-use super::tests::pointer;
-use super::*;
 use glory_render::style::{Length, Style};
 use glory_render::{
     Action, Change, ContextEditPolicy, ContextPoint, ContextSource, Direction, FocusMode, Layer,
@@ -8,6 +5,10 @@ use glory_render::{
     PopupKind, Role, SemanticId, Semantics,
 };
 use glory_ui::{button, check, group, input, select, view};
+
+use super::focus_tests::{focus, key, settle};
+use super::tests::pointer;
+use super::*;
 fn name(s: &str) -> SemanticId {
     SemanticId::new(s).unwrap()
 }

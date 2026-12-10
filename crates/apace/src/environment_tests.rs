@@ -1,9 +1,10 @@
-use super::focus_tests::{focus, selection, settle};
-use super::tests::bounds_now;
-use super::*;
 use glory_render::style::{Display, FlexDirection, Length, Style};
 use glory_render::{Change, Direction, Environment, LanguageTag, Patch, Semantics};
 use glory_ui::{input, view};
+
+use super::focus_tests::{focus, selection, settle};
+use super::tests::bounds_now;
+use super::*;
 
 fn metadata(direction: Direction, language: &str) -> Option<Box<Semantics>> {
     Some(Box::new(Semantics {

@@ -1,5 +1,6 @@
-use super::*;
 use glory_render::{DocumentPart, TextKind};
+
+use super::*;
 
 #[test]
 fn intrinsic_document_and_text_roles_reach_native_accesskit_without_group_overrides() {

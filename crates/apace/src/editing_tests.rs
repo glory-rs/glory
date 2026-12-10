@@ -1,8 +1,9 @@
-use super::focus_tests::{focus, key, selection, settle};
-use super::*;
 use glory_core::Cage;
 use glory_render::{Change, Patch};
 use glory_ui::{check, events, group, input};
+
+use super::focus_tests::{focus, key, selection, settle};
+use super::*;
 
 #[test]
 fn semantic_metadata_updates_preserve_native_editing_and_reset_tab_policy() {
@@ -368,8 +369,9 @@ fn password_pointer_selection_uses_mask_cells_and_typing_reaches_the_raw_unicode
 
 #[test]
 fn password_ime_areas_and_scroll_share_masked_geometry_across_values_and_dpi_changes() {
-    use apace_traits::shell::ShellProvider;
     use std::sync::{Arc, Mutex};
+
+    use apace_traits::shell::ShellProvider;
     #[derive(Default)]
     struct Areas(
         Mutex<Vec<(f32, f32, f32, f32)>>,

@@ -7,7 +7,8 @@ use glory_salvo::routing::{
 use glory_salvo::ssr;
 use glory_ui::text;
 use http_body_util::BodyExt;
-use salvo::{Response, http::StatusCode};
+use salvo::Response;
+use salvo::http::StatusCode;
 
 fn routes() -> Routes {
     Routes::builder()

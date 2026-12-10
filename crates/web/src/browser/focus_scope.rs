@@ -1,7 +1,8 @@
 //! Focus policy leases share the document's Layer event coordinator. They do
 //! not create top-layer boxes, inert branches, paint order or modal AX state.
-use super::*;
 use glory_render::FocusScopeConfig;
+
+use super::*;
 
 #[derive(Clone)]
 pub(super) struct Scope {

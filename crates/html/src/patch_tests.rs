@@ -1,5 +1,6 @@
-use super::*;
 use glory_render::*;
+
+use super::*;
 
 #[derive(Default)]
 struct Record(Vec<Op>);

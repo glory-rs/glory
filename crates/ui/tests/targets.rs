@@ -1,7 +1,8 @@
-use glory_render::{Action, Error, Event, EventKind, NodeIds, RuntimeId};
-use glory_ui::{App, button, group, input, view};
 use std::cell::Cell;
 use std::rc::Rc;
+
+use glory_render::{Action, Error, Event, EventKind, NodeIds, RuntimeId};
+use glory_ui::{App, button, group, input, view};
 
 #[test]
 fn invalid_interests_do_not_replace_handlers_allocate_slots_or_fault_the_app() {

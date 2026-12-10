@@ -1,5 +1,6 @@
-use super::*;
 use glory_render::{Layer, LayerFocus, LayerPlacement, Role, SemanticId, Semantics};
+
+use super::*;
 
 #[test]
 fn tooltip_stream_preserves_description_relation_and_passive_layer_through_end() {

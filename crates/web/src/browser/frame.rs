@@ -5,7 +5,8 @@ use std::time::Duration;
 use futures_util::future::{AbortHandle, Abortable};
 use glory_core::{Host, HostError, LocalFuture};
 use glory_ui::App;
-use wasm_bindgen::{JsCast, closure::Closure};
+use wasm_bindgen::JsCast;
+use wasm_bindgen::closure::Closure;
 use web_sys::Window;
 
 pub(super) struct Frame {

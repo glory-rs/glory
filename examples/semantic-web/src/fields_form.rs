@@ -1,7 +1,8 @@
-use glory::prelude::*;
-use glory::render::Event;
 use std::cell::Cell;
 use std::rc::Rc;
+
+use glory::prelude::*;
+use glory::render::Event;
 
 pub struct Model {
     pub title: String,

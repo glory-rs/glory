@@ -1,7 +1,8 @@
-use super::*;
 use glory_render::{
     GraphicAnimation, GraphicPoint, GraphicProps, GraphicStroke, PathCommand, StrokeCap,
 };
+
+use super::*;
 #[test]
 fn finite_pulse_survives_real_stream_lowering_and_end_without_a_frame_controller() {
     let gate = Gate::default();

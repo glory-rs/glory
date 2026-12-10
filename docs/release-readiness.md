@@ -23,7 +23,7 @@ shares its application lockfile with that launcher.
   unsoundness and yanked packages fail the gate, except for the reviewed,
   visible GLib 0.18.5/RUSTSEC-2024-0429 warning policy. Maintenance warnings
   remain in the JSON evidence and require follow-up.
-- [ ] Verify the Rust 1.95 MSRV and portable Linux gates in `quality.yml`.
+- [ ] Verify the Rust 1.99 MSRV and portable Linux gates in `quality.yml`.
   The Apple job is opt-in and requires a prepared data-volume runner; it is
   separate from the Windows/Linux release checks.
 - [ ] Verify the migrated counter with the commands in its README.

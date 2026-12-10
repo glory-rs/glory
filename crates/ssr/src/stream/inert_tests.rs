@@ -1,5 +1,6 @@
-use super::*;
 use glory_render::{Layer, Role, Semantics};
+
+use super::*;
 #[test]
 fn busy_inert_content_and_retained_layer_survive_a_stream_patch_and_end() {
     let gate = Gate::default();

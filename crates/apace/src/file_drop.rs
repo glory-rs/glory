@@ -1,13 +1,13 @@
 //! One current native URI transfer and opener, plus one hover identity. Native
 //! metadata/data callbacks run outside document borrows. No visited IDs/paths.
-use super::*;
 use std::sync::atomic::{AtomicBool, Ordering};
+
+use wingy::data_transfer::{DataTransferId, TypeHint, TypedData};
 use wingy::dpi::PhysicalPosition;
-use wingy::{
-    data_transfer::{DataTransferId, TypeHint, TypedData},
-    event::WindowEvent,
-    event_loop::{ActiveEventLoop, AsyncRequestSerial, DndAction},
-};
+use wingy::event::WindowEvent;
+use wingy::event_loop::{ActiveEventLoop, AsyncRequestSerial, DndAction};
+
+use super::*;
 const MAX_URI_BYTES: usize = 4096;
 const MAX_URI_TOTAL: usize = 128 * 1024;
 struct Hover {

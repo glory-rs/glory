@@ -1,4 +1,5 @@
-use glory_render::{memory::Memory, *};
+use glory_render::memory::Memory;
+use glory_render::*;
 fn environment(direction: Direction, language: &str) -> Environment {
     Environment {
         direction,

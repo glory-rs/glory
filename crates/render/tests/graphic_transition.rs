@@ -1,4 +1,5 @@
-use glory_render::{memory::Memory, *};
+use glory_render::memory::Memory;
+use glory_render::*;
 fn graphic(y: f64) -> GraphicProps {
     GraphicProps {
         commands: vec![

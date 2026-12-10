@@ -1,8 +1,12 @@
 //! Shared Widget mounting on HTML-capable renderers, without DOM dependencies.
-use super::*;
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::rc::Rc;
+
 use glory_html::display::{Frame, Placement};
 use glory_render::{Descriptor, Event, EventKind, NodeId, Props};
-use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
+
+use super::*;
 pub struct Mount<'a> {
     pub(crate) frame: Rc<Frame>,
     pub(crate) root: NodeId,

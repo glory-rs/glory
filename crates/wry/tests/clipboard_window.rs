@@ -1,14 +1,14 @@
 #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
 mod desktop {
     //! Opt-in native plain-text clipboard completion and editor preservation.
+    use std::cell::Cell;
+    use std::rc::Rc;
+    use std::time::{Duration, Instant};
+
     use glory_render::{ClipboardOutcome, ClipboardText, Semantics};
-    use glory_ui::{events::*, *};
+    use glory_ui::events::*;
+    use glory_ui::*;
     use glory_wry::shell::*;
-    use std::{
-        cell::Cell,
-        rc::Rc,
-        time::{Duration, Instant},
-    };
     pub(super) fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
         if std::env::var("GLORY_WRY_CLIPBOARD").as_deref() != Ok("1") {
             println!("Set GLORY_WRY_CLIPBOARD=1 for native clipboard acceptance");

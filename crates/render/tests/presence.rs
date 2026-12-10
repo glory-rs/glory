@@ -1,4 +1,6 @@
-use glory_render::{memory::Memory, style::*, *};
+use glory_render::memory::Memory;
+use glory_render::style::*;
+use glory_render::*;
 #[test]
 fn custom_closed_styles_validate_each_independent_finite_field() {
     for index in 0..10 {

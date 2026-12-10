@@ -7,17 +7,18 @@ mod keys;
 mod layers;
 #[path = "structured.rs"]
 mod structured;
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+use glory_render::style::*;
 use glory_render::{
     Query, QueryValue, SelectEntry, SelectGroup, SelectOption, SelectProps, SemanticId,
-    TextSelection, style::*,
+    TextSelection,
 };
-use glory_ui::{events::*, *};
+use glory_ui::events::*;
+use glory_ui::*;
 use glory_wry::shell::{Config, Shell, ShellError, WindowApp};
-use std::{
-    cell::{Cell, RefCell},
-    rc::Rc,
-    time::{Duration, Instant},
-};
 
 // Fixed CSS sizes can be quantized by the WebView's 1/64 layout units at
 // fractional effective scale. The measured WebView2 DPR=1.02 returns 359.9877319
@@ -230,10 +231,8 @@ pub fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
                 .class("async-start")
                 .label("async")
                 .on(activate, move |_| {
-                    use std::sync::{
-                        Arc,
-                        atomic::{AtomicBool, Ordering},
-                    };
+                    use std::sync::Arc;
+                    use std::sync::atomic::{AtomicBool, Ordering};
                     use std::task::Poll;
                     let ready = Arc::new(AtomicBool::new(false));
                     let mut started = false;

@@ -1,13 +1,15 @@
 //! Pointer capture is host-owned; only finite queued drag events escape.
-use super::super::{
-    backend,
-    dom::{Dom, DragSession},
-};
-use super::target;
-use glory_render::{DragPhase, Event, EventKind, NodeId};
 use std::rc::{Rc, Weak};
-use wasm_bindgen::{JsCast, closure::Closure, prelude::wasm_bindgen};
+
+use glory_render::{DragPhase, Event, EventKind, NodeId};
+use wasm_bindgen::JsCast;
+use wasm_bindgen::closure::Closure;
+use wasm_bindgen::prelude::wasm_bindgen;
 use web_sys::{Document, Element, PointerEvent};
+
+use super::super::backend;
+use super::super::dom::{Dom, DragSession};
+use super::target;
 
 // web-sys's stable MouseEvent accessors truncate these CSS pixel coordinates.
 #[wasm_bindgen]

@@ -1,17 +1,16 @@
 //! Current document-private preview bodies; no file:// or path fallback.
 //! Encoded bodies stay charged while a cancelled decoder still holds them.
-use crate::files::{PreviewCharge, worker::Worker};
+use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, OnceLock, Weak};
+use std::time::Duration;
+
 use apace_traits::net::{Bytes, Method, NetHandler, NetProvider, Request};
 use glory_render::{FilePreview, FileRejection, FileToken};
-use std::{
-    collections::BTreeMap,
-    sync::{
-        Arc, Mutex, OnceLock, Weak,
-        atomic::{AtomicBool, Ordering},
-    },
-    time::Duration,
-};
 use tokio::sync::Notify;
+
+use crate::files::PreviewCharge;
+use crate::files::worker::Worker;
 pub(crate) struct Body {
     pub bytes: Bytes,
     pub _charge: PreviewCharge,
@@ -267,10 +266,13 @@ impl NetProvider for Provider {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::AtomicUsize;
+    use std::time::Instant;
+
+    use glory_render::{FileDocumentId, FileImageFormat, FileImageInfo, NodeIds, RuntimeId};
+
     use super::*;
     use crate::files::Shared;
-    use glory_render::{FileDocumentId, FileImageFormat, FileImageInfo, NodeIds, RuntimeId};
-    use std::{sync::atomic::AtomicUsize, time::Instant};
     #[derive(Default)]
     struct Observed {
         prepared: AtomicUsize,

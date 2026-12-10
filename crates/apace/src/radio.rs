@@ -1,7 +1,8 @@
 //! Intrinsic radio behavior. Explicit Navigate handlers keep their own roving
 //! policy; all grouping is delegated to the current native document/tree/forms.
-use super::*;
 use std::collections::HashMap;
+
+use super::*;
 
 pub(super) fn is_radio(state: &State, id: NodeId) -> bool {
     state.mapper.tree().node(id).is_ok_and(|n| {

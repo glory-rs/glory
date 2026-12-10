@@ -1,7 +1,8 @@
 #[cfg(not(target_arch = "wasm32"))]
 fn main() {
-    use bench_role_patches::{CASES, Workload};
     use std::time::Instant;
+
+    use bench_role_patches::{CASES, Workload};
     let pairs: usize = std::env::args()
         .nth(1)
         .map(|s| s.parse().unwrap())

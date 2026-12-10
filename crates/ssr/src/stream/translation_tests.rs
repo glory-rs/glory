@@ -1,5 +1,6 @@
-use super::*;
 use glory_render::{Semantics, TranslationKind, TranslationMotion, TranslationOffset};
+
+use super::*;
 #[test]
 fn finite_translation_survives_rust_stream_patch_and_current_format_handoff() {
     let gate = Gate::default();

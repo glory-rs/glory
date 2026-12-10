@@ -1,11 +1,11 @@
 #![cfg(not(target_arch = "wasm32"))]
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use glory_apace::Renderer;
-use glory_render::{
-    Action, Query, QueryValue,
-    style::{Edges, Length, Overflow, Style},
-};
+use glory_render::style::{Edges, Length, Overflow, Style};
+use glory_render::{Action, Query, QueryValue};
 use glory_ui::{App, view};
-use std::{cell::RefCell, rc::Rc};
 
 #[test]
 fn metrics_read_real_client_and_overflow_extents_and_report_actual_scroll_assignment() {

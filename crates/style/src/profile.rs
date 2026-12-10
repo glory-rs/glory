@@ -1,13 +1,13 @@
 //! Machine-readable acceptance of the typed inline style contract. This is not
 //! a CSS parser, cascade engine, or claim that every HTML stylesheet is portable.
+use crate::style::{
+    GridGroup, OverflowGroup, PositioningGroup, SizingGroup, StyleData, TypographyGroup,
+    VisualGroup,
+};
 use crate::{
     Align, AspectRatio, BorderStyle, CaptionSide, Display, Family, FieldSizing, FlexDirection,
     FlexWrap, GridPlacement, GridTrack, GridTracks, Justify, Length, Limit, ObjectFit, Overflow,
     PointerEvents, Position, Style, StylePatch, TextOverflow, WhiteSpace,
-    style::{
-        GridGroup, OverflowGroup, PositioningGroup, SizingGroup, StyleData, TypographyGroup,
-        VisualGroup,
-    },
 };
 
 const PROPERTY_WORDS: usize = 2;

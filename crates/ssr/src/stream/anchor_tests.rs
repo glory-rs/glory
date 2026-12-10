@@ -1,8 +1,9 @@
-use super::*;
 use glory_render::{
     AnchorAlign, AnchorPlacement, AnchorSide, FocusMode, Layer, LayerPlacement, Role, SemanticId,
     Semantics,
 };
+
+use super::*;
 
 #[test]
 fn finite_anchor_policy_fields_survive_classic_patch_and_versioned_start_end() {

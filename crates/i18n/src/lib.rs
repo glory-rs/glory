@@ -10,18 +10,16 @@
 
 #![doc = include_str!("../README.md")]
 
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
+use std::rc::Rc;
+use std::sync::Arc;
+
 use fluent_bundle::FluentResource;
 use fluent_bundle::concurrent::FluentBundle;
+pub use fluent_bundle::{FluentArgs as Args, FluentValue as Value};
 use fluent_syntax::ast;
 use glory_core::{AccessError, Bond, Owner, Vary};
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    fmt,
-    rc::Rc,
-    sync::Arc,
-};
-
-pub use fluent_bundle::{FluentArgs as Args, FluentValue as Value};
 pub use unic_langid::LanguageIdentifier as Locale;
 
 /// Localization failures remain values; the application chooses its display policy.

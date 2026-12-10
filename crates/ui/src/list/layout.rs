@@ -55,7 +55,7 @@ impl Heights {
         tree.try_reserve_exact(len).map_err(|_| Error::Allocation)?;
         values.resize(len, estimate);
         // Uniform initialization is O(n), rather than n separate point updates.
-        tree.extend((1..=len).map(|i| (i & i.wrapping_neg()) as f64 * estimate));
+        tree.extend((1..=len).map(|i| i.isolate_lowest_one() as f64 * estimate));
         Ok(Self {
             mode: HeightMode::Variable { values, tree },
         })
@@ -185,7 +185,7 @@ impl Heights {
                 let mut bit = if *len == 0 { 0 } else { 1usize << len.ilog2() };
                 while bit != 0 {
                     if let Some(next) = count.checked_add(bit).filter(|next| *next <= *len) {
-                        let block = (next & next.wrapping_neg()) as f64 * estimate
+                        let block = next.isolate_lowest_one() as f64 * estimate
                             + tree.get(&next).map_or(0.0, |node| node.sum);
                         if sum + block <= offset {
                             count = next;
@@ -221,7 +221,7 @@ impl Heights {
                 let mut i = index + 1;
                 while i <= tree.len() {
                     tree[i - 1] += delta;
-                    let Some(next) = i.checked_add(i & i.wrapping_neg()) else {
+                    let Some(next) = i.checked_add(i.isolate_lowest_one()) else {
                         break;
                     };
                     i = next;
@@ -266,7 +266,7 @@ impl Heights {
                             },
                         );
                     }
-                    let Some(next) = i.checked_add(i & i.wrapping_neg()) else {
+                    let Some(next) = i.checked_add(i.isolate_lowest_one()) else {
                         break;
                     };
                     i = next;
@@ -324,7 +324,7 @@ impl Heights {
                 tree.extend_from_slice(values);
                 for i in 1..=len {
                     if let Some(parent) = i
-                        .checked_add(i & i.wrapping_neg())
+                        .checked_add(i.isolate_lowest_one())
                         .filter(|parent| *parent <= len)
                     {
                         tree[parent - 1] += tree[i - 1];

@@ -1,5 +1,6 @@
 //! Browser host. Keep the WebApp guard alive until the page is unloaded.
 use std::cell::RefCell;
+
 use wasm_bindgen::prelude::*;
 
 thread_local! {

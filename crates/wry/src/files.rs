@@ -1,7 +1,8 @@
 //! A WebView document retains the selected File handles. Native callers receive
 //! opaque revision-bound tokens; every read is checked against the mapper.
-use super::*;
 use serde::Deserialize;
+
+use super::*;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -244,7 +245,8 @@ pub(super) fn response(pending: Pending, value: Value, state: &State) -> Result<
 fn bytes(value: Value, length: usize) -> Result<Vec<u8>, Error> {
     // Version 2 also accepts the numeric array sent by existing hosts.
     if let Some(encoded) = value.get("base64").and_then(Value::as_str) {
-        use base64::{Engine, engine::general_purpose::STANDARD};
+        use base64::Engine;
+        use base64::engine::general_purpose::STANDARD;
         if value.as_object().is_none_or(|object| object.len() != 1)
             || Some(encoded.len()) != base64::encoded_len(length, true)
         {

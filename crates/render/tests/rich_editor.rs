@@ -1,5 +1,7 @@
-use glory_render::{memory::Memory, *};
 use std::sync::Arc;
+
+use glory_render::memory::Memory;
+use glory_render::*;
 fn document(text: &str) -> Arc<RichDocument> {
     Arc::new(
         RichDocument::new(vec![RichBlock {

@@ -1,7 +1,8 @@
 //! Current finite translations. Stylo owns interpolation/painting; the pure
 //! phase supplies equivalent query offsets for beta.4's untransformed Bounds.
-use super::*;
 use glory_render::{MotionPreference, TranslationKind, TranslationOffset, TranslationPhase};
+
+use super::*;
 
 struct Current {
     phase: TranslationPhase,

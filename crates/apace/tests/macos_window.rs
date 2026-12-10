@@ -1,19 +1,16 @@
 //! A separate main-thread process: libtest workers cannot own AppKit's loop.
 #[cfg(target_os = "macos")]
 fn main() {
+    use std::cell::Cell;
+    use std::rc::Rc;
+    use std::time::{Duration, Instant};
+
     use glory_apace::shell::{Shell, WindowApp, WindowAttributes};
     use glory_ui::{Widget, text, widget};
-    use std::{
-        cell::Cell,
-        rc::Rc,
-        time::{Duration, Instant},
-    };
-    use wingy::{
-        application::ApplicationHandler,
-        event::WindowEvent,
-        event_loop::{ActiveEventLoop, ControlFlow, EventLoop},
-        window::WindowId,
-    };
+    use wingy::application::ApplicationHandler;
+    use wingy::event::WindowEvent;
+    use wingy::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
+    use wingy::window::WindowId;
     if std::env::var_os("GLORY_MACOS_WINDOW").is_none() {
         println!("macOS window acceptance skipped; set GLORY_MACOS_WINDOW=1 explicitly");
         return;

@@ -1,6 +1,8 @@
 //! Graph creation, 100 writes/flushes and retirement, with live shape assertions.
+use std::hint::black_box;
+use std::time::Instant;
+
 use glory_core::Runtime;
-use std::{hint::black_box, time::Instant};
 fn main() {
     let census = std::env::var_os("GLORY_GRAPH_CENSUS").is_some();
     for (deps, fanout) in [

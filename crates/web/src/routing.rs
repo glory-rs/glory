@@ -1,20 +1,21 @@
 //! Browser History and scoped raw-anchor navigation. No matching or rendering
 //! lives here: all decisions use glory-routing and the existing Widget host.
+use std::cell::{Cell, RefCell};
+use std::collections::VecDeque;
+use std::rc::Rc;
+
 use glory_routing::{
     Entry, EntryKey, Error, History, Location, Result, RouterHandle, ScrollMemory, Traversal,
 };
-use std::{
-    cell::{Cell, RefCell},
-    collections::VecDeque,
-    rc::Rc,
-};
-use wasm_bindgen::{JsCast, JsValue, closure::Closure};
+use wasm_bindgen::closure::Closure;
+use wasm_bindgen::{JsCast, JsValue};
 use web_sys::{Element, Event, EventTarget, Window};
 
 const STATE: &str = "__glory_routing_v1";
 const ATTACHED: &str = "__glory_routing_attached_v1";
 
-/// Non-executable `<script type="...">` MIME type carrying serialized [`glory_routing::Bootstrap`] payloads.
+/// Non-executable `<script type="...">` MIME type carrying serialized [`glory_routing::Bootstrap`]
+/// payloads.
 pub const ROUTE_SCRIPT_TYPE: &str = crate::routing_queue::ROUTE_SCRIPT_TYPE;
 
 fn failure(value: JsValue) -> Error {

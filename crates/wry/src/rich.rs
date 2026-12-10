@@ -1,6 +1,7 @@
 //! Finite rich-document wire projection; application values never carry markup.
-use super::*;
 use serde::Deserialize;
+
+use super::*;
 
 pub(super) fn document(doc: &RichDocument) -> Value {
     Value::Array(doc.blocks.iter().map(|b| {

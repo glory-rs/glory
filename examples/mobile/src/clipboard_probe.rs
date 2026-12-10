@@ -1,12 +1,12 @@
 //! Owned emulator acceptance; no user clipboard body is logged or persisted.
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
 use glory::apace::clipboard::{AndroidClipboard, ClipboardDriver, ClipboardError};
 use glory::prelude::*;
 use glory::render::{ClipboardOutcome, ClipboardText, Semantics};
-use jni::{JavaVM, jni_sig, jni_str, objects::JByteArray};
-use std::{
-    sync::Arc,
-    time::{Duration, Instant},
-};
+use jni::objects::JByteArray;
+use jni::{JavaVM, jni_sig, jni_str};
 
 fn prepare() -> std::result::Result<Option<String>, Box<dyn std::error::Error>> {
     JavaVM::singleton()?.attach_current_thread(

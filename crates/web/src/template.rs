@@ -1,19 +1,19 @@
 //! Experimental instance/slot display runtime. No semantic Memory/Mapper/Entry
 //! per HTML element. The current profile is documented in html::template.
-pub use crate::view::{Error, Result};
+use std::cell::{Cell, RefCell};
+use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::rc::{Rc, Weak};
+use std::sync::Arc;
+use std::time::Duration;
+
 use glory_core::{BindingId, Host, HostError, InstanceId, LocalFuture, Runtime, Scope, Vary};
-use glory_html::{
-    template::Kind,
-    view::{Compiled, Template},
-};
-use std::{
-    cell::{Cell, RefCell},
-    collections::{BTreeMap, HashMap, VecDeque},
-    rc::{Rc, Weak},
-    sync::Arc,
-    time::Duration,
-};
-use wasm_bindgen::{JsCast, JsValue, closure::Closure, prelude::wasm_bindgen};
+use glory_html::template::Kind;
+use glory_html::view::{Compiled, Template};
+use wasm_bindgen::closure::Closure;
+use wasm_bindgen::prelude::wasm_bindgen;
+use wasm_bindgen::{JsCast, JsValue};
+
+pub use crate::view::{Error, Result};
 
 #[wasm_bindgen(module = "/src/template_host.js")]
 extern "C" {

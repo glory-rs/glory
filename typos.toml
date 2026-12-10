@@ -1,14 +1,27 @@
 [default]
+extend-ignore-re = [
+    # Commit hashes and generated WebAssembly import suffixes.
+    '[0-9a-fA-F]{7,64}',
+    # Literal invalid input and expected diagnostics in negative tests.
+    '--platfrom|\binital\b',
+    # Literal encoded text in routing and stylesheet fixtures.
+    'caf%C3%A9|\\70 ane|�ond',
+]
 extend-ignore-identifiers-re = [
     # *sigh* this just isn't worth the cost of fixing
     "AttributeID.*Supress.*",
 ]
 
 [default.extend-identifiers]
+PNGs = "PNGs"
 # *sigh* this just isn't worth the cost of fixing
 AttributeIDSupressMenu = "AttributeIDSupressMenu"
 
 [default.extend-words]
+# Package name and Apple device identifiers.
+ratatui = "ratatui"
+udid = "udid"
 
 [files]
-extend-exclude = ["**/*.js", "**/*.css", "**/*.html", "examples/*/static/**/*.*"]
+ignore-hidden = false
+extend-exclude = [".git/**", "**/*.js", "**/*.css", "**/*.html", "examples/*/static/**/*.*"]

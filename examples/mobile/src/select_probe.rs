@@ -1,8 +1,9 @@
 //! Standalone intrinsic controls; no hidden proxy or combobox refinement.
+use std::sync::Arc;
+
 use glory::prelude::*;
 use glory::render::{Event, EventKind, SelectEntry, SelectGroup, SelectOption, SelectProps};
 use glory::ui::select;
-use std::sync::Arc;
 pub(crate) const CSS: &str = ".select-probe{display:flex;flex-direction:column;align-items:flex-start;gap:16px;padding:24px;font-family:sans-serif;font-size:18px}.select-probe-column{display:flex;flex-direction:column;gap:8px;width:240px}@media(min-width:720px){.select-probe{flex-direction:row}}";
 fn key(s: &str) -> SemanticId {
     SemanticId::new(s).unwrap()

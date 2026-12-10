@@ -2,12 +2,13 @@
 //! the selected adapter must additionally check its own inline support profile.
 //! No cascade, geometry, I/O or reactive runtime lives here.
 mod values;
-use crate::{Profile, Style, Unsupported};
 use cssparser::{
     AtRuleParser, CowRcStr, DeclarationParser, ParseError, ParseErrorKind, Parser, ParserState,
     QualifiedRuleParser, RuleBodyItemParser, RuleBodyParser, SourceLocation, StyleSheetParser,
     Token,
 };
+
+use crate::{Profile, Style, Unsupported};
 
 /// Bound selector matching depth as well as total sheet storage. Every compound
 /// requires a class term; no accepted selector can exceed this many compounds.
@@ -181,7 +182,7 @@ impl Rule {
 /// order; matching, cascade and inheritance belong to the selected engine.
 ///
 /// ```
-/// use glory_style::{Sheet, Profile};
+/// use glory_style::{Profile, Sheet};
 /// let sheet = Sheet::parse(".panel > .title { color:#123456; margin:0 }")?;
 /// sheet.check(Profile::HTML)?;
 /// assert_eq!(sheet.rules()[0].selectors()[0].specificity(), 2);

@@ -1,19 +1,19 @@
 //! Bounded current browser file references. Native listeners only snapshot raw
 //! handles; semantic validation/publication happens in the host observation.
-use super::{
-    backend,
-    dom::Dom,
-    file_document::{Cost, DocumentFiles, DropPermit, ReadPermit, SelectionLease},
-};
-use crate::file_reads::{Consumer as ReadConsumer, Reads};
-use glory_render::{memory::Memory, *};
-use std::{
-    collections::HashMap,
-    rc::{Rc, Weak},
-};
-use wasm_bindgen::{JsCast, JsValue, closure::Closure};
+use std::collections::HashMap;
+use std::rc::{Rc, Weak};
+
+use glory_render::memory::Memory;
+use glory_render::*;
+use wasm_bindgen::closure::Closure;
+use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::JsFuture;
 use web_sys::{Element, EventTarget, File, HtmlInputElement};
+
+use super::backend;
+use super::dom::Dom;
+use super::file_document::{Cost, DocumentFiles, DropPermit, ReadPermit, SelectionLease};
+use crate::file_reads::{Consumer as ReadConsumer, Reads};
 
 struct Stored {
     info: FileInfo,

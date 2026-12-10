@@ -2,9 +2,10 @@
 
 use glory_apace::Renderer;
 use glory_html::Part;
+use glory_render::style::Style;
 use glory_render::{
     Change, CheckMode, CheckProps, Descriptor, Input, InputProps, Mutation, NodeIds, Patch, Plan,
-    PlanNode, Props, Query, QueryToken, QueryValue, Render, RuntimeId, TextProps, style::Style,
+    PlanNode, Props, Query, QueryToken, QueryValue, Render, RuntimeId, TextProps,
 };
 
 #[test]

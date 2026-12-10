@@ -4,7 +4,8 @@ use std::future::Future;
 use std::rc::{Rc, Weak};
 
 use glory_core::{AccessError, Owner, Resource, ResourceSeed, ResourceState, RuntimeId, untracked};
-use serde::{Serialize, de::DeserializeOwned};
+use serde::Serialize;
+use serde::de::DeserializeOwned;
 
 use crate::snapshot::{Outcome, Record, encode};
 use crate::{Error, Limits, Snapshot, names};

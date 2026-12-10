@@ -1,7 +1,8 @@
 //! Server and browser use this identical resource/semantic factory.
-use glory::prelude::*;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+
+use glory::prelude::*;
 
 pub const VALUE: &str =
     "</script><script>window.payloadInjected=1</script><!-- & \u{2028} \u{2029} \0中文";

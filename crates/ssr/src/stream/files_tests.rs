@@ -1,5 +1,6 @@
-use super::*;
 use glory_render::{Change, EventKind, FileConfig, FileFilter, Patch};
+
+use super::*;
 #[test]
 fn file_root_picker_siblings_config_patch_and_end_rekey_stay_in_one_current_shape() {
     let gate = Gate::default();

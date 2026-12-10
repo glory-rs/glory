@@ -5,6 +5,16 @@ on:
 permissions:
   contents: read
 jobs:
+  spelling:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: crate-ci/typos@530a344fe896d73d3051f14d9985d10463c95fba # v1.53.0
+        with:
+          config: typos.toml
   format:
     runs-on: windows-latest
     env:
@@ -23,17 +33,16 @@ jobs:
       - name: Format current workspace and migrated examples
         run: |
           New-Item -ItemType Directory -Force $env:CARGO_TARGET_DIR,$env:TEMP | Out-Null
-          rustup toolchain install 1.98.0 --profile minimal --component rustfmt
-          if ($LASTEXITCODE) { throw 'Rust installation failed' }
-          rustup default 1.98.0
-          if ($LASTEXITCODE) { throw 'Rust selection failed' }
-          $meta = cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json
+          rustup toolchain install nightly --profile minimal --component rustfmt
+          if ($LASTEXITCODE) { throw 'Nightly rustfmt installation failed' }
+          $meta = cargo +nightly metadata --no-deps --format-version 1 | ConvertFrom-Json
           if ($LASTEXITCODE -or [IO.Path]::GetFullPath($meta.target_directory) -ne [IO.Path]::GetFullPath($env:CARGO_TARGET_DIR)) { throw 'Unexpected Cargo target' }
-          cargo fmt --all -- --check
+          cargo +nightly fmt -- --check
           if ($LASTEXITCODE) { throw 'Workspace formatting failed' }
           python -m unittest discover -s scripts -p test_library_lockfiles.py
           if ($LASTEXITCODE) { throw 'Upstream dependency boundary failed' }
-          foreach ($manifest in @('tools/cli/Cargo.toml','examples/counter/Cargo.toml','examples/display-web/Cargo.toml','examples/semantic-web/Cargo.toml','examples/routing/Cargo.toml')) {
-            cargo fmt --manifest-path $manifest -- --check
+          foreach ($manifest in @('apps/browser/Cargo.toml','tools/cli/Cargo.toml','examples/counter/Cargo.toml','examples/display-web/Cargo.toml','examples/semantic-web/Cargo.toml','examples/routing/Cargo.toml','examples/mobile/Cargo.toml','benchmarks/glory/Cargo.toml','benchmarks/role-patches/Cargo.toml','benchmarks/wasm-size/Cargo.toml','benchmarks/scenarios/glory/Cargo.toml')) {
+            $packages = if ($manifest -eq 'apps/browser/Cargo.toml') { @('--package','glory-browser','--package','browser-persistence') } else { @() }
+            cargo +nightly fmt --manifest-path $manifest @packages -- --check
             if ($LASTEXITCODE) { throw "Formatting failed: $manifest" }
           }

@@ -1,4 +1,5 @@
-use glory_render::{memory::Memory, *};
+use glory_render::memory::Memory;
+use glory_render::*;
 fn region(name: &str, policy: ContextEditPolicy) -> Descriptor {
     let mut node = Descriptor::new(Props::View);
     node.role = Some(Role::Group);

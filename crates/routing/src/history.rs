@@ -1,5 +1,7 @@
+use std::cell::RefCell;
+use std::collections::VecDeque;
+
 use crate::{Error, Location, Result};
-use std::{cell::RefCell, collections::VecDeque};
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct EntryKey(pub String);

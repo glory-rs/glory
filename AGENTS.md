@@ -700,7 +700,7 @@ retired feature aliases or count compilation as proof of platform acceptance.
   tests. Development checks use the actual working sources and do not claim
   registry checksum or immutable release evidence. Do not edit Cargo's managed
   Git checkouts. Keep all five repositories adjacent; retain historical release
-  provenance in the record. Rust 1.95 is the MSRV and workspace resolver is 3.
+  provenance in the record. Rust 1.99 is the MSRV and workspace resolver is 3.
   All library/example/benchmark locks are ignored; scripts/library_lockfiles.py
   prepares missing local locks once before --locked checks. Website is separate.
   Existing upstream unsafe is unchanged; local resource additions use safe Rust.
@@ -1026,7 +1026,7 @@ The tenth, intrinsic-acceptance.js, uses real PNG decode/ResizeObserver with
 intercepted responses: placeholder growth/shrink, late End target growth,
 controlled position echoes, scroll/seek cancellation, bounded far seeks and
 cleanup. It proves browser layout behavior, not real network cancellation.
-Native resources/loader tests separately cover injected PNGs and gated real HTTP.
+Native resources/loader tests separately cover injected PNG images and gated real HTTP.
 The eleventh, profile-acceptance.js, verifies browser Performance-based phase
 counts, disable/reset/cleanup and huge-list source reads. It deliberately leaves
 browser-internal Layout/Paint/Draw at zero instead of inventing measurements.
@@ -1078,7 +1078,7 @@ geometry invalidation so a move/resize does not force a full AX tree resend.
 The task's optional X11 runtime libraries live in the D:-backed runtime/ directory
 and are passed via LD_LIBRARY_PATH; no system package install is implied.
 
-Use cargo fmt --all for active Rust sources. Run tests appropriate to changed
+Use `cargo +nightly fmt --all` and `typos` for active Rust sources. Run tests appropriate to changed
 behavior. Platform cargo check proves compilation only; record real runtime,
 IME, lifecycle, layout, accessibility and device evidence separately.
 

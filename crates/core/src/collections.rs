@@ -1,8 +1,9 @@
 //! Explicit structural edits select affected logical paths before modifying the
 //! collection. Arbitrary `revise` remains conservative. No source/history scan.
-use super::*;
 use std::collections::{BTreeMap, HashMap};
 use std::hash::{BuildHasher, Hash};
+
+use super::*;
 
 enum Plan<P, R> {
     Change(Selection, P),

@@ -1,16 +1,12 @@
 //! Opt-in actual AssetManager acceptance, run on the Activity's Rust thread.
+use std::error::Error;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, mpsc};
+use std::time::{Duration, Instant};
+
 use glory::apace::assets::{
     AndroidAssets, Bytes, LoadConfig, LoadLimits, Loader, NetHandler, NetProvider, NetReady,
     Request, Url,
-};
-use std::{
-    error::Error,
-    sync::{
-        Arc,
-        atomic::{AtomicUsize, Ordering},
-        mpsc,
-    },
-    time::{Duration, Instant},
 };
 
 type Reply = Result<Bytes, String>;

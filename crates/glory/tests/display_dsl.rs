@@ -40,11 +40,9 @@ fn dense_xml_views_preserve_action_order_at_the_default_recursion_limit() {
 #[cfg(all(feature = "stream", not(target_arch = "wasm32")))]
 #[test]
 fn incremental_stream_accepts_raw_templates_with_widget_outlets() {
-    use std::{
-        future::Future,
-        pin::pin,
-        task::{Context, Poll, Waker},
-    };
+    use std::future::Future;
+    use std::pin::pin;
+    use std::task::{Context, Poll, Waker};
     let mut stream = glory::ssr::stream_with(
         glory::resources::Resources::default(),
         glory::ssr::stream::Config::default(),
@@ -300,7 +298,8 @@ fn Badge(label: Vary<String>, subtitle: Option<String>) -> impl Widget {
 
 #[test]
 fn widget_optional_and_vary_props_and_semantic_event_attributes_work_in_view() {
-    use std::{cell::Cell, rc::Rc};
+    use std::cell::Cell;
+    use std::rc::Rc;
 
     let app = glory::App::memory();
     let dynamic = app.scope().cage("live".to_owned());

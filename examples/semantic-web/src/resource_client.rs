@@ -1,9 +1,11 @@
-use crate::resource_hydration::State;
-use glory::resources::{Limits, Resources};
-use glory::web::WebApp;
 use std::cell::RefCell;
 use std::rc::Rc;
+
+use glory::resources::{Limits, Resources};
+use glory::web::WebApp;
 use wasm_bindgen::prelude::*;
+
+use crate::resource_hydration::State;
 
 thread_local! {
     static APP: RefCell<Option<(WebApp, State, Resources)>> = const { RefCell::new(None) };

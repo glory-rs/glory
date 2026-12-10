@@ -100,9 +100,10 @@ fn frame_info(state: &State) -> FrameInfo {
 
 #[cfg(feature = "raster")]
 mod raster {
-    use super::*;
     use anyrender::ImageRenderer;
     use anyrender_vello_cpu::VelloCpuImageRenderer;
+
+    use super::*;
 
     /// Errors leave the previous successfully rendered image intact.
     #[derive(Clone, Debug, PartialEq, Eq)]

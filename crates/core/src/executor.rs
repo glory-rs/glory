@@ -282,9 +282,10 @@ impl Drop for Executor {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use std::cell::Cell;
     use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use super::*;
 
     #[derive(Default)]
     struct CountWake(AtomicUsize);

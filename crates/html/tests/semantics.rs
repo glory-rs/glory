@@ -1,5 +1,4 @@
-use glory_html::{Edit, Mapper, Op, Sink};
-use glory_html::{Kind, Part, shape};
+use glory_html::{Edit, Kind, Mapper, Op, Part, Sink, shape};
 use glory_render::*;
 
 #[derive(Default)]

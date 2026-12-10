@@ -6,13 +6,12 @@
 //!
 //! Every write path here is best-effort and may silently no-op:
 //!
-//! - On desktop, if `ProjectDirs::from` returns `None` or the data dir is
-//!   unwritable, the sqlite connection is in-memory only — the on-disk view
-//!   is empty across restarts but the in-process store still works.
-//! - On mobile (Android, iOS) the store always opens an in-memory connection;
-//!   history is in-process only and does not persist across launches.
-//! - Per-statement sqlite errors are logged at `warn` and swallowed; callers
-//!   never see a `Result`.
+//! - On desktop, if `ProjectDirs::from` returns `None` or the data dir is unwritable, the sqlite
+//!   connection is in-memory only — the on-disk view is empty across restarts but the in-process
+//!   store still works.
+//! - On mobile (Android, iOS) the store always opens an in-memory connection; history is in-process
+//!   only and does not persist across launches.
+//! - Per-statement sqlite errors are logged at `warn` and swallowed; callers never see a `Result`.
 //!
 //! This is intentional: history is UX state, not load-bearing on the rest of
 //! the browser, and a transient disk failure must not propagate into a

@@ -1,6 +1,8 @@
+use std::cell::Cell;
+use std::rc::Rc;
+
 use glory::prelude::*;
 use glory::render::{Descriptor, EventKind, NodeId, Props, Query};
-use std::{cell::Cell, rc::Rc};
 
 pub type Values = (Cage<usize>, Bond<usize>);
 pub struct State {

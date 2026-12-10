@@ -1,9 +1,11 @@
-use super::*;
+use std::task::Waker;
+
 use apace_traits::events::{ApaceKeyEvent, KeyState};
 use glory_render::{Action, FocusMode};
 use glory_ui::{Widget, button, check, events, group, input, list, view, widget};
 use keyboard_types::{Code, Location};
-use std::task::Waker;
+
+use super::*;
 
 pub(super) fn settle(app: &mut WindowApp) {
     app.poll(Some(Context::from_waker(Waker::noop())));

@@ -1,5 +1,6 @@
-use super::super::model::Model;
 use glory::display::*;
+
+use super::super::model::Model;
 const BODY: Outlet = Outlet::new("rows");
 #[path = "declarations.rs"]
 mod declarations;

@@ -1,5 +1,6 @@
-use super::*;
 use glory_render::{DocumentPart, SemanticId, Semantics, TableMetadata};
+
+use super::*;
 
 fn cell(part: DocumentPart, column: u16, name: &'static str) -> impl Widget {
     view()

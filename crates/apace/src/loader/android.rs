@@ -1,6 +1,7 @@
 //! Explicit APK asset capability; all NDK calls use its safe streaming API.
-use super::Url;
 use std::ffi::CString;
+
+use super::Url;
 
 fn valid_component(part: &str) -> bool {
     !part.is_empty()
@@ -50,17 +51,16 @@ fn asset_path(prefix: &str, url: &Url) -> Result<CString, String> {
 
 #[cfg(target_os = "android")]
 mod native {
-    use super::super::{
-        Bytes,
-        blocking::{Blocking, read_bytes},
-    };
-    use super::*;
+    use std::io;
+    use std::sync::Arc;
+    use std::sync::atomic::Ordering;
+    use std::time::Instant;
+
     use ndk::asset::AssetManager;
-    use std::{
-        io,
-        sync::{Arc, atomic::Ordering},
-        time::Instant,
-    };
+
+    use super::super::Bytes;
+    use super::super::blocking::{Blocking, read_bytes};
+    use super::*;
 
     /// Read-only APK assets below an explicit prefix. Obtain the manager from
     /// this invocation's AndroidApp::asset_manager(); that application-scoped

@@ -47,9 +47,11 @@ jobs:
       - name: Prepare D drive tools and compiler
         run: |
           New-Item -ItemType Directory -Force $env:CARGO_TARGET_DIR,$env:TEMP | Out-Null
-          rustup toolchain install 1.98.0 --profile minimal --component clippy,rustfmt --target wasm32-unknown-unknown
+          rustup toolchain install 1.99.0 --profile minimal --component clippy --target wasm32-unknown-unknown
           if ($LASTEXITCODE) { throw 'Rust installation failed' }
-          rustup default 1.98.0
+          rustup toolchain install nightly --profile minimal --component rustfmt
+          if ($LASTEXITCODE) { throw 'Nightly rustfmt installation failed' }
+          rustup default 1.99.0
           if ($LASTEXITCODE) { throw 'Rust selection failed' }
           python scripts/library_lockfiles.py
           if ($LASTEXITCODE) { throw 'Library dependency resolution failed' }

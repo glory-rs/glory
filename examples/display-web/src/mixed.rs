@@ -1,10 +1,14 @@
 //! One mixed tree used by server, browser adoption and the native engine.
-use g::{Cage, Widget, core::KeyedList, ui::Scope};
+use g::core::KeyedList;
+use g::ui::Scope;
+use g::{Cage, Widget};
 #[path = "controls.rs"]
 mod controls;
+use std::cell::Cell;
+use std::rc::Rc;
+
 #[allow(unused_imports)]
 use controls::*;
-use std::{cell::Cell, rc::Rc};
 
 pub struct Model {
     pub count: Cage<usize>,

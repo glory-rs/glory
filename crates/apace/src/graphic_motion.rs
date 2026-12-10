@@ -1,7 +1,9 @@
 //! Only current live animated graphic declarations enter this host table.
-use super::*;
-use glory_render::{GraphicAnimation, MotionPreference};
 use std::cell::Cell;
+
+use glory_render::{GraphicAnimation, MotionPreference};
+
+use super::*;
 #[path = "graphic_transition.rs"]
 mod transition;
 pub(super) use transition::Transition;
@@ -238,17 +240,17 @@ impl Renderer {
 }
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::task::{Wake, Waker};
+
     use glory_render::style::{Color, Length, Style};
     use glory_render::{
         GraphicAnimation, GraphicPoint as Point, GraphicProps, GraphicStroke, PathCommand as Path,
         Semantics, StrokeCap,
     };
     use glory_ui::{App, graphic, view};
-    use std::{
-        sync::atomic::{AtomicUsize, Ordering},
-        task::{Wake, Waker},
-    };
+
+    use super::*;
     fn drawing() -> GraphicProps {
         GraphicProps {
             width: 24.,

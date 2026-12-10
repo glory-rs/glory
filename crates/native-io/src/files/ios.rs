@@ -1,11 +1,11 @@
 //! Explicit iOS file picker/reader driver over an application-owned protocol-v1
 //! UIKit host (`UIDocumentPickerViewController` + security-scoped URL handles).
-use super::{android_protocol as protocol, *};
+use std::sync::atomic::{AtomicI64, Ordering};
+use std::task::{Context, Poll};
+
 use futures_timer::Delay;
-use std::{
-    sync::atomic::{AtomicI64, Ordering},
-    task::{Context, Poll},
-};
+
+use super::{android_protocol as protocol, *};
 
 /// Bounded native file admission statistics reported by the Swift/UIKit ledger.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -361,10 +361,11 @@ impl FilePicker for IosFiles {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::test_support::wait_for_reply;
     use std::collections::BTreeMap;
     use std::task::Waker;
+
+    use super::*;
+    use crate::test_support::wait_for_reply;
 
     #[derive(Default)]
     struct MockState {

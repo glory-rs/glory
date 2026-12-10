@@ -40,9 +40,9 @@ jobs:
       - name: Install pinned auditor and verify target
         run: |
           New-Item -ItemType Directory -Force $env:CARGO_TARGET_DIR,$env:TEMP | Out-Null
-          rustup toolchain install 1.98.0 --profile minimal
+          rustup toolchain install 1.99.0 --profile minimal
           if ($LASTEXITCODE) { throw 'Rust installation failed' }
-          rustup default 1.98.0
+          rustup default 1.99.0
           python scripts/library_lockfiles.py
           if ($LASTEXITCODE) { throw 'Library dependency resolution failed' }
           $meta = cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json
@@ -78,12 +78,12 @@ jobs:
           if [ ! -d ../wingy/.git ]; then
             git clone --filter=blob:none --branch wingy-v0.31.3 https://github.com/glory-rs/wingy ../wingy
           fi
-      - name: Verify Rust 1.95 workspace and independent CLI
+      - name: Verify Rust 1.99 workspace and independent CLI
         run: |
           New-Item -ItemType Directory -Force $env:CARGO_TARGET_DIR,$env:TEMP | Out-Null
-          rustup toolchain install 1.95.0 --profile minimal --component clippy
+          rustup toolchain install 1.99.0 --profile minimal --component clippy
           if ($LASTEXITCODE) { throw 'Rust installation failed' }
-          rustup default 1.95.0
+          rustup default 1.99.0
           python scripts/library_lockfiles.py
           if ($LASTEXITCODE) { throw 'Library dependency resolution failed' }
           $meta = cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json
@@ -121,8 +121,8 @@ jobs:
             printf '%s=%s\n' "$name" "${!name}" >> "$GITHUB_ENV"
           done
           mkdir -p "$CARGO_HOME" "$CARGO_TARGET_DIR" "$RUSTUP_HOME" "$TMPDIR"
-          rustup toolchain install 1.98.0 --profile minimal --component clippy
-          rustup default 1.98.0
+          rustup toolchain install 1.99.0 --profile minimal --component clippy
+          rustup default 1.99.0
           python3 scripts/library_lockfiles.py
           cargo metadata --locked --no-deps --format-version 1 > "$TMPDIR/metadata.json"
           python3 -c 'import json,os,pathlib; assert pathlib.Path(json.load(open(os.environ["TMPDIR"]+"/metadata.json"))["target_directory"]).resolve() == pathlib.Path(os.environ["CARGO_TARGET_DIR"]).resolve()'

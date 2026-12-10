@@ -1,4 +1,5 @@
-use glory_render::{memory::Memory, *};
+use glory_render::memory::Memory;
+use glory_render::*;
 fn root() -> Descriptor {
     let mut d = Descriptor::new(Props::View);
     d.role = Some(Role::Tree);

@@ -1,7 +1,8 @@
 //! Current nonmodal focus policy, independent of engine top-layer boxes/AX.
-use super::*;
 use display::{FocusTarget, eligible, focus};
 use glory_render::FocusScopeConfig;
+
+use super::*;
 
 #[derive(Clone)]
 struct Open {

@@ -1,12 +1,12 @@
 //! One live coordinator per Document. The lookup owns only Weak handles; Apps
 //! own the coordinator and it owns only weak App registrations/current layers.
-use super::*;
-use std::{
-    cell::{Cell, RefCell},
-    rc::{Rc, Weak},
-};
+use std::cell::{Cell, RefCell};
+use std::rc::{Rc, Weak};
+
 use wasm_bindgen::JsValue;
 use web_sys::{Document, HtmlElement};
+
+use super::*;
 #[path = "focus_scope.rs"]
 mod focus_scope;
 

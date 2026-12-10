@@ -1,11 +1,11 @@
 #![cfg(not(target_arch = "wasm32"))]
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use glory_apace::Renderer;
-use glory_render::{
-    NodeId, Query, QueryValue, Rect,
-    style::{Length, Position, Style},
-};
+use glory_render::style::{Length, Position, Style};
+use glory_render::{NodeId, Query, QueryValue, Rect};
 use glory_ui::{App, view};
-use std::{cell::RefCell, rc::Rc};
 fn bounds(app: &App, node: NodeId) -> Rect {
     let output = Rc::new(RefCell::new(None));
     let saved = output.clone();

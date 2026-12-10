@@ -1,13 +1,14 @@
 //! Mixed HTML/semantic-widget/function-widget acceptance, sharing a single runtime.
-use g::{Cage, Widget, core::Scope, display::App};
+use g::core::Scope;
+use g::display::App;
+use g::{Cage, Widget};
 #[path = "controls.rs"]
 mod controls;
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+
 #[allow(unused_imports)]
 use controls::*;
-use std::{
-    cell::{Cell, RefCell},
-    rc::Rc,
-};
 use wasm_bindgen::prelude::*;
 
 #[g::widget(g)]

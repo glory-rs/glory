@@ -1,6 +1,8 @@
+use std::cell::Cell;
+use std::rc::Rc;
+
 use glory_render::{Change, Patch, Props};
 use glory_ui::*;
-use std::{cell::Cell, rc::Rc};
 
 #[test]
 fn builder_tracks_only_its_binding_switches_edges_and_keeps_identity_on_equal_output() {

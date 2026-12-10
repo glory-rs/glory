@@ -942,11 +942,9 @@ fn rich_snapshot_checks_links_text_budget_and_utf16_boundaries() {
 
 #[test]
 fn sparse_display_templates_share_declarations_patch_slots_and_dispatch_clicks() {
-    use glory_html::{
-        display::{Frame, Placement},
-        view::{
-            Click, Field, Outlet, Template, button, div, field, on_click, outlet, toggle_class,
-        },
+    use glory_html::display::{Frame, Placement};
+    use glory_html::view::{
+        Click, Field, Outlet, Template, button, div, field, on_click, outlet, toggle_class,
     };
 
     const TEXT: Field = Field::new("text");

@@ -1,5 +1,6 @@
-use super::*;
 use glory_render::{FocusMode, Layer, SemanticId, Semantics};
+
+use super::*;
 
 #[test]
 fn native_environment_exports_inherited_language_and_nested_override_after_clear() {

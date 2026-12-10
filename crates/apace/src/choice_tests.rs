@@ -1,12 +1,13 @@
-use super::focus_tests::{focus, key, selection, settle};
-use super::tests::{bounds_now, pointer};
-use super::*;
 use glory_core::Cage;
 use glory_render::{
     ChoiceCommand, ComboboxKind, FocusMode, Layer, LayerFocus, LayerPlacement, OptionSemantics,
     Orientation, PopupKind, Role, SemanticId, Semantics,
 };
 use glory_ui::{Widget, button, group, input, view};
+
+use super::focus_tests::{focus, key, selection, settle};
+use super::tests::{bounds_now, pointer};
+use super::*;
 
 pub(super) const CSS: &str = "body{margin:0;background:white}.trigger{width:180px;height:32px}.panel{width:180px;height:112px;overflow-y:auto;display:flex;flex-direction:column;background:white}.option{height:28px;min-height:28px;width:160px;margin:0;padding:0}";
 pub(super) fn name(s: &str) -> SemanticId {

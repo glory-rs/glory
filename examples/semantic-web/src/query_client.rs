@@ -1,7 +1,9 @@
-use crate::query_form::State;
-use glory::web::WebApp;
 use std::cell::RefCell;
+
+use glory::web::WebApp;
 use wasm_bindgen::prelude::*;
+
+use crate::query_form::State;
 
 thread_local! {static APP:RefCell<Option<(WebApp,State)>>=const{RefCell::new(None)};}
 pub(crate) fn clear() {

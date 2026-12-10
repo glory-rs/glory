@@ -3,20 +3,16 @@
 use std::collections::BTreeMap;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::{
-    Arc, Mutex,
-    atomic::{AtomicBool, Ordering},
-};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 #[cfg(unix)]
 use cap_fs_ext::OpenOptionsSyncExt;
 use cap_std::fs::{Dir, OpenOptions};
 
-use super::{
-    Bytes, Url,
-    blocking::{Blocking, read_bytes},
-};
+use super::blocking::{Blocking, read_bytes};
+use super::{Bytes, Url};
 
 pub(super) struct Files {
     roots: Mutex<BTreeMap<String, Arc<Dir>>>,

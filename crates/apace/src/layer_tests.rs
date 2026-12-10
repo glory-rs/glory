@@ -1,12 +1,13 @@
-use super::focus_tests::{focus, key, settle};
-use super::tests::{bounds_now, pointer};
-use super::*;
 use glory_render::style::{Length, Style};
 use glory_render::{
     AnchorAlign, AnchorPlacement, AnchorSide, DismissReason, FocusMode, Layer, LayerPlacement,
     Role, SemanticId, Semantics,
 };
 use glory_ui::{button, input, view};
+
+use super::focus_tests::{focus, key, settle};
+use super::tests::{bounds_now, pointer};
+use super::*;
 
 fn panel(
     open: glory_core::Cage<bool>,
@@ -474,7 +475,8 @@ fn native_raise_preserves_actual_editor_selection_preedit_and_rejects_modal_cros
 
 #[test]
 fn native_scroll_into_view_uses_current_ancestors_preserves_editor_focus_and_stops_at_the_layer() {
-    use glory_render::{Action, style::Overflow};
+    use glory_render::Action;
+    use glory_render::style::Overflow;
     let mut app = WindowApp::new();
     let outside = app.app.scope().cage(None);
     let target = app.app.scope().cage(None);

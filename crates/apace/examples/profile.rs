@@ -1,13 +1,14 @@
 //! Headless native document + CPU pixels, not a window/FPS benchmark.
 #[cfg(not(target_arch = "wasm32"))]
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    use std::cell::{Cell, RefCell};
+    use std::rc::Rc;
+    use std::time::{Duration, Instant};
+
     use glory_apace::{Raster, Renderer};
     use glory_render::profile::{Profile, Snapshot};
     use glory_render::style::{Length, Style};
     use glory_ui::{App, list, text, view};
-    use std::cell::{Cell, RefCell};
-    use std::rc::Rc;
-    use std::time::{Duration, Instant};
     let mut arguments = std::env::args().skip(1);
     let (mut quick, mut enabled, mut measure_limit) = (false, true, 1usize);
     let mut scrolling = false;

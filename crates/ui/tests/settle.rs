@@ -1,7 +1,8 @@
-use glory_render::{Error as RenderError, NodeId, Query};
-use glory_ui::{App, view};
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
+
+use glory_render::{Error as RenderError, NodeId, Query};
+use glory_ui::{App, view};
 
 fn query_chain(app: Weak<App>, node: NodeId, index: usize, seen: Rc<RefCell<Vec<usize>>>) {
     let live = app.upgrade().unwrap();

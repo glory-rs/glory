@@ -1,8 +1,9 @@
 //! One pure Rust widget factory for the native SSR generator and wasm app.
-use glory::prelude::*;
-use glory::ui::list::ListStats;
 use std::cell::RefCell;
 use std::rc::Rc;
+
+use glory::prelude::*;
+use glory::ui::list::ListStats;
 
 pub struct State {
     pub count: Cage<usize>,

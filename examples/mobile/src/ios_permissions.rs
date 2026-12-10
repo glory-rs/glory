@@ -1,16 +1,17 @@
 //! Application-owned UIKit permission connection. No native object or pointer
 //! crosses this ABI; the Swift host validates integers and serializes on main.
-#[cfg(target_os = "ios")]
-use glory::apace::permissions::{
-    IosPermissionFns, IosPermissions, PermissionError, PermissionLimits, Permissions,
-};
+#[cfg(not(target_os = "ios"))]
+use std::cell::Cell;
+
 #[cfg(not(target_os = "ios"))]
 use glory::apace::permissions::{
     Action, NativeStats, Permission, PermissionDriver, PermissionError, PermissionLimits,
     PermissionState, Permissions, bridge,
 };
-#[cfg(not(target_os = "ios"))]
-use std::cell::Cell;
+#[cfg(target_os = "ios")]
+use glory::apace::permissions::{
+    IosPermissionFns, IosPermissions, PermissionError, PermissionLimits, Permissions,
+};
 
 #[cfg(target_os = "ios")]
 // User-authorized application-only exception (2026-10-27). Swift @_cdecl exports

@@ -36,12 +36,11 @@ pub mod clipboard {
 
     #[cfg(all(test, target_os = "macos"))]
     mod macos_tests {
+        use std::sync::Arc;
+        use std::task::{Context, Poll, Wake, Waker};
+        use std::time::{Duration, Instant};
+
         use super::*;
-        use std::{
-            sync::Arc,
-            task::{Context, Poll, Wake, Waker},
-            time::{Duration, Instant},
-        };
         struct Signal(std::thread::Thread);
         impl Wake for Signal {
             fn wake(self: Arc<Self>) {
@@ -158,21 +157,23 @@ pub(crate) mod files_preview;
 /// Explicit native file grants and asynchronous picker/read drivers.
 #[cfg(all(feature = "files", not(target_arch = "wasm32")))]
 pub mod files {
-    pub(crate) use crate::files_preview as preview;
     pub use glory_native_io::files::*;
+
+    pub(crate) use crate::files_preview as preview;
 }
 
 /// Transport hooks stay in this adapter; core/UI do not depend on engine types.
 #[cfg(not(target_arch = "wasm32"))]
 pub mod assets {
+    pub use apace_dom::{ResourceLimits, ResourceStats};
+    pub use apace_traits::net::{
+        AbortSignal, Body, Bytes, Method, NetHandler, NetProvider, NetReady, Request, Url,
+    };
+
     #[cfg(all(feature = "android-assets", target_os = "android"))]
     pub use crate::loader::AndroidAssets;
     #[cfg(all(feature = "network", target_os = "android"))]
     pub use crate::loader::AndroidTls;
     #[cfg(all(feature = "package", not(target_arch = "wasm32")))]
     pub use crate::loader::{LoadConfig, LoadLimits, LoadStats, Loader};
-    pub use apace_dom::{ResourceLimits, ResourceStats};
-    pub use apace_traits::net::{
-        AbortSignal, Body, Bytes, Method, NetHandler, NetProvider, NetReady, Request, Url,
-    };
 }

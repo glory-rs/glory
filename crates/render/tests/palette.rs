@@ -1,4 +1,5 @@
-use glory_render::{memory::Memory, *};
+use glory_render::memory::Memory;
+use glory_render::*;
 #[test]
 fn palette_uses_exact_non_editor_origin_and_reference_validation_respects_suspension() {
     let runtime = RuntimeId::new();

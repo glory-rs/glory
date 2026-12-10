@@ -49,8 +49,6 @@ pub use glory_ui::{App, Scope, Widget};
 /// Direct display data/configuration; distinct from semantic widget builders.
 #[cfg(feature = "html")]
 pub mod display {
-    #[cfg(feature = "dsl")]
-    pub use crate::{field, template, view, widget};
     pub use glory_core::{Bond, Cage, KeyedEntry, KeyedList, ListError, Runtime, Scope, Vary};
     pub use glory_html::view::*;
     pub use glory_ui::{Widget, defer, events, fragment};
@@ -64,10 +62,11 @@ pub mod display {
         template::{App, Children, WeakApp},
         view::Mounted,
     };
+
+    #[cfg(feature = "dsl")]
+    pub use crate::{field, template, view, widget};
     /// The direct HTML display API, without the semantic Widget prelude.
     pub mod prelude {
-        #[cfg(feature = "dsl")]
-        pub use crate::{field, template, view, widget};
         pub use glory_core::{Bond, Cage, KeyedEntry, KeyedList, ListError, Runtime, Scope, Vary};
         pub use glory_html::view::{
             Click, Field, Outlet, Template, attr, bind_attr, button, children, class, div, element,
@@ -81,6 +80,9 @@ pub mod display {
         };
         #[cfg(all(feature = "web", target_arch = "wasm32"))]
         pub use glory_web::{template::App, view::Mounted};
+
+        #[cfg(feature = "dsl")]
+        pub use crate::{field, template, view, widget};
     }
 }
 #[cfg(feature = "dsl")]
@@ -90,8 +92,12 @@ pub use glory_view_macros::expand_field as __field;
 ///
 /// ```
 /// #[glory::widget]
-/// fn Named(label: String) -> impl glory::Widget { glory::ui::button().label(label) }
-/// glory::App::memory().mount(glory::view! { <Named label={String::from("Save")}/> }).unwrap();
+/// fn Named(label: String) -> impl glory::Widget {
+///     glory::ui::button().label(label)
+/// }
+/// glory::App::memory()
+///     .mount(glory::view! { <Named label={String::from("Save")}/> })
+///     .unwrap();
 /// ```
 /// Required properties must be supplied before the value implements Widget:
 /// ```compile_fail

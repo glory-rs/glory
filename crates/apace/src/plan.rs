@@ -3,10 +3,12 @@
 //! Avoids cloning cached `Shape` declarations (`Vec<Piece>`, attribute maps,
 //! and static text) or running per-child document-attachment passes while a
 //! newly instantiated `Plan` is still detached.
-use super::*;
+use std::collections::HashSet;
+
 use glory_html::PlanShape;
 use glory_render::Plan;
-use std::collections::HashSet;
+
+use super::*;
 
 impl Dom {
     pub(super) fn create_borrowed(&mut self, id: NodeId, shape: &Shape) -> Result<(), Error> {

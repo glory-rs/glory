@@ -1,7 +1,10 @@
 //! Isolated semantic-order benchmark. Setup and full order/adjacency validation
 //! are outside the timer; this does not measure DOM/layout or presentation.
-use glory_render::{memory::Memory, *};
-use std::{hint::black_box, time::Instant};
+use std::hint::black_box;
+use std::time::Instant;
+
+use glory_render::memory::Memory;
+use glory_render::*;
 
 fn run(count: usize, scenario: &str) -> u128 {
     let runtime = RuntimeId::new();

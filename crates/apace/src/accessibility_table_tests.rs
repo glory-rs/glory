@@ -1,5 +1,6 @@
-use super::*;
 use glory_render::{Change, DocumentPart, Patch, Semantics, TableMetadata};
+
+use super::*;
 fn metadata(part: DocumentPart, table: Option<TableMetadata>) -> Option<Box<Semantics>> {
     Some(Box::new(Semantics {
         document_part: Some(part),

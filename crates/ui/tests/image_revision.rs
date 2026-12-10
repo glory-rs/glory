@@ -1,6 +1,8 @@
+use std::cell::Cell;
+use std::rc::Rc;
+
 use glory_render::{Change, Event, EventKind, ImageStatus, Patch, Props};
 use glory_ui::{App, image};
-use std::{cell::Cell, rc::Rc};
 #[test]
 fn source_binding_follows_explicit_writes_and_aba_events_keep_their_original_revision() {
     let app = App::memory();

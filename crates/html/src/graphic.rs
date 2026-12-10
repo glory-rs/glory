@@ -1,6 +1,7 @@
-use glory_render::{GraphicProps, PathCommand, StrokeCap};
 use std::collections::BTreeMap;
 use std::fmt::Write;
+
+use glory_render::{GraphicProps, PathCommand, StrokeCap};
 
 fn color(color: glory_render::style::Color) -> String {
     format!(

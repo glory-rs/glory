@@ -1,7 +1,8 @@
 //! Shared full-shape and field-local lowering for finite widget metadata.
-use glory_render::{Role, Semantics};
 use std::borrow::Cow;
 use std::collections::BTreeMap;
+
+use glory_render::{Role, Semantics};
 
 fn direction(value: glory_render::Direction) -> &'static str {
     match value {

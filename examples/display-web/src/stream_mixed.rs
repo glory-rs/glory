@@ -1,10 +1,14 @@
 //! The same DSL/Widget tree runs in a live server stream and final hydration.
-use g::{Cage, Widget, core::KeyedList, ui::Scope};
+use g::core::KeyedList;
+use g::ui::Scope;
+use g::{Cage, Widget};
 #[path = "controls.rs"]
 mod controls;
+use std::cell::Cell;
+use std::rc::Rc;
+
 #[allow(unused_imports)]
 use controls::*;
-use std::{cell::Cell, rc::Rc};
 pub struct Model {
     pub count: Cage<usize>,
     pub visible: Cage<bool>,

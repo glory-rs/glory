@@ -1,8 +1,9 @@
-use glory::prelude::*;
-use glory::render::Event;
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::rc::Rc;
+
+use glory::prelude::*;
+use glory::render::Event;
 
 pub struct Row {
     pub title: String,

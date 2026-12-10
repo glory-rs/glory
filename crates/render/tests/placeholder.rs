@@ -1,4 +1,5 @@
-use glory_render::{memory::Memory, *};
+use glory_render::memory::Memory;
+use glory_render::*;
 
 fn input(multiline: bool, hint: Option<String>) -> Descriptor {
     let mut node = Descriptor::new(Props::Input(InputProps {

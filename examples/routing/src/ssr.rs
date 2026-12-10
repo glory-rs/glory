@@ -1,6 +1,8 @@
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    use std::path::PathBuf;
+    use std::rc::Rc;
+
     use glory::routing::{Bootstrap, Location, RequestHistory, Router};
-    use std::{path::PathBuf, rc::Rc};
     let output = PathBuf::from(std::env::args().nth(1).ok_or("pass an output directory")?);
     std::fs::create_dir_all(&output)?;
     let routes = glory_routing_demo::routes();

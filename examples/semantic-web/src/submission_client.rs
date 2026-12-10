@@ -1,6 +1,7 @@
 //! Real browser host-batch fault/growth/lifecycle probe using public Plan APIs.
-use glory::prelude::*;
 use std::cell::RefCell;
+
+use glory::prelude::*;
 use wasm_bindgen::prelude::*;
 
 struct Probe {

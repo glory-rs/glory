@@ -1,7 +1,9 @@
-use glory_core::Runtime;
-use glory_render::{Change, Patch, memory::Memory};
-use glory_ui::{App, Widget, button};
 use std::rc::Rc;
+
+use glory_core::Runtime;
+use glory_render::memory::Memory;
+use glory_render::{Change, Patch};
+use glory_ui::{App, Widget, button};
 
 #[test]
 fn shared_graph_has_disjoint_presentation_ids_and_independent_owned_teardown() {
@@ -60,8 +62,9 @@ fn shared_runtime_only_marks_the_presentation_changed_by_a_binding() {
 
 #[test]
 fn composed_widgets_keep_build_resources_until_their_scope_retires() {
-    use glory_ui::{Result, Scope, Widget};
     use std::cell::Cell;
+
+    use glory_ui::{Result, Scope, Widget};
     struct Leaf(Rc<Cell<usize>>);
     impl Drop for Leaf {
         fn drop(&mut self) {

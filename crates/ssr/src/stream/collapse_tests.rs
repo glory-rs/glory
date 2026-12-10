@@ -1,5 +1,6 @@
-use super::*;
 use glory_render::{CollapseConfig, EventKind, Semantics};
+
+use super::*;
 #[test]
 fn finite_collapse_config_revision_and_classic_end_use_the_current_html_format() {
     let gate = Gate::default();

@@ -1,4 +1,5 @@
-use glory_render::{memory::Memory, *};
+use glory_render::memory::Memory;
+use glory_render::*;
 
 fn capture(revision: u64, axis: Orientation) -> Descriptor {
     let mut node = Descriptor::new(Props::View);

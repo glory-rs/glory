@@ -1,8 +1,10 @@
 //! One borrowed view of the batch's final committed metadata. This is not a
 //! node/visit cache: it lives only through one adapter update and stores no
 //! owned business payloads. Live feature membership remains owned by each driver.
-use glory_render::{Mutation, NodeId, Patch, Semantics, memory::Memory};
 use std::collections::BTreeMap;
+
+use glory_render::memory::Memory;
+use glory_render::{Mutation, NodeId, Patch, Semantics};
 
 pub(crate) type Changes<'a> = BTreeMap<NodeId, Option<&'a Semantics>>;
 
@@ -111,8 +113,9 @@ pub(crate) fn collect<'a>(tree: &'a Memory, mutations: &[Mutation]) -> Batch<'a>
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use glory_render::*;
+
+    use super::*;
 
     #[test]
     fn translations_skip_local_values_but_recheck_ancestor_presentation_and_lifecycle() {

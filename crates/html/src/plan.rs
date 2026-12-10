@@ -1,6 +1,9 @@
-use crate::{Kind, Property, Shape};
+use std::collections::HashMap;
+use std::rc::Rc;
+
 use glory_render::{Error, Plan, WeakPlan};
-use std::{collections::HashMap, rc::Rc};
+
+use crate::{Kind, Property, Shape};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct PlanShape {
@@ -86,8 +89,9 @@ impl PlanShape {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use glory_render::{Descriptor, PlanNode, Props};
+
+    use super::*;
     fn declaration() -> Plan {
         Plan::new(vec![PlanNode {
             parent: None,

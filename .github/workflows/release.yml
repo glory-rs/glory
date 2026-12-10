@@ -46,9 +46,9 @@ jobs:
       - &compiler
         name: Install release compiler
         run: |
-          rustup toolchain install 1.98.0 --profile minimal
+          rustup toolchain install 1.99.0 --profile minimal
           if ($LASTEXITCODE) { throw 'Toolchain installation failed' }
-          rustup default 1.98.0
+          rustup default 1.99.0
       - name: Build each release archive with its registry dependencies
         run: python scripts/release.py --verify-packages --tag $env:GITHUB_REF_NAME --verification-dir "$env:RUNNER_TEMP/verified-packages"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

@@ -1,12 +1,11 @@
+use std::any::{Any, TypeId};
+use std::collections::{BTreeMap, BTreeSet};
+use std::marker::PhantomData;
+use std::rc::Rc;
+use std::sync::Arc;
+
 use crate::location::{decode, encode};
 use crate::{Error, Limits, Location, Params, Result, RouteParams};
-use std::{
-    any::{Any, TypeId},
-    collections::{BTreeMap, BTreeSet},
-    marker::PhantomData,
-    rc::Rc,
-    sync::Arc,
-};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct RouteId(pub &'static str);
@@ -563,7 +562,7 @@ impl Routes {
                 best = Some((leaf, params, ranks, penalty));
             }
         }
-        let (leaf, params, _, _) = best.ok_or(Error::NoMatch)?;
+        let (leaf, params, ..) = best.ok_or(Error::NoMatch)?;
         let chain = leaf
             .chain
             .iter()

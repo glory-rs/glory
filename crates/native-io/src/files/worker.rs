@@ -1,8 +1,10 @@
 //! A bounded queue of admitted I/O work. Active work is drained on shutdown;
 //! OS calls own their physical permits independently of receiver futures.
-use super::*;
 use std::sync::atomic::{AtomicU64, Ordering};
+
 use tokio::sync::mpsc;
+
+use super::*;
 pub type Work = Pin<Box<dyn Future<Output = ()> + Send>>;
 #[derive(Default)]
 pub struct Failures {

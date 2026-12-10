@@ -1,20 +1,19 @@
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
+use std::sync::Arc;
 
 use apace_dom::{
     BaseDocument, CopyStyleGetters, DocumentConfig, NodeId as EngineId, QualName, ScrollBehavior,
 };
 use apace_traits::shell::Viewport;
 use glory_html::{Edit, EditKind, Kind, Mapper, Op, Part, Property, Shape, Sink};
-use glory_render::normalize_text;
 use glory_render::profile::{Phase, Profile};
 use glory_render::{
     Capabilities, Error, Event, EventKind, Input, Mutation, NodeId, Query, QueryToken, QueryValue,
-    Receipt, Rect, Render, RuntimeId,
+    Receipt, Rect, Render, RuntimeId, normalize_text,
 };
-use std::borrow::Cow;
-use std::sync::Arc;
 #[cfg(feature = "clipboard")]
 #[path = "clipboard_io.rs"]
 mod clipboard_io;
@@ -464,7 +463,7 @@ impl Dom {
         let parent = first
             .parent
             .and_then(|id| self.doc.get_node(id))
-            .ok_or_else(|| invariant("unparented anchors"))?;
+            .ok_or_else(|| invariant("anchors without parents"))?;
         let start = parent
             .children
             .iter()
@@ -2301,10 +2300,11 @@ impl Render for Renderer {
 
 #[cfg(test)]
 mod invalidation_tests {
-    use super::*;
     use glory_render::style::{Length, Overflow, Style};
     use glory_render::{Action, Change, Patch};
     use glory_ui::{App, input, text, view};
+
+    use super::*;
 
     #[test]
     fn acknowledging_the_live_editor_value_reuses_layout_and_pixels() {

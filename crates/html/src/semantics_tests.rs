@@ -1,6 +1,8 @@
-use crate::{Kind, Part, shape};
-use glory_render::*;
 use std::collections::BTreeMap;
+
+use glory_render::*;
+
+use crate::{Kind, Part, shape};
 
 fn attributes(node: &Descriptor, part: Part) -> BTreeMap<&'static str, String> {
     let shape = shape(node).unwrap();

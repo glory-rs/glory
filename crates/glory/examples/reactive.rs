@@ -1,4 +1,5 @@
-use glory::{Runtime, core::AccessError};
+use glory::Runtime;
+use glory::core::AccessError;
 
 fn main() -> Result<(), AccessError> {
     let runtime = Runtime::new();

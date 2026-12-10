@@ -6,10 +6,8 @@ use glory_render::{DismissReason, Error, Event, Layer, LayerFocus, LayerPlacemen
 use wasm_bindgen::JsCast;
 use web_sys::{Element, KeyboardEvent, Node};
 
-use super::{
-    backend,
-    dom::{self, Dom},
-};
+use super::backend;
+use super::dom::{self, Dom};
 #[path = "layer_document.rs"]
 mod document;
 pub(super) use document::{DocumentLayers, StandaloneSlot};

@@ -1,11 +1,10 @@
 #[cfg(target_arch = "wasm32")]
 mod browser {
+    use std::cell::{Cell, RefCell};
+    use std::rc::Rc;
+
     use g::Cage;
     use g::display::*;
-    use std::{
-        cell::{Cell, RefCell},
-        rc::Rc,
-    };
     use wasm_bindgen::prelude::*;
 
     #[cfg(feature = "hand")]

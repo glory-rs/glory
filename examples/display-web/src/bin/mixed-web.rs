@@ -3,9 +3,11 @@
 mod mixed;
 #[cfg(target_arch = "wasm32")]
 mod browser {
-    use super::mixed;
     use std::cell::RefCell;
+
     use wasm_bindgen::prelude::*;
+
+    use super::mixed;
     struct Demo {
         host: g::web::WebApp,
         model: mixed::Model,

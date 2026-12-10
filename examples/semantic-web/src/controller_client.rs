@@ -1,4 +1,7 @@
 //! Browser probe for control dependencies and Owner-preserving placement.
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+
 use glory::prelude::*;
 use glory::render::{
     Change, Descriptor, FileOutcome, FileRead, FileToken, NodeId, Patch, Props, Query, QueryValue,
@@ -6,10 +9,6 @@ use glory::render::{
 };
 use glory::ui::Mounted;
 use glory::web::WebApp;
-use std::{
-    cell::{Cell, RefCell},
-    rc::Rc,
-};
 use wasm_bindgen::prelude::*;
 
 type Result<T = ()> = std::result::Result<T, JsValue>;

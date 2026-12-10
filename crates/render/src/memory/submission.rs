@@ -1,7 +1,8 @@
 //! Bounded speculative host preparation. Only touched fields and moved/retired
 //! nodes are retained; no model/descriptor snapshot or application callback.
-use super::*;
 use std::ops::Range;
+
+use super::*;
 
 const LIMIT: usize = 256;
 const NODE_LIMIT: usize = 4096;

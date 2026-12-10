@@ -1,12 +1,15 @@
 //! One non-abortable platform write per document; source/Owner cancellation
 //! withdraws acceptance, never pretends it can undo an OS clipboard write.
+use std::rc::Rc;
+
+use glory_render::memory::Memory;
+use glory_render::{ClipboardOutcome, Error, Event, Input, NodeId};
+use wasm_bindgen::{JsCast, JsValue};
+use wasm_bindgen_futures::JsFuture;
+
 use super::dom::Dom;
 use crate::clipboard_state::Consumer;
 pub(super) use crate::clipboard_state::Writes;
-use glory_render::{ClipboardOutcome, Error, Event, Input, NodeId, memory::Memory};
-use std::rc::Rc;
-use wasm_bindgen::{JsCast, JsValue};
-use wasm_bindgen_futures::JsFuture;
 fn outcome(value: &JsValue) -> ClipboardOutcome {
     let name = js_sys::Reflect::get(value, &"name".into())
         .ok()

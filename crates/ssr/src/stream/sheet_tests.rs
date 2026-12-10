@@ -1,5 +1,6 @@
-use super::*;
 use glory_render::{FocusMode, Layer, LayerPlacement, Role, SemanticId, Semantics, SheetConfig};
+
+use super::*;
 #[test]
 fn bounded_sheet_config_and_revision_survive_stream_patch_and_end_without_input_driver() {
     let gate = Gate::default();

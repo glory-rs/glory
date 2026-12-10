@@ -1,7 +1,9 @@
-use crate::entries_form::State;
-use glory::web::WebApp;
 use std::cell::RefCell;
+
+use glory::web::WebApp;
 use wasm_bindgen::prelude::*;
+
+use crate::entries_form::State;
 type Result<T = ()> = std::result::Result<T, JsValue>;
 thread_local! {static APP:RefCell<Option<(WebApp,State)>>=const{RefCell::new(None)};}
 pub(crate) fn clear() {

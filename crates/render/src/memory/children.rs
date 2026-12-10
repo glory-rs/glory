@@ -1,5 +1,8 @@
+use std::collections::HashMap;
+use std::ops::Deref;
+use std::sync::OnceLock;
+
 use crate::NodeId;
-use std::{collections::HashMap, ops::Deref, sync::OnceLock};
 
 // Promote only when a wide sequence would search or shift siblings. Append and
 // amortized front retirement retain the original contiguous representation.
@@ -338,7 +341,8 @@ impl<'a> IntoIterator for &'a Children {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{memory::Memory, *};
+    use crate::memory::Memory;
+    use crate::*;
     #[test]
     fn edits_and_lazy_snapshots_match_vector_across_promotions_and_retirement() {
         let mut ids = NodeIds::new(RuntimeId::new());

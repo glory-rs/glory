@@ -1,6 +1,7 @@
 #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    use std::{collections::BTreeMap, sync::Arc};
+    use std::collections::BTreeMap;
+    use std::sync::Arc;
 
     use glory_apace::Config;
     use glory_apace::assets::{Bytes, LoadConfig, Loader, Url};

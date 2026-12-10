@@ -1,18 +1,18 @@
-use super::focus_tests::{focus, key, selection, settle};
-use super::*;
-use crate::clipboard::{Clipboard, ClipboardDriver, ClipboardError, Reply};
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::Mutex;
+use std::task::{Poll, Waker};
+
 use glory_core::Cage;
 use glory_render::{
     Change, InputEditCapture, Patch, Purpose, SelectionDirection, Semantics, TagSeparators,
     TagsCommand, TextSelection,
 };
 use glory_ui::{input, view};
-use std::{
-    future::Future,
-    pin::Pin,
-    sync::Mutex,
-    task::{Poll, Waker},
-};
+
+use super::focus_tests::{focus, key, selection, settle};
+use super::*;
+use crate::clipboard::{Clipboard, ClipboardDriver, ClipboardError, Reply};
 
 #[derive(Default)]
 struct Gate {

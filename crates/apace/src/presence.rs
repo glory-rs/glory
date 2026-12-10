@@ -1,6 +1,7 @@
 //! Current opacity presentation, driven by the document clock, without UI callbacks.
-use super::*;
 use glory_render::{MotionPreference, Patch, PresenceConfig, PresenceEffect, PresenceTiming};
+
+use super::*;
 
 #[derive(Clone, Copy)]
 struct Phase {

@@ -1,5 +1,6 @@
-use super::*;
 use glory_render::{SemanticId, Semantics};
+
+use super::*;
 
 #[test]
 fn passive_tooltip_model_exports_real_role_description_and_no_focus_action() {
@@ -85,8 +86,9 @@ fn input_hints_are_separate_from_labels_values_and_password_protection_and_clear
 #[test]
 fn choices_export_valid_active_options_multiselectable_state_and_retire_relations_without_moving_editor_focus()
  {
-    use crate::document::shell::choice_tests::fixture;
     use glory_render::{Change, ComboboxKind, Patch};
+
+    use crate::document::shell::choice_tests::fixture;
     for kind in [
         ComboboxKind::Select,
         ComboboxKind::Editable,
@@ -194,8 +196,9 @@ fn choices_export_valid_active_options_multiselectable_state_and_retire_relation
 
 #[test]
 fn password_combobox_refinement_keeps_protected_role_and_never_caches_raw_secret() {
-    use crate::document::shell::choice_tests::fixture;
     use glory_render::{Change, ComboboxKind, Patch, Purpose};
+
+    use crate::document::shell::choice_tests::fixture;
     let f = fixture(ComboboxKind::Editable);
     f.draft.revise(|v| *v = "private choice secret".into());
     f.host

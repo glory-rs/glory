@@ -3,14 +3,13 @@
 mod fixture;
 #[cfg(not(target_arch = "wasm32"))]
 fn main() {
+    use std::cell::RefCell;
+    use std::io::{self, BufRead, Write};
+    use std::pin::Pin;
+    use std::rc::Rc;
+    use std::task::{Context, Poll, Waker};
+
     use futures_core::Stream;
-    use std::{
-        cell::RefCell,
-        io::{self, BufRead, Write},
-        pin::Pin,
-        rc::Rc,
-        task::{Context, Poll, Waker},
-    };
     #[derive(Default)]
     struct Gate {
         stage: usize,

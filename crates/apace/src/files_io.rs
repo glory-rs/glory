@@ -1,18 +1,18 @@
 //! Document-owned opaque references. Poll/drop foreign futures outside the
 //! engine borrow; retain actual operations after their receipt is revoked.
-use super::*;
-use crate::files::{Cost, Files, Lease, Permit, SelectedFile};
+use std::future::Future;
+use std::pin::Pin;
+use std::task::{Context, Poll, Waker};
+use std::time::Instant;
+
 use futures_timer::Delay;
 use glory_render::{
     Action, FileCapabilities, FileChunk, FileDocumentId, FileEvent, FileInfo, FileOrigin,
     FileOutcome, FilePreview, FileRejection, FileToken, Props,
 };
-use std::{
-    future::Future,
-    pin::Pin,
-    task::{Context, Poll, Waker},
-    time::Instant,
-};
+
+use super::*;
+use crate::files::{Cost, Files, Lease, Permit, SelectedFile};
 #[cfg(all(
     feature = "shell-base",
     any(target_os = "windows", target_os = "linux", target_os = "macos")

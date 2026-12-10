@@ -1,15 +1,18 @@
-use super::*;
-use apace_traits::events::{
-    ApacePointerEvent, ApacePointerId, ApaceWheelDelta, ApaceWheelEvent, ApaceWheelPhase,
-    ApaceWheelSource, MouseEventButton, MouseEventButtons, Point, PointerCoords,
-};
-use glory_core::{Cage, Host};
-use glory_ui::{Widget, button, events::activate, input, list, text, view, widget};
 #[cfg(any(target_os = "windows", target_os = "linux"))]
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::task::{Poll, Waker};
 #[cfg(any(target_os = "windows", target_os = "linux"))]
 use std::time::{Duration, Instant};
+
+use apace_traits::events::{
+    ApacePointerEvent, ApacePointerId, ApaceWheelDelta, ApaceWheelEvent, ApaceWheelPhase,
+    ApaceWheelSource, MouseEventButton, MouseEventButtons, Point, PointerCoords,
+};
+use glory_core::{Cage, Host};
+use glory_ui::events::activate;
+use glory_ui::{Widget, button, input, list, text, view, widget};
+
+use super::*;
 #[path = "shell_inert_tests.rs"]
 mod inert;
 
@@ -766,7 +769,7 @@ impl ApplicationHandler for Driver {
             28 => {
                 for view in self.shell.inner.windows.values_mut() {
                     let app = view.downcast_doc_mut::<WindowApp>();
-                    let (_, _, physical, _, _) = self
+                    let (_, _, physical, ..) = self
                         .pinned
                         .iter()
                         .find(|entry| entry.0 == app.app.runtime().id())

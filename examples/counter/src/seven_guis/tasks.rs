@@ -3,10 +3,8 @@ use std::time::{Duration, Instant};
 use glory::prelude::*;
 use glory::render::{Event, EventKind, PlotPointerPhase};
 use glory::style::{Length, Position};
-use glory::ui::{
-    Button, Input, IntoChildren,
-    events::{activate, value_changed},
-};
+use glory::ui::events::{activate, value_changed};
+use glory::ui::{Button, Input, IntoChildren};
 
 pub(crate) fn section(scope: &Scope, title: &str, content: impl IntoChildren) -> glory::ui::Result {
     col()

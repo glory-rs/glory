@@ -158,9 +158,11 @@ impl Workload {
 
 #[cfg(target_arch = "wasm32")]
 mod browser {
-    use super::*;
     use std::cell::RefCell;
+
     use wasm_bindgen::prelude::*;
+
+    use super::*;
     thread_local! { static ACTIVE: RefCell<Option<Workload>> = const { RefCell::new(None) }; }
     #[wasm_bindgen]
     pub fn setup(case: usize) {

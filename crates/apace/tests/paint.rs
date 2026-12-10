@@ -36,15 +36,15 @@ fn complete_frame_recording_resets_commands_and_reuses_unchanged_layout() {
 
 #[cfg(feature = "raster")]
 mod raster {
-    use super::*;
+    use std::cell::{Cell, RefCell};
+    use std::rc::Rc;
+
     use glory_apace::{Raster, RasterError};
     use glory_render::style::{Color, Length, Style};
     use glory_render::{Change, Patch};
     use glory_ui::{list, text};
-    use std::{
-        cell::{Cell, RefCell},
-        rc::Rc,
-    };
+
+    use super::*;
 
     fn pixel(raster: &Raster, x: usize, y: usize) -> &[u8] {
         let width = raster.frame().unwrap().width as usize;

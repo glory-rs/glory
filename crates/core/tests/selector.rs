@@ -1,9 +1,8 @@
+use std::cell::Cell;
+use std::hash::{Hash, Hasher};
+use std::rc::Rc;
+
 use glory_core::{AccessError, Runtime};
-use std::{
-    cell::Cell,
-    hash::{Hash, Hasher},
-    rc::Rc,
-};
 
 #[test]
 fn switches_publish_only_old_and_new_live_channels_and_batch_to_the_final_key() {

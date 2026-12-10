@@ -1,9 +1,8 @@
 //! Native physical template nodes and sparse field targets.
+use glory_html::display::{Frame, Tree, Value};
+use glory_html::template::Kind as SlotKind;
+
 use super::*;
-use glory_html::{
-    display::{Frame, Tree, Value},
-    template::Kind as SlotKind,
-};
 pub(super) struct Instance {
     pub frame: Rc<Frame>,
     pub targets: Vec<EngineId>,

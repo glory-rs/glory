@@ -1,15 +1,15 @@
-use super::focus_tests::{focus, selection, settle};
-use super::*;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
 use glory_core::Cage;
 use glory_render::{
     Change, Patch, SelectionDirection, Semantics, TagHostRejection, TagSeparators, TagsCommand,
     TextSelection,
 };
 use glory_ui::{input, view};
-use std::sync::{
-    Mutex,
-    atomic::{AtomicUsize, Ordering},
-};
+
+use super::focus_tests::{focus, selection, settle};
+use super::*;
 
 #[derive(Default)]
 struct Clipboard {

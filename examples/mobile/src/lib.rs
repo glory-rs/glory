@@ -1,11 +1,11 @@
 //! Mobile application host; the widget remains shared with Web/desktop.
-use glory::apace::{
-    Config,
-    assets::{Bytes, LoadConfig, Loader, Url},
-    shell::WindowApp,
-};
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use glory::apace::Config;
+use glory::apace::assets::{Bytes, LoadConfig, Loader, Url};
+use glory::apace::shell::WindowApp;
 use glory::prelude::{group, image};
-use std::{collections::BTreeMap, sync::Arc};
 #[cfg(all(feature = "files-probe", target_os = "android"))]
 mod files_probe;
 #[cfg(all(feature = "files-probe", not(target_os = "android")))]

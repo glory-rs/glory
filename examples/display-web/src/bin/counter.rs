@@ -1,8 +1,9 @@
 //! Ordinary application example: no row adapter, mount bookkeeping or cleanup table.
 #[cfg(target_arch = "wasm32")]
 mod browser {
-    use g::display::prelude::*;
     use std::cell::RefCell;
+
+    use g::display::prelude::*;
     struct Item {
         id: usize,
         label: String,

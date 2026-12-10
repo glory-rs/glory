@@ -11,12 +11,13 @@ use std::pin::Pin;
 use std::rc::Rc;
 use std::task::{Context, Poll};
 
-use super::Renderer;
 use glory_render::RuntimeId;
 #[cfg(test)]
 use glory_render::{Input, Mutation, Query, QueryToken, Render};
 use glory_resource::Resources;
 use glory_ui::{App, Scope, Widget};
+
+use super::Renderer;
 
 #[derive(Clone, Debug)]
 pub enum Error {

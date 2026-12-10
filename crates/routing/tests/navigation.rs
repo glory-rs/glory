@@ -1,6 +1,8 @@
+use std::cell::Cell;
+use std::rc::Rc;
+
 use glory_core::Runtime;
 use glory_routing::*;
-use std::{cell::Cell, rc::Rc};
 fn location(value: &str) -> Location {
     Location::parse(value).unwrap()
 }
@@ -307,11 +309,9 @@ fn pure_host_traversal_and_initial_canonicalization_never_write_the_provider() {
 
 #[test]
 fn pure_async_navigation_is_rejected_before_guard_creation_or_cancellation() {
-    use std::{
-        future::Future,
-        pin::pin,
-        task::{Context, Poll, Waker},
-    };
+    use std::future::Future;
+    use std::pin::pin;
+    use std::task::{Context, Poll, Waker};
     let runtime = Runtime::new();
     let scope = runtime.scope();
     let history = Rc::new(MemoryHistory::new(location("/")));
@@ -361,15 +361,11 @@ fn pure_async_navigation_is_rejected_before_guard_creation_or_cancellation() {
 
 #[test]
 fn superseding_async_navigation_wakes_and_disposes_guard_owned_work() {
-    use std::{
-        future::Future,
-        pin::pin,
-        sync::{
-            Arc,
-            atomic::{AtomicUsize, Ordering},
-        },
-        task::{Context, Poll, Wake, Waker},
-    };
+    use std::future::Future;
+    use std::pin::pin;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::task::{Context, Poll, Wake, Waker};
     struct Signal(AtomicUsize);
     impl Wake for Signal {
         fn wake(self: Arc<Self>) {

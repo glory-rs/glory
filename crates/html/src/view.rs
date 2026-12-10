@@ -1,6 +1,7 @@
 //! Shared display data and named slots used by handwritten code and XML macros.
-use crate::template::{Error, Kind};
 use std::fmt::Write;
+
+use crate::template::{Error, Kind};
 
 macro_rules! part {
     ($name:ident) => {

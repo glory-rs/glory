@@ -3,9 +3,11 @@
 mod fixture;
 #[cfg(target_arch = "wasm32")]
 mod browser {
-    use super::fixture;
     use std::cell::RefCell;
+
     use wasm_bindgen::prelude::*;
+
+    use super::fixture;
     struct Demo {
         host: g::web::WebApp,
         model: fixture::Model,

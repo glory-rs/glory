@@ -1,18 +1,17 @@
-use super::*;
-use crate::{
-    files::{FileDrop, FilePicker, FileReader, Files, Reply},
-    shell::WindowApp,
-};
+use std::cell::RefCell;
+use std::future::Future;
+use std::io;
+use std::path::PathBuf;
+use std::rc::Rc;
+use std::sync::Mutex;
+use std::sync::atomic::AtomicUsize;
+
 use glory_core::Cage;
 use glory_render::FileConfig;
-use std::{
-    cell::RefCell,
-    future::Future,
-    io,
-    path::PathBuf,
-    rc::Rc,
-    sync::{Mutex, atomic::AtomicUsize},
-};
+
+use super::*;
+use crate::files::{FileDrop, FilePicker, FileReader, Files, Reply};
+use crate::shell::WindowApp;
 struct Gate<T> {
     value: Option<Result<T, FileRejection>>,
     waker: Option<Waker>,

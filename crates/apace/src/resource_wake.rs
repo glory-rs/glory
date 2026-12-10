@@ -1,9 +1,7 @@
 //! Resource handlers may start before a window installs its shell provider.
 //! Wake the current host through a stable relay, not the provider captured then.
-use std::sync::{
-    Arc, Mutex,
-    atomic::{AtomicBool, Ordering},
-};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::task::Waker;
 
 use apace_traits::net::{Bytes, NetHandler, NetProvider, NetReady, Request};

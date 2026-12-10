@@ -20,12 +20,11 @@ mod select;
 mod sheet;
 mod swipe;
 mod translation;
-#[cfg(feature = "hydrate")]
-pub use hydrate::*;
-
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use dom::Dom;
+use frame::Frame;
 use glory_html::Mapper;
 use glory_render::profile::Profile;
 use glory_render::{
@@ -33,11 +32,10 @@ use glory_render::{
     Receipt, Render, RuntimeId,
 };
 use glory_ui::{App, Widget};
+#[cfg(feature = "hydrate")]
+pub use hydrate::*;
 use wasm_bindgen::{JsCast, JsValue};
 use web_sys::Element;
-
-use dom::Dom;
-use frame::Frame;
 
 fn backend(value: JsValue) -> Error {
     Error::Backend(format!("{value:?}"))

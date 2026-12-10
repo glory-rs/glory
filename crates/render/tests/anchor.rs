@@ -1,4 +1,5 @@
-use glory_render::{memory::Memory, *};
+use glory_render::memory::Memory;
+use glory_render::*;
 
 fn rect(x: f64, y: f64, width: f64, height: f64) -> Rect {
     Rect {

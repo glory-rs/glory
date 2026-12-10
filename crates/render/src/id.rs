@@ -13,9 +13,12 @@ impl Default for RuntimeId {
 
 #[cfg(test)]
 mod map_tests {
+    use std::cell::Cell;
+    use std::collections::HashMap;
+    use std::rc::Rc;
+
     use super::*;
     use crate::NodeMap;
-    use std::{cell::Cell, collections::HashMap, rc::Rc};
 
     fn id(runtime: RuntimeId, slot: u32, generation: u32) -> NodeId {
         NodeId {

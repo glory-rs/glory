@@ -1,14 +1,14 @@
 //! Immutable semantic construction, shared by explicit Rust declarations.
 //! There are no instructions, callbacks, reactive handles or host objects here.
+use std::collections::HashSet;
+use std::hash::{Hash, Hasher};
+use std::sync::{Arc, Weak};
+
+use glory_style::Style;
+
 use crate::{
     Descriptor, DescriptorView, Error, FocusMode, ItemPosition, OptionsRef, Props, Role,
     SharedOptions, TextKind, TextProps,
-};
-use glory_style::Style;
-use std::{
-    collections::HashSet,
-    hash::{Hash, Hasher},
-    sync::{Arc, Weak},
 };
 
 pub const MAX_PLAN_NODES: usize = 256;

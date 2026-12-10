@@ -1,5 +1,6 @@
-use super::*;
 use glory_render::{MenuItemKind, MenuItemSemantics, PopupKind, SemanticId, Semantics};
+
+use super::*;
 
 #[test]
 fn menu_search_exports_search_role_and_only_the_current_available_menu_item() {

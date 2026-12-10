@@ -1,16 +1,17 @@
 //! Document-owned, bounded prototypes of explicitly declared semantic plans.
 //! Only static declarations enter prototypes; identities and bindings do not.
-use super::{Boundary, Dom, Entry, Parts, backend, virtual_shape};
+use std::cell::{Cell, RefCell};
+use std::collections::{BTreeMap, HashMap};
+use std::fmt::Write;
+use std::rc::Rc;
+
 use glory_html::{Edit, Kind, Part, PlanShape};
 use glory_render::{Error, NodeId, Plan, WeakPlan};
-use std::{
-    cell::{Cell, RefCell},
-    collections::{BTreeMap, HashMap},
-    fmt::Write,
-    rc::Rc,
-};
-use wasm_bindgen::{JsCast, JsValue, prelude::wasm_bindgen};
+use wasm_bindgen::prelude::wasm_bindgen;
+use wasm_bindgen::{JsCast, JsValue};
 use web_sys::{Document, Node};
+
+use super::{Boundary, Dom, Entry, Parts, backend, virtual_shape};
 
 #[path = "plan_parts.rs"]
 mod addresses;

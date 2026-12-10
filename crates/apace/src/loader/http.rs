@@ -1,12 +1,12 @@
 //! Bounded native HTTP(S), shared by desktop, Android and UIKit hosts.
-use super::super::{Bytes, LoadConfig, Url};
-use std::{
-    collections::BTreeMap,
-    io,
-    net::SocketAddr,
-    sync::{Arc, Mutex},
-};
+use std::collections::BTreeMap;
+use std::io;
+use std::net::SocketAddr;
+use std::sync::{Arc, Mutex};
+
 use tokio::sync::Notify;
+
+use super::super::{Bytes, LoadConfig, Url};
 
 pub(super) struct Http {
     client: reqwest::Client,

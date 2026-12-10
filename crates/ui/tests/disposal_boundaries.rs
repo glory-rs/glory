@@ -1,6 +1,9 @@
-use glory_render::{memory::Memory, *};
+use std::cell::Cell;
+use std::rc::Rc;
+
+use glory_render::memory::Memory;
+use glory_render::*;
 use glory_ui::{App, WeakScope, input, view};
-use std::{cell::Cell, rc::Rc};
 struct Recorded {
     memory: Memory,
     disposed: Rc<Cell<usize>>,

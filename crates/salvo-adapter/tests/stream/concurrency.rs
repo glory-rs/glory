@@ -1,6 +1,7 @@
-use super::*;
 use std::collections::HashSet;
 use std::time::Instant;
+
+use super::*;
 
 // Run explicitly in release mode. Wall-clock measurements are observations,
 // while admission, concurrent ownership and cleanup are checked on every run.

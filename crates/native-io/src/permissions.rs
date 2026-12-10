@@ -1,15 +1,14 @@
 //! App-owned permission requests. Futures work on the existing ready-only Host;
 //! dropping an Owner's future revokes delivery, not the operating system dialog.
+use std::cell::Cell;
+use std::fmt;
+use std::future::Future;
+use std::pin::Pin;
+use std::rc::Rc;
+use std::task::{Context, Poll};
+use std::time::{Duration, Instant};
+
 use futures_timer::Delay;
-use std::{
-    cell::Cell,
-    fmt,
-    future::Future,
-    pin::Pin,
-    rc::Rc,
-    task::{Context, Poll},
-    time::{Duration, Instant},
-};
 
 #[cfg(target_os = "android")]
 mod android;

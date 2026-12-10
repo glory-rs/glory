@@ -34,13 +34,14 @@ fn archive(scene: &Scene) -> Result<SceneArchive, ArchiveError> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use anyrender::PaintScene;
     use anyrender_vello_cpu::VelloCpuImageRenderer;
     use apace_dom::DocumentConfig;
     use apace_html::HtmlDocument;
     use glory::apace::shell::WindowApp;
     use glory::prelude::*;
+
+    use super::*;
 
     #[test]
     fn page_scene_round_trips_and_replays_without_browser_chrome() {

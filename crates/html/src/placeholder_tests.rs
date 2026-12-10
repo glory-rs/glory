@@ -1,5 +1,6 @@
-use crate::*;
 use glory_render::*;
+
+use crate::*;
 
 #[test]
 fn placeholder_patch_matches_full_shape_without_editor_writes() {

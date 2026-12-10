@@ -24,7 +24,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
         with:
           targets: wasm32-unknown-unknown
-          components: rustfmt, clippy
+          components: clippy
+      - name: Install nightly rustfmt
+        run: rustup toolchain install nightly --profile minimal --component rustfmt
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
@@ -39,7 +41,7 @@ jobs:
           $metadata = cargo metadata --locked --manifest-path examples/counter/Cargo.toml --no-deps --format-version 1 | ConvertFrom-Json
           if ($LASTEXITCODE -ne 0) { throw 'cargo metadata failed' }
           if ([IO.Path]::GetFullPath($metadata.target_directory) -ne [IO.Path]::GetFullPath($env:CARGO_TARGET_DIR)) { throw 'Unexpected Cargo target directory' }
-          cargo fmt --manifest-path examples/counter/Cargo.toml -- --check
+          cargo +nightly fmt --manifest-path examples/counter/Cargo.toml -- --check
           if ($LASTEXITCODE -ne 0) { throw 'Counter formatting failed' }
           cargo test --locked --manifest-path examples/counter/Cargo.toml
           if ($LASTEXITCODE -ne 0) { throw 'Counter tests failed' }

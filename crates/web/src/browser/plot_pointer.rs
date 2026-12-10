@@ -1,13 +1,15 @@
 //! Explicit, queued fractional viewport observations. No native capture or DOM
 //! mutation: the original Pointer/Drag listeners retain their own semantics.
-use super::dom::Dom;
+use std::collections::{BTreeMap, BTreeSet};
+
 use glory_render::{
     Error, Event, EventKind, Input, MAX_PLOT_POINTER_COORDINATE as LIMIT, NodeId, PlotPointer,
     PlotPointerDevice as Device, PlotPointerPhase as Phase, Rect,
 };
-use std::collections::{BTreeMap, BTreeSet};
 use wasm_bindgen::JsCast;
 use web_sys::{Element, Node};
+
+use super::dom::Dom;
 
 const MAX_POINTERS: usize = 32;
 const MAX_PENDING: usize = 4096;

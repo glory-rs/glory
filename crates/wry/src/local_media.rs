@@ -1,7 +1,8 @@
 //! Explicit, document-local media surfaces. No URL or filesystem authority.
-use crate::{Renderer, protocol};
 use glory_render::{Error, NodeId, Props};
 use serde_json::json;
+
+use crate::{Renderer, protocol};
 
 #[derive(Clone, Copy, Debug)]
 pub enum MediaKind {

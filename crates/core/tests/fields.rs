@@ -1,8 +1,7 @@
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+
 use glory_core::{AccessError, Runtime};
-use std::{
-    cell::{Cell, RefCell},
-    rc::Rc,
-};
 
 #[test]
 fn repeatedly_selecting_live_paths_in_one_owner_keeps_nodes_and_notification_targets_bounded() {

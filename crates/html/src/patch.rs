@@ -1,7 +1,8 @@
 //! Lower one validated field, not two whole Shapes. Creation/snapshots retain
 //! full shaping. The inverse comes from Memory's rollback guard.
-use crate::{Edit, Part, Property};
 use glory_render::{Change, FocusMode, ItemPosition, Patch, Props, Role, normalize_text};
+
+use crate::{Edit, Part, Property};
 
 /// Only replace an existing declaration, so the sink never creates an empty
 /// style attribute or has to decide which author declarations to remove.

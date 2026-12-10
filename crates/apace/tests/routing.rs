@@ -1,13 +1,12 @@
 #![cfg(all(feature = "routing", not(target_arch = "wasm32")))]
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+
 use glory_apace::routing::{NativeEvent, NativeNavigation};
 use glory_routing::{
     Location, MemoryHistory, Params, RouteDef, RouteKey, RouteViews, Router, Routes,
 };
 use glory_ui::{App, Widget, text, view, widget};
-use std::{
-    cell::{Cell, RefCell},
-    rc::Rc,
-};
 
 #[test]
 fn shared_router_updates_a_real_native_document_and_preserves_layout_through_cancelled_back() {

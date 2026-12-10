@@ -1,9 +1,10 @@
-use super::focus_tests::{focus, key, settle};
-use super::tests::pointer;
-use super::*;
 use glory_core::Cage;
 use glory_render::{SelectEntry, SelectGroup, SelectOption, SelectProps, SemanticId};
 use glory_ui::{button, select, view};
+
+use super::focus_tests::{focus, key, settle};
+use super::tests::pointer;
+use super::*;
 
 pub(super) fn name(s: &str) -> SemanticId {
     SemanticId::new(s).unwrap()

@@ -1,7 +1,9 @@
-use crate::plan_form::State;
-use glory::web::WebApp;
 use std::cell::RefCell;
+
+use glory::web::WebApp;
 use wasm_bindgen::prelude::*;
+
+use crate::plan_form::State;
 type Result<T = ()> = std::result::Result<T, JsValue>;
 thread_local! { static APP: RefCell<Option<(WebApp, State)>> = const { RefCell::new(None) }; }
 pub(crate) fn clear() {
@@ -239,9 +241,11 @@ pub fn plan_edit(command: &str) -> Result {
 /// retired semantic slots while the rest of that instance remains live.
 #[wasm_bindgen]
 pub fn plan_parts_lifecycle() -> Result {
+    use std::cell::Cell;
+    use std::rc::Rc;
+
     use glory::prelude::*;
     use glory::render::{Change, Descriptor, Patch, Props, Query, QueryValue};
-    use std::{cell::Cell, rc::Rc};
     clear();
     let document = web_sys::window().unwrap().document().unwrap();
     let root = document.get_element_by_id("app").unwrap();

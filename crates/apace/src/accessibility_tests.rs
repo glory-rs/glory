@@ -1,8 +1,10 @@
-use super::*;
+use std::cell::Cell;
+
 use accesskit_consumer::{NodeRef, Tree as Consumer, TreeChangeHandler};
 use glory_render::style::{Length, Style};
 use glory_ui::{ItemPosition, Widget, button, check, group, image, input, link, list, text, view};
-use std::cell::Cell;
+
+use super::*;
 #[path = "accessibility_alert_tests.rs"]
 mod alerts;
 #[path = "accessibility_current_tests.rs"]
@@ -1323,9 +1325,8 @@ fn pixel_only_selection_updates_preserve_ax_revision_while_scroll_geometry_inval
 
 #[test]
 fn incremental_node_cache_reuses_unchanged_subtrees_and_invalidates_context_or_disposal() {
-    use glory_render::{
-        Change, Direction, Environment, FieldPart, LanguageTag, Patch, Semantics, style::Display,
-    };
+    use glory_render::style::Display;
+    use glory_render::{Change, Direction, Environment, FieldPart, LanguageTag, Patch, Semantics};
 
     let app = WindowApp::new();
     let target_btn = app.app.scope().cage(None);

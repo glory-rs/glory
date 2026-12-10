@@ -1,16 +1,17 @@
 //! Bounded native contenteditable projection. Listeners only record current
 //! input; document/selection reads and model observations happen in the host turn.
-use super::{
-    backend,
-    dom::{Dom, Entry},
-};
+use std::rc::Rc;
+use std::sync::Arc;
+
 use glory_render::{
     Error, Event, NodeId, RichBlock, RichBlockKind, RichDocument, RichMarks, RichPoint, RichRun,
     RichSelection, RichSnapshot,
 };
-use std::{rc::Rc, sync::Arc};
 use wasm_bindgen::JsCast;
 use web_sys::{Element, Node};
+
+use super::backend;
+use super::dom::{Dom, Entry};
 
 #[derive(Default)]
 pub(super) struct Editing {

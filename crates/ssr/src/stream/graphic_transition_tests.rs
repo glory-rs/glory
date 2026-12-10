@@ -1,7 +1,8 @@
-use super::*;
 use glory_render::{
     GraphicPoint, GraphicProps, GraphicStroke, GraphicTransition, PathCommand, StrokeCap,
 };
+
+use super::*;
 #[test]
 fn compatible_path_transition_config_survives_content_patch_and_classic_stream_end() {
     let gate = Gate::default();

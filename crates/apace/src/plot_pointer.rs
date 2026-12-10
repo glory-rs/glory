@@ -1,7 +1,6 @@
 //! Native shell ingress for the explicit local plot channel. This module never
 //! suppresses defaults, activates controls, invokes application code or changes
 //! the engine's original Pointer path. Native engine tests are not device proof.
-use super::*;
 use apace_traits::events::{
     ApacePointerEvent, ApacePointerId, DomEventData, MouseEventButton, UiEvent,
 };
@@ -9,6 +8,8 @@ use glory_render::{
     MAX_PLOT_POINTER_COORDINATE as LIMIT, PlotPointer, PlotPointerDevice as Device,
     PlotPointerPhase as Phase,
 };
+
+use super::*;
 const MAX_POINTERS: usize = 32;
 const MAX_PENDING: usize = 4096;
 const ORDINARY_LIMIT: usize = MAX_PENDING - 2 * MAX_POINTERS;

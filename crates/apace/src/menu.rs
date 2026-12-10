@@ -1,9 +1,10 @@
 //! Native connections to the shared, widget-owned menu/context protocols.
 //! Only current semantic ancestry and bounded mounted Tab traversal participate.
-use super::*;
 use glory_render::{
     ContextEditPolicy, ContextPoint, ContextSource, KeyboardInput, LayerPlacement, Props, Role,
 };
+
+use super::*;
 
 fn live(state: &State, id: NodeId) -> bool {
     let tree = state.mapper.tree();

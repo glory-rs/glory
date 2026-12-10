@@ -1,15 +1,14 @@
 //! CPU/work baseline for explicit structural edits vs conservative revise.
 //! Source construction is outside timing; both paths perform identical data
 //! operations. Run with CARGO_TARGET_DIR on D:, not the retired scheduler bench.
+use std::cell::Cell;
+use std::collections::{BTreeMap, HashMap};
+use std::hash::{Hash, Hasher};
+use std::hint::black_box;
+use std::rc::Rc;
+use std::time::Instant;
+
 use glory_core::Runtime;
-use std::{
-    cell::Cell,
-    collections::{BTreeMap, HashMap},
-    hash::{Hash, Hasher},
-    hint::black_box,
-    rc::Rc,
-    time::Instant,
-};
 
 struct Key(usize, Rc<Cell<usize>>);
 impl Hash for Key {

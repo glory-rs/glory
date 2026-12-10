@@ -12,10 +12,9 @@ use glory::prelude::*;
 use glory::render::NodeId;
 use tokio::sync::mpsc::UnboundedSender;
 
-use crate::StdNetProvider;
 use crate::favicon::{favicon_candidate, probe_favicon_cached};
 use crate::navigation::{HOME, History, address_request, allowed};
-use crate::pages;
+use crate::{StdNetProvider, pages};
 
 type Page = Rc<RefCell<BaseDocument>>;
 type TabId = u64;

@@ -1,9 +1,10 @@
 //! Bounded host observations for the shared, widget-owned free-tag policy.
-use super::*;
 use glory_render::{
     KeyboardInput, MAX_TAG_INPUT_BYTES, MAX_TAG_PASTE_BYTES, TagHostRejection, TagKey,
     TagSeparators, TagsCommand,
 };
+
+use super::*;
 
 fn editor(state: &State, target: EngineId) -> Option<&apace_dom::node::TextInputData> {
     state

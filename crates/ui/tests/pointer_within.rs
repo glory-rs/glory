@@ -1,7 +1,8 @@
-use glory_render::*;
-use glory_ui::{App, widget};
 use std::cell::RefCell;
 use std::rc::Rc;
+
+use glory_render::*;
+use glory_ui::{App, widget};
 
 #[test]
 fn raw_pointer_captures_within_only_groups_and_stops_at_common_ancestry() {

@@ -1,8 +1,9 @@
-use super::*;
 use glory_render::{
     ComboboxKind, FocusMode, Layer, LayerPlacement, OptionSemantics, Orientation, PopupKind, Role,
     SemanticId, Semantics,
 };
+
+use super::*;
 #[test]
 fn command_dialog_editor_grouped_options_and_pending_states_survive_classic_stream_end() {
     let gate = Gate::default();

@@ -1,13 +1,10 @@
+use std::cell::Cell;
+use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
 use glory_render::memory::Memory;
 use glory_render::*;
-use std::{
-    cell::Cell,
-    rc::Rc,
-    sync::{
-        Arc,
-        atomic::{AtomicUsize, Ordering},
-    },
-};
 
 fn declaration() -> Plan {
     let mut root = Descriptor::new(Props::View);

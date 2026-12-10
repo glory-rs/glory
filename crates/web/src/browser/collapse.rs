@@ -1,15 +1,16 @@
 //! One current intrinsic-height animation observer per live collapse node.
 //! Native listeners/promises only queue captured semantic revisions.
-use super::{
-    backend,
-    dom::{Dom, Entry},
-    motion::{Accepted, MotionState, visible},
-};
-use futures_util::future::{AbortHandle, Abortable};
-use glory_render::{CollapseConfig, Error, Event, EventKind, Input, NodeId, memory::Memory};
 use std::rc::Rc;
+
+use futures_util::future::{AbortHandle, Abortable};
+use glory_render::memory::Memory;
+use glory_render::{CollapseConfig, Error, Event, EventKind, Input, NodeId};
 use wasm_bindgen::JsCast;
 use wasm_bindgen_futures::JsFuture;
+
+use super::backend;
+use super::dom::{Dom, Entry};
+use super::motion::{Accepted, MotionState, visible};
 
 pub(super) struct Observer {
     revision: u64,

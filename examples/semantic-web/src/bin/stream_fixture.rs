@@ -9,8 +9,6 @@ fn main() -> std::io::Result<()> {
 }
 #[cfg(not(target_arch = "wasm32"))]
 mod native {
-    use glory::prelude::*;
-    use glory::ssr::stream::{Config, FrameKind, Stream};
     use std::future::Future;
     use std::io::{Read, Write};
     use std::net::{Shutdown, TcpListener, TcpStream};
@@ -20,6 +18,9 @@ mod native {
     use std::sync::{Arc, Condvar, Mutex};
     use std::task::{Context, Poll, Wake, Waker};
     use std::time::Duration;
+
+    use glory::prelude::*;
+    use glory::ssr::stream::{Config, FrameKind, Stream};
 
     #[derive(Default)]
     struct Metrics {

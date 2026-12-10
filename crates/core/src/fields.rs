@@ -1,9 +1,10 @@
 //! Owned aliases of model paths. The data remains in the original Cage.
-use super::*;
 use std::any::TypeId;
 use std::borrow::Cow;
 use std::cell::Cell;
 use std::mem::size_of;
+
+use super::*;
 #[path = "sparse.rs"]
 mod sparse;
 use sparse::SparseMap;

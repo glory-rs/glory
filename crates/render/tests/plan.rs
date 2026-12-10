@@ -1,7 +1,5 @@
-use glory_render::{
-    memory::{Memory, Subtree},
-    *,
-};
+use glory_render::memory::{Memory, Subtree};
+use glory_render::*;
 #[test]
 fn submission_checks_shared_declaration_without_admitting_controls_or_semantics() {
     let mut memory = Memory::new(RuntimeId::new());

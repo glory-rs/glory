@@ -1,9 +1,10 @@
+use glory_render::*;
+use serde_json::{Value, json};
+
 use crate::{
     BatchSlot, DEFAULT_PIPELINE_BATCHES, DEFAULT_PULL_THRESHOLD_BYTES, MAX_PIPELINE_BATCHES,
     Outbound, Renderer, protocol,
 };
-use glory_render::*;
-use serde_json::{Value, json};
 
 fn send_ready(renderer: &Renderer) {
     let msg = json!({

@@ -1,5 +1,7 @@
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use crate::{Location, Navigation, NavigationKind, Result, RouterHandle};
-use std::{cell::RefCell, rc::Rc};
 
 /// Compose the existing portable Link. Its real href works before WASM; the
 /// semantic request marker suppresses only an ordinary activation's default.

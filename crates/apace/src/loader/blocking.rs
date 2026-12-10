@@ -1,12 +1,12 @@
 //! Bounded blocking I/O shared by mounted files and Android APK assets.
-use super::Bytes;
 use std::io::Read;
-use std::sync::{
-    Arc,
-    atomic::{AtomicBool, AtomicUsize, Ordering},
-};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Instant;
+
 use tokio::sync::Semaphore;
+
+use super::Bytes;
 
 struct Counts {
     active: AtomicUsize,
@@ -137,8 +137,9 @@ pub(super) fn read_bytes(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use std::time::Duration;
+
+    use super::*;
 
     #[test]
     fn streaming_reads_enforce_declared_and_actual_sizes_before_returning_bytes() {

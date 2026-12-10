@@ -2,7 +2,7 @@
 name = "glory-cli"
 version = "0.10.0"
 edition = "2024"
-rust-version = "1.95"
+rust-version = "1.99"
 license = "Apache-2.0"
 license-file = "../../LICENSE"
 repository = "https://github.com/glory-rs/glory"

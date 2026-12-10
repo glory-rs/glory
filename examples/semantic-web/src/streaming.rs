@@ -1,9 +1,10 @@
 //! One semantic factory for native pending SSR and final-state browser adoption.
-use glory::prelude::*;
 use std::cell::{Cell, RefCell};
 use std::future::Future;
 use std::pin::Pin;
 use std::rc::Rc;
+
+use glory::prelude::*;
 
 pub type Load =
     Rc<dyn Fn(u64) -> Pin<Box<dyn Future<Output = std::result::Result<String, String>>>>>;

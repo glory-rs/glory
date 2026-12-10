@@ -107,15 +107,15 @@ pub(crate) fn fixture(service: Permissions) -> impl Widget {
 #[cfg(target_os = "ios")]
 async fn ios_cancellation_probe() {
     crate::ios_permissions::audit_integer_abi();
+    use std::cell::Cell;
+    use std::future::Future;
+    use std::pin::Pin;
+    use std::rc::Rc;
+    use std::task::{Context, Waker};
+
     use glory::apace::permissions::{NativeStats, PermissionError};
-    use glory::core::{Runtime, executor::Executor};
-    use std::{
-        cell::Cell,
-        future::Future,
-        pin::Pin,
-        rc::Rc,
-        task::{Context, Waker},
-    };
+    use glory::core::Runtime;
+    use glory::core::executor::Executor;
     let service = crate::ios_permissions::service().expect("iOS permission client");
     for _ in 0..8 {
         let mut future = service.query(Permission::Notifications);

@@ -3,12 +3,14 @@
 //! VoiceOver `UIAccessibilityContainer`) only enqueue events onto the UI loop;
 //! `Shell` builds incremental `accesskit::TreeUpdate` snapshots and validates
 //! incoming `ActionRequest`s on the UI thread.
-use super::*;
+use std::fmt;
+
 use ::accesskit::{
     Action as AxAction, ActionData, ActionRequest, Live, Node, NodeId as AxId, Rect,
     Role as AxRole, Toggled, TreeUpdate,
 };
-use std::fmt;
+
+use super::*;
 
 /// Protocol v1 bounds for crossing JNI / Swift accessibility boundaries.
 pub const ACCESSIBILITY_PROTOCOL_VERSION: u32 = 1;
@@ -626,7 +628,8 @@ impl AndroidAccessibilityHost {
     /// deactivation, or bounded v1 `ActionRequest` packets) and enqueue them
     /// onto the UI loop. Safe to call from any thread.
     pub fn drain_events(&self) {
-        use jni::{jni_sig, jni_str, objects::JByteArray};
+        use jni::objects::JByteArray;
+        use jni::{jni_sig, jni_str};
         let Some(handle) = self.handle.lock().ok().and_then(|g| g.clone()) else {
             return;
         };
@@ -670,7 +673,8 @@ impl MobileAccessibilityHost for AndroidAccessibilityHost {
     }
 
     fn update(&self, update: TreeUpdate) -> bool {
-        use jni::{jni_sig, jni_str, objects::JValue};
+        use jni::objects::JValue;
+        use jni::{jni_sig, jni_str};
         let Ok(packet) = encode_tree_update(&update) else {
             return false;
         };
@@ -688,7 +692,8 @@ impl MobileAccessibilityHost for AndroidAccessibilityHost {
     }
 
     fn set_focus(&self, focused: bool) {
-        use jni::{jni_sig, jni_str, objects::JValue};
+        use jni::objects::JValue;
+        use jni::{jni_sig, jni_str};
         let _ = self.call(|env, host| {
             env.call_method(
                 host,
@@ -701,7 +706,8 @@ impl MobileAccessibilityHost for AndroidAccessibilityHost {
     }
 
     fn set_window_bounds(&self, _outer: Rect, inner: Rect) {
-        use jni::{jni_sig, jni_str, objects::JValue};
+        use jni::objects::JValue;
+        use jni::{jni_sig, jni_str};
         let _ = self.call(|env, host| {
             env.call_method(
                 host,
@@ -732,8 +738,9 @@ impl MobileAccessibilityHost for AndroidAccessibilityHost {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use ::accesskit::{Affine, TreeId, TreeInfo};
+
+    use super::*;
 
     #[test]
     fn tree_update_protocol_encodes_bounds_flags_actions_and_omits_password_values() {
@@ -791,7 +798,8 @@ mod tests {
         let packet = encode_tree_update(&update).unwrap();
         let read_u32 = |off: usize| u32::from_be_bytes(packet[off..off + 4].try_into().unwrap());
         let read_f64 = |off: usize| f64::from_be_bytes(packet[off..off + 8].try_into().unwrap());
-        // Header (28) + Root node id(8)+role(2) = 38 -> flags at 38, transform at 28+18=46 (48 bytes).
+        // Header (28) + Root node id(8)+role(2) = 38 -> flags at 38, transform at 28+18=46 (48
+        // bytes).
         assert_ne!(read_u32(38) & FLAG_HAS_TRANSFORM, 0);
         assert_eq!(read_f64(46), 2.5);
         assert_eq!(read_f64(70), 2.5);

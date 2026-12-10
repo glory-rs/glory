@@ -1,6 +1,7 @@
-use super::*;
 use glory_html::view::{Attribute, Click, Field, Node as HtmlNode, Outlet, Template};
 use glory_web::view::{lazy, view as display};
+
+use super::*;
 const VALUE: Field = Field::new("value");
 const CLICK: Click = Click::new("click");
 const BODY: Outlet = Outlet::new("body");

@@ -1,12 +1,13 @@
 //! Host observations for an explicitly opted-in free tag editor.
-use super::super::dom::{Dom, Entry};
-use super::backend;
 use glory_render::{
     Error, Event, EventKind, KeyboardInput, MAX_TAG_INPUT_BYTES, MAX_TAG_PASTE_BYTES, NodeId,
     TagHostRejection, TagKey, TagSeparators, TagsCommand,
 };
 use wasm_bindgen::{JsCast, JsValue};
 use web_sys::{Element, KeyboardEvent, Node};
+
+use super::super::dom::{Dom, Entry};
+use super::backend;
 
 fn policy(element: &Element) -> Option<TagSeparators> {
     match element.get_attribute("data-gly-tags").as_deref() {

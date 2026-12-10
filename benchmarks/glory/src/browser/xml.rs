@@ -1,5 +1,6 @@
-use crate::model::Model;
 use glory::display::*;
+
+use crate::model::Model;
 pub fn view(model: Model) -> impl Widget {
     let row_model = model.clone();
     view! {

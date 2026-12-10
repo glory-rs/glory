@@ -1,7 +1,5 @@
-use glory_render::{
-    memory::{MAX_LAYERS, Memory, Subtree},
-    *,
-};
+use glory_render::memory::{MAX_LAYERS, Memory, Subtree};
+use glory_render::*;
 
 fn descriptor(index: usize) -> Descriptor {
     let mut node = Descriptor::new(Props::View);
@@ -18,7 +16,7 @@ fn descriptor(index: usize) -> Descriptor {
 }
 
 #[test]
-fn plan_layer_admission_uses_each_memorys_current_budget_after_retirement() {
+fn plan_layer_admission_uses_current_budget_after_retirement() {
     let runtime = RuntimeId::new();
     let mut ids = NodeIds::new(runtime);
     let mut full = Memory::new(runtime);

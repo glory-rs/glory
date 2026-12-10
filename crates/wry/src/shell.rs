@@ -2,24 +2,22 @@
 use crate::Renderer;
 mod assets;
 pub mod browser;
+use std::borrow::Cow;
+use std::collections::BTreeMap;
+use std::rc::Rc;
+use std::sync::Arc;
+use std::task::Waker;
+use std::time::{Duration, Instant};
+
 pub use assets::{AssetProvider, AssetSource, MAX_RANGE_BYTES};
 use glory_core::executor::Executor;
 use glory_ui::{App, Widget};
-use std::{
-    borrow::Cow,
-    collections::BTreeMap,
-    rc::Rc,
-    sync::Arc,
-    task::Waker,
-    time::{Duration, Instant},
-};
-use tao::{
-    event::{Event, WindowEvent},
-    event_loop::{ControlFlow, EventLoop, EventLoopBuilder},
-    platform::run_return::EventLoopExtRunReturn,
-    window::WindowBuilder,
-};
-use wry::{WebViewBuilder, http::Response};
+use tao::event::{Event, WindowEvent};
+use tao::event_loop::{ControlFlow, EventLoop, EventLoopBuilder};
+use tao::platform::run_return::EventLoopExtRunReturn;
+use tao::window::WindowBuilder;
+use wry::WebViewBuilder;
+use wry::http::Response;
 
 #[derive(Debug)]
 pub struct ShellError(pub String);
@@ -66,13 +64,10 @@ pub trait NativeLifecycle {
     }
     fn closed(&mut self, _window: &NativeWindow) {}
 }
+pub use tao::dpi::{LogicalSize, PhysicalPosition};
 #[cfg(target_os = "windows")]
 pub use tao::platform::windows::WindowExtWindows as NativeWindowExtWindows;
-pub use tao::window::Window as NativeWindow;
-pub use tao::{
-    dpi::{LogicalSize, PhysicalPosition},
-    window::Fullscreen,
-};
+pub use tao::window::{Fullscreen, Window as NativeWindow};
 pub struct Config {
     /// No tray, startup registration, updater, or platform hooks by default.
     pub native: Option<Box<dyn NativeLifecycle>>,
@@ -501,9 +496,11 @@ impl Shell {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use glory_render::Render;
     use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use glory_render::Render;
+
+    use super::*;
 
     #[test]
     fn turn_drains_bounded_ipc_batch_enabling_event_coalescing_and_resignals_remainder() {

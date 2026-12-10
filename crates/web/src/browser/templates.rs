@@ -1,16 +1,18 @@
 //! Document-owned, shallow native prototypes. No labels, classes, URLs, values,
 //! identities or other application data enter this bounded table.
-#[cfg(target_arch = "wasm32")]
-use super::super::backend;
-#[cfg(target_arch = "wasm32")]
-use glory_render::Error;
 use std::collections::BTreeMap;
 #[cfg(target_arch = "wasm32")]
 use std::{cell::RefCell, collections::HashMap};
+
+#[cfg(target_arch = "wasm32")]
+use glory_render::Error;
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::JsCast;
 #[cfg(target_arch = "wasm32")]
 use web_sys::{Document, Element};
+
+#[cfg(target_arch = "wasm32")]
+use super::super::backend;
 
 #[cfg(any(target_arch = "wasm32", test))]
 #[path = "create.rs"]

@@ -1,8 +1,9 @@
-use super::*;
 use glory_render::{
     CheckMode, FocusMode, Layer, LayerPlacement, MenuItemKind, MenuItemSemantics, Orientation,
     PopupKind, Role, SemanticId, Semantics,
 };
+
+use super::*;
 
 #[test]
 fn menu_stream_retains_intrinsic_roles_and_lowers_popup_layer_and_controlled_properties() {

@@ -1,5 +1,6 @@
-use super::*;
 use glory_render::{ProgressValue, Semantics};
+
+use super::*;
 #[test]
 fn real_accesskit_progress_is_read_only_numeric_or_indeterminate_with_text_alternative() {
     let app = WindowApp::new();

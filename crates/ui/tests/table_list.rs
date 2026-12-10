@@ -1,6 +1,8 @@
+use std::cell::Cell;
+use std::rc::Rc;
+
 use glory_render::{Props, Role, TableMetadata};
 use glory_ui::{App, list, text, view};
-use std::{cell::Cell, rc::Rc};
 
 #[test]
 fn virtual_table_rows_are_window_bounded_and_use_table_coordinates_without_list_metadata() {

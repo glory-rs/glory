@@ -1,5 +1,6 @@
-use super::*;
 use glory_render::{DragCapture, FocusMode, Semantics};
+
+use super::*;
 
 #[test]
 fn press_capture_policy_survives_semantic_patch_and_classic_end() {

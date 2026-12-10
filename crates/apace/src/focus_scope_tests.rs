@@ -1,7 +1,8 @@
-use super::focus_tests::{focus, key, settle};
-use super::*;
 use glory_render::{FocusMode, FocusScopeConfig, Semantics};
 use glory_ui::{button, input, view};
+
+use super::focus_tests::{focus, key, settle};
+use super::*;
 fn focused(app: &WindowApp) -> Option<NodeId> {
     let state = app.renderer.0.borrow();
     state

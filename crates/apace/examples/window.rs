@@ -1,7 +1,8 @@
 #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
 fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     use glory_apace::shell::{Shell, WindowApp, WindowAttributes};
-    use glory_ui::{events::activate, *};
+    use glory_ui::events::activate;
+    use glory_ui::*;
     let app = WindowApp::new();
     app.renderer()
         .set_css("body { font: 16px sans-serif } .app { padding:16px } button { padding:8px }");

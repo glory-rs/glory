@@ -1,7 +1,9 @@
 //! Paged live-identity storage. Payloads never move when the directory grows.
 //! Empty slots retain capacity, never values or a visited business key history.
+use std::collections::HashMap;
+use std::ops::Index;
+
 use crate::NodeId;
-use std::{collections::HashMap, ops::Index};
 
 const PAGE: usize = 32;
 // A sparse external identity must not allocate a directory up to u32::MAX.

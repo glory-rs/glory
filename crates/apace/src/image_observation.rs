@@ -1,7 +1,8 @@
 //! Image request-to-semantic revision mapping, captured at installation time.
-use super::*;
 use apace_dom::{ImageLoadStatus, ImageRequestId};
 use glory_render::ImageStatus;
+
+use super::*;
 
 #[derive(Clone, Copy)]
 pub(super) struct ImageObserver {

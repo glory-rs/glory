@@ -1,8 +1,10 @@
 //! Delegated context admission. Native callbacks only enqueue one finite request.
-use super::super::{backend, dom::Dom};
 use glory_render::{ContextPoint, ContextSource, Event, EventKind, KeyboardInput, NodeId};
 use wasm_bindgen::JsCast;
 use web_sys::{Element, KeyboardEvent};
+
+use super::super::backend;
+use super::super::dom::Dom;
 
 pub(super) fn receive(
     dom: &Dom,

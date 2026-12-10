@@ -1,22 +1,17 @@
 #![cfg(all(feature = "files", not(target_arch = "wasm32")))]
-use glory_apace::{
-    Config, Renderer,
-    files::{FilePicker, FileReader, Files, Reply, SelectedFile},
-};
+use std::cell::RefCell;
+use std::future::Future;
+use std::pin::Pin;
+use std::rc::Rc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::task::{Context, Poll, Waker};
+use std::time::Duration;
+
+use glory_apace::files::{FilePicker, FileReader, Files, Reply, SelectedFile};
+use glory_apace::{Config, Renderer};
 use glory_render::*;
 use glory_ui::{App, file};
-use std::{
-    cell::RefCell,
-    future::Future,
-    pin::Pin,
-    rc::Rc,
-    sync::{
-        Arc, Mutex,
-        atomic::{AtomicUsize, Ordering},
-    },
-    task::{Context, Poll, Waker},
-    time::Duration,
-};
 struct Gate<T> {
     result: Option<Result<T, FileRejection>>,
     waker: Option<Waker>,

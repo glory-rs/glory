@@ -1,8 +1,9 @@
 //! One bounded Plan host segment. Unsupported/input operations flush before
 //! falling back. The mapper confirms exactly the JS-completed semantic prefix.
-use super::*;
 use glory_html::{Mapper, PreparedOp};
 use glory_render::Mutation;
+
+use super::*;
 
 const NONE: u32 = u32::MAX;
 const MAX_RECORDS: usize = 4096;
@@ -262,7 +263,7 @@ impl Packet {
                     let entry = self.entry(dom, before)?;
                     match entry.boundary {
                         Boundary::Part(part) => self.target(&entry, part)?,
-                        Boundary::Range(_, _) => (self.object(entry.first().as_ref()), NONE),
+                        Boundary::Range(..) => (self.object(entry.first().as_ref()), NONE),
                     }
                 } else {
                     (NONE, NONE)

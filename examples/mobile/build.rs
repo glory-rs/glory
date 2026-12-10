@@ -1,5 +1,7 @@
 //! Application-owned UIKit scene bridge; no additional UI/reactive runtime.
-use std::{env, path::PathBuf, process::Command};
+use std::env;
+use std::path::PathBuf;
+use std::process::Command;
 
 fn xcrun(args: &[&str]) -> String {
     let output = Command::new("xcrun")

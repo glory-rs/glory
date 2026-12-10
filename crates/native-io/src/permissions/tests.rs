@@ -1,5 +1,7 @@
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+
 use super::*;
-use std::{cell::RefCell, collections::BTreeMap};
 
 #[derive(Default)]
 struct State {
@@ -316,7 +318,8 @@ fn close_from_a_native_poll_revokes_a_result_that_was_not_yet_delivered() {
 
 #[test]
 fn owner_retirement_drops_the_permission_future_and_never_runs_a_late_application_callback() {
-    use glory_core::{Runtime, executor::Executor};
+    use glory_core::Runtime;
+    use glory_core::executor::Executor;
     let executor = Rc::new(Executor::new(2));
     let runtime = Runtime::with_host(executor.clone());
     let owner = runtime.owner();

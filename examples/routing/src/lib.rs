@@ -1,8 +1,8 @@
-use glory::{
-    Widget,
-    routing::{self, Location, Params, RouteDef, RouteKey, RouteViews, RouterHandle, Routes},
-    ui::{input, text, view, widget},
+use glory::Widget;
+use glory::routing::{
+    self, Location, Params, RouteDef, RouteKey, RouteViews, RouterHandle, Routes,
 };
+use glory::ui::{input, text, view, widget};
 pub const ROOT: RouteKey<()> = RouteKey::new("root");
 pub const PAGE: RouteKey<Params> = RouteKey::new("page");
 pub const HOME: RouteKey<()> = RouteKey::new("home");
@@ -108,9 +108,11 @@ pub fn page(routes: Routes, router: RouterHandle) -> impl Widget {
 
 #[cfg(all(feature = "web", target_arch = "wasm32"))]
 mod browser {
-    use super::*;
     use std::cell::{Cell, RefCell};
+
     use wasm_bindgen::prelude::*;
+
+    use super::*;
     thread_local! {
         static APP:RefCell<Option<glory::web::routing::RoutingApp>>=const{RefCell::new(None)};
         static ASYNC_GUARD:Cell<bool>=const{Cell::new(false)};

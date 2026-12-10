@@ -1,10 +1,9 @@
 //! Small, identical-entry-point probes. Build exactly one use-* scenario at a time.
 #![cfg(target_arch = "wasm32")]
-use wasm_bindgen::prelude::*;
-
 #[cfg(feature = "base")]
 #[allow(unused_imports)] // Each probe compiles a different subset of the builders.
 use glory::prelude::*;
+use wasm_bindgen::prelude::*;
 #[cfg(feature = "base")]
 thread_local! {
     static APP: std::cell::RefCell<Option<glory::web::WebApp>> = const { std::cell::RefCell::new(None) };

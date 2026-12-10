@@ -1,5 +1,6 @@
-use super::*;
 use glory_render::{FocusMode, RichBlock, RichBlockKind, RichDocument, RichMarks, RichRun};
+
+use super::*;
 fn document(ready: bool) -> std::sync::Arc<RichDocument> {
     std::sync::Arc::new(
         RichDocument::new(vec![RichBlock {

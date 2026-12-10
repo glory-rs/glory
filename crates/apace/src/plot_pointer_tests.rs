@@ -1,9 +1,10 @@
 //! Actual engine protocol ingress, not OS pointer/device acceptance.
-use super::tests::{bounds_now, pointer, tick};
-use super::*;
 use glory_render::style::{Length, Style};
 use glory_render::{PlotPointer, PlotPointerDevice as Device, PlotPointerPhase as Phase};
 use glory_ui::view;
+
+use super::tests::{bounds_now, pointer, tick};
+use super::*;
 type Log = Rc<RefCell<Vec<(NodeId, PlotPointer)>>>;
 fn fixture() -> (WindowApp, NodeId, Log) {
     let mut app = WindowApp::new();

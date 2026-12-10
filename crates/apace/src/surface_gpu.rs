@@ -1,10 +1,12 @@
 //! Native Hybrid surface ownership. The upstream renderer drives native resume
 //! inline; retain its ready callback/complete_resume protocol rather than
 //! assuming that creating a renderer makes a surface active.
-use super::*;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+
 use anyrender::RenderContext;
 use anyrender_vello_hybrid::VelloHybridWindowRenderer;
-use std::panic::{AssertUnwindSafe, catch_unwind};
+
+use super::*;
 
 /// GPU renderer used by `shell`. No GPU instance is created until a nonzero
 /// window surface is resumed. GPU failures are reported; there is no CPU fallback.
@@ -211,10 +213,11 @@ impl WindowRenderer for GpuRenderer {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use wingy::raw_window_handle::{
         DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, WindowHandle as RawWindow,
     };
+
+    use super::*;
 
     struct NoSurface;
     impl HasWindowHandle for NoSurface {

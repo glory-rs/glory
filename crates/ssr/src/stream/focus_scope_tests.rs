@@ -1,5 +1,6 @@
-use super::*;
 use glory_render::{FocusMode, FocusScopeConfig, SemanticId, Semantics};
+
+use super::*;
 
 #[test]
 fn focus_scope_policy_fields_and_classic_start_end_share_the_current_format() {

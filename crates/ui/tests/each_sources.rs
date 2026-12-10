@@ -1,10 +1,9 @@
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+
 use glory_core::Vary;
 use glory_render::Props;
 use glory_ui::{App, Widget, each, text};
-use std::{
-    cell::{Cell, RefCell},
-    rc::Rc,
-};
 
 #[test]
 fn keyed_members_remain_non_clone_and_field_updates_do_not_reconcile_order() {

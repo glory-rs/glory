@@ -68,8 +68,10 @@ pub struct BufferStats {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
+    use std::rc::Rc;
+
     use super::*;
-    use std::{cell::Cell, rc::Rc};
 
     #[test]
     fn unwind_releases_payloads_but_returns_bounded_empty_storage() {

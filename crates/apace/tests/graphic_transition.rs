@@ -1,6 +1,7 @@
 #![cfg(all(not(target_arch = "wasm32"), feature = "raster"))]
 use glory_apace::{Config, Raster, Renderer};
-use glory_render::{style::*, *};
+use glory_render::style::*;
+use glory_render::*;
 use glory_ui::{App, graphic, view};
 fn drawing(y: f64) -> GraphicProps {
     GraphicProps {

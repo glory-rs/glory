@@ -1,10 +1,8 @@
 //! The native callback boundary: raw IPC is admitted before notifying Tao.
 //! Only a coalesced, body-free wake enters the platform event queue.
-use std::{
-    collections::VecDeque,
-    sync::{Arc, Mutex},
-    task::Wake,
-};
+use std::collections::VecDeque;
+use std::sync::{Arc, Mutex};
+use std::task::Wake;
 
 use crate::protocol::{MAX_INPUTS, MAX_IPC_BYTES, MAX_PENDING_BYTES};
 
@@ -163,14 +161,11 @@ impl Drop for Receiver {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Barrier;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::task::Waker;
+
     use super::*;
-    use std::{
-        sync::{
-            Barrier,
-            atomic::{AtomicUsize, Ordering},
-        },
-        task::Waker,
-    };
 
     fn inbox() -> (Sender, Receiver, Arc<AtomicUsize>) {
         let wakes = Arc::new(AtomicUsize::new(0));

@@ -1,7 +1,9 @@
-use glory_render::{memory::Memory, *};
-use glory_ui::{App, Widget, view};
 use std::cell::RefCell;
 use std::rc::Rc;
+
+use glory_render::memory::Memory;
+use glory_render::*;
+use glory_ui::{App, Widget, view};
 
 fn event(node: NodeId, phase: PlotPointerPhase) -> Event {
     Event::PlotPointer {

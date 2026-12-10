@@ -1,7 +1,8 @@
+use std::fmt::Write;
+
 use apace_traits::net::Url;
 use browser_persistence::HistoryEntry;
 use glory::html::escape;
-use std::fmt::Write;
 
 pub(crate) fn about(url: &Url, entries: &[HistoryEntry]) -> Option<(String, &'static str)> {
     if url.scheme() != "about" {

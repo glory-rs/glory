@@ -4,10 +4,12 @@ use std::rc::Rc;
 
 use glory_html::{Edit, EditKind, Kind, Op, Part, Property, Shape};
 use glory_render::{Error, Event, EventKind, Input, NodeId, Rect, ScrollAck};
-use wasm_bindgen::{JsCast, JsValue, prelude::wasm_bindgen};
+use wasm_bindgen::prelude::wasm_bindgen;
+use wasm_bindgen::{JsCast, JsValue};
 use web_sys::{Document, DocumentFragment, Element, HtmlElement, Node, ResizeObserver};
 
-use super::{backend, frame::Frame};
+use super::backend;
+use super::frame::Frame;
 
 #[path = "templates.rs"]
 mod templates;
