@@ -290,6 +290,12 @@ impl WindowApp {
             }
         }
         self.renderer.observe_resources(context.waker());
+        {
+            let mut state = self.renderer.0.borrow_mut();
+            if state.dom.doc.poll_subdocuments(Some(context.waker())) {
+                state.dom.invalidate();
+            }
+        }
         self.executor.observe(context.waker());
         self.executor.dirty();
         // Bound one event-loop turn, including a future that wakes itself.
@@ -402,7 +408,8 @@ impl Document for WindowApp {
             && (pointer_move_active
                 || state.drag.is_some()
                 || state.swipe.is_some()
-                || state.dom.doc.get_hover_node_id() != previous_hover)
+                || state.dom.doc.get_hover_node_id() != previous_hover
+                || previous_hover.is_some_and(|node| state.dom.doc.subdoc(node).is_some()))
         {
             state.dom.invalidate();
         }

@@ -9,7 +9,7 @@ import tomllib
 # Consumer repositories and peer-framework benchmarks are deliberately outside
 # the default build/audit boundary. Add maintained upstream workspaces explicitly.
 LIBRARY_MANIFESTS = (
-    "Cargo.toml", "tools/cli/Cargo.toml",
+    "Cargo.toml", "tools/cli/Cargo.toml", "apps/browser/Cargo.toml",
     "examples/counter/Cargo.toml", "examples/display-web/Cargo.toml",
     "examples/mobile/Cargo.toml", "examples/routing/Cargo.toml",
     "examples/semantic-web/Cargo.toml", "benchmarks/glory/Cargo.toml",

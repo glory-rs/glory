@@ -1,0 +1,21 @@
+.browser {
+    display: flex;
+    flex-direction: column;
+    width: 100vw;
+    height: 100vh;
+    font: 14px system-ui;
+    background: #edf1f6;
+    color: #202b3a;
+}
+.tabs, .toolbar, .tab { display: flex; align-items: center; gap: 4px; }
+.tabs, .toolbar, .suggestions { padding: 5px 8px; }
+.tabs { background: #d8e1ee; overflow-x: auto; }
+.tab { background: #e7eef7; border-radius: 6px; padding: 2px; flex-shrink: 0; }
+.selected { background: white; }
+.favicon { width: 16px; height: 16px; }
+.browser button { padding: 4px 8px; cursor: pointer; font: inherit; }
+.address { flex: 1; min-width: 60px; padding: 5px 8px; background: white; color: #202b3a; }
+.suggestions:empty { display: none; }
+.suggestions button { display: block; text-align: left; }
+.page { display: block; flex: 1; min-height: 0; min-width: 0; overflow: hidden; background: white; }
+.status { color: #526177; padding: 3px 8px; white-space: nowrap; overflow: hidden; }
