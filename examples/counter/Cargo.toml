@@ -27,6 +27,7 @@ default = []
 web = ["glory/web", "dep:wasm-bindgen", "dep:web-sys"]
 desktop = ["glory/apace-accesskit"]
 desktop-wry = ["glory/wry"]
+seven-guis = ["glory/apace-accesskit-cpu", "dep:futures-timer"]
 
 [package.metadata.glory.desktop]
 bin = "counter-desktop"
@@ -41,8 +42,16 @@ name = "counter-wry"
 path = "src/wry.rs"
 required-features = ["desktop-wry"]
 
+[[bin]]
+name = "seven-guis"
+path = "src/seven_guis/main.rs"
+required-features = ["seven-guis"]
+
 [dependencies]
 glory = { workspace = true }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+futures-timer = { version = "3", optional = true }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen = { workspace = true, optional = true }

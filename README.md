@@ -118,6 +118,10 @@ On macOS or a configured WSL host:
 ```
 
 On Windows, use `./examples/counter/bin/glory.ps1` with the same arguments.
+
+The [desktop browser](apps/browser/README.md) embeds Apace HTML pages in a
+Glory window. [Seven GUIs](examples/counter/README.md#seven-guis-on-apace) demonstrates
+native forms, drawing, and a spreadsheet.
 The launchers select the native tool target and inherit the caller's build paths; no global
 Glory CLI is required. First use resolves the private runner and installs the
 matching wasm-bindgen tool when needed.

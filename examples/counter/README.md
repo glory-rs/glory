@@ -115,3 +115,15 @@ The dedicated Playwright counter project verifies actual buttons, controlled
 input, Enter commits and reset. The CLI package also has a disposable-project
 browser acceptance driver for rebuild/error recovery. OS IME, screen-reader and
 other device acceptance follow the adapters' documented boundaries.
+## Seven GUIs on Apace
+
+Run the desktop gallery with `cargo run --features seven-guis --bin seven-guis`
+from this directory. It mounts the seven benchmark tasks on the CPU window
+backend. Click the circle canvas to draw or select a circle, then edit its
+radius. Cells supports arithmetic, references and ranges, with rows shown in
+pages.
+
+The gallery ports the native tasks from
+[Apace's Seven GUIs example](https://github.com/glory-rs/apace/tree/13d4397cd8f9abc9a2b6d4e7ca3cb85a9be24fea/examples/seven_guis).
+The reused cell expression parser retains its original copyright and is
+used under the upstream Apache-2.0 license.

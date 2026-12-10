@@ -1511,6 +1511,32 @@ impl Renderer {
     pub fn engine_id(&self, id: NodeId, part: Part) -> Result<EngineId, Error> {
         self.0.borrow().dom.range(id)?.part(part)
     }
+    /// Attach an application-owned Apace document to a mounted, empty View.
+    /// Replacing the document keeps the View and its Glory identity.
+    pub fn set_subdocument(
+        &self,
+        id: NodeId,
+        document: Option<Box<dyn apace_dom::Document>>,
+    ) -> Result<(), Error> {
+        let mut state = self.0.borrow_mut();
+        let node = state.mapper.tree().node(id)?;
+        if !matches!(node.descriptor.view().props, glory_render::Props::View)
+            || !node.children.is_empty()
+        {
+            return Err(Error::InvalidProps("a subdocument requires an empty View"));
+        }
+        let engine = state.dom.range(id)?.part(Part::Main)?;
+        if let Some(mut document) = document {
+            document
+                .inner_mut()
+                .set_shell_provider(state.dom.doc.shell_provider.clone());
+            state.dom.doc.mutate().set_sub_document(engine, document);
+        } else {
+            state.dom.doc.mutate().remove_sub_document(engine);
+        }
+        state.dom.invalidate();
+        Ok(())
+    }
     /// Request fresh layout/paint after an external engine resource or host
     /// invalidation. Does not poll tasks or enter application callbacks.
     pub fn invalidate(&self) {

@@ -77,6 +77,12 @@ jobs:
           }
       - name: Test active workspace, engines, Windows hosts and WASM
         run: ./scripts/check-semantic-ui.ps1 -Web -Window
+      - name: Test the Apace browser and Seven GUIs
+        run: |
+          cargo test --locked --manifest-path apps/browser/Cargo.toml --workspace
+          if ($LASTEXITCODE) { throw 'Native browser tests failed' }
+          cargo test --locked --manifest-path examples/counter/Cargo.toml --features seven-guis --bin seven-guis
+          if ($LASTEXITCODE) { throw 'Seven GUIs tests failed' }
       - name: Install browser driver and build streaming fixture
         run: |
           npm install --prefix ${{ github.workspace }}/target/verification/glory-semantic-ui/browser --no-save --package-lock=false playwright@1.64.1

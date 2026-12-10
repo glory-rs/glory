@@ -1,0 +1,31 @@
+[package]
+name = "glory-browser"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+license = "Apache-2.0"
+publish = false
+
+[workspace]
+resolver = "3"
+
+[features]
+default = ["cache", "cookies"]
+cache = ["apace-net/cache"]
+cookies = ["apace-net/cookies"]
+
+[dependencies]
+apace-dom = "=0.4.1"
+apace-html = "=0.4.1"
+apace-net = { version = "=0.4.1", features = ["http2"] }
+apace-traits = "=0.4.1"
+browser-persistence = { path = "persistence" }
+glory = { path = "../../crates/glory", features = ["apace-accesskit-cpu", "apace-raster", "apace-clipboard"] }
+image = { version = "0.25.10", default-features = false, features = ["ico", "jpeg", "png", "webp"] }
+nucleo = "0.5.0"
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time"] }
+usvg = "0.48.1"
+webbrowser = "1"
+
+[target.'cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))'.dependencies]
+rfd = "0.16"
