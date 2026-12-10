@@ -27,9 +27,9 @@ jobs:
       - name: Check out coordinated development engines
         shell: bash
         run: |
-          python scripts/checkout-apace.py
+          python scripts/checkout-engine.py apace
           if [ ! -d ../takia/.git ]; then git clone --filter=blob:none https://github.com/glory-rs/takia ../takia; fi
-          if [ ! -d ../wingy/.git ]; then git clone --filter=blob:none https://github.com/glory-rs/wingy ../wingy; fi
+          python scripts/checkout-engine.py wingy
       - name: Format current workspace and migrated examples
         run: |
           New-Item -ItemType Directory -Force $env:CARGO_TARGET_DIR,$env:TEMP | Out-Null

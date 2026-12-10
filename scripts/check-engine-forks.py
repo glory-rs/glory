@@ -113,7 +113,9 @@ def main():
         if local:
             directory = (root / fork["path"]).resolve()
             assert Path(output("git", "-C", str(directory), "rev-parse", "--show-toplevel")).resolve() == directory
-            run("git", "-C", str(directory), "merge-base", "--is-ancestor", fork["rev"], "HEAD")
+            checkout_rev = fork.get("checkout_rev", fork["rev"])
+            assert len(checkout_rev) == 40 and all(c in "0123456789abcdef" for c in checkout_rev)
+            run("git", "-C", str(directory), "merge-base", "--is-ancestor", checkout_rev, "HEAD")
         source = None if local else "registry+https://github.com/rust-lang/crates.io-index"
         for name in fork["packages"]:
             version = fork.get("versions", {}).get(name, fork["version"])

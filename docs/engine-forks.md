@@ -2,6 +2,7 @@
 
 当前开发源码使用 Apace 0.5.0。同级 Apace 源码检出须包含 `crates/`
 目录。Glory 的构建和质量检查使用 `docs/engine-forks.json` 中的确切提交。
+Wingy 的源码检出按 `checkout_rev` 固定到 `crates/` 布局，注册表来源仍按发布记录校验。
 Glory 发布流程使用 `apace-v0.5.0`，需要先发布 Apace 0.5.0 及其三个更名的支持包
 `apace-stylo-takia`、`apace-accesskit-adapter` 和 `apace-debug-timing`。
 

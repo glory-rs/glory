@@ -8,4 +8,4 @@ apace-paint = { path = "../apace/crates/paint" }
 apace-shell = { path = "../apace/crates/shell" }
 apace-traits = { path = "../apace/crates/traits" }
 apace-accesskit-adapter = { path = "../apace/crates/accesskit-adapter" }
-wingy = { path = "../wingy/wingy" }
+wingy = { path = "../wingy/crates/wingy" }

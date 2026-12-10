@@ -25,7 +25,7 @@
     {
       "name": "apace",
       "git": "https://github.com/glory-rs/apace",
-      "rev": "5ed2e904bc9659e48ff23efd6d8a159da02d9fa7",
+      "rev": "4e2eea4b16e19788e93d2e7f55f2329d1e69aecc",
       "upstream": "https://github.com/DioxusLabs/blitz",
       "upstream_rev": "631cf24bb2246fa9fe6066e436f1f4c821bcbc9a",
       "packages": [
@@ -237,7 +237,8 @@
       "path": "../wingy",
       "revisions": {
         "wingy-dpi": "e3570d50929af1a087e77146aa213fdfcbd9d5de"
-      }
+      },
+      "checkout_rev": "b1a6a3767712eb20d209bd78eff1c0e7ff2ac126"
     },
     {
       "name": "stylo",

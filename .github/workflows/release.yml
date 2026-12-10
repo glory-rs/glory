@@ -32,12 +32,12 @@ jobs:
         with:
           fetch-depth: 0
       - &engines
-        name: Check out exact published engine sources
+        name: Check out declared engine sources
         shell: bash
         run: |
           set -euo pipefail
           git clone --depth 1 --branch takia-v0.16.1 https://github.com/glory-rs/takia ../takia
-          git clone --depth 1 --branch wingy-v0.31.3 https://github.com/glory-rs/wingy ../wingy
+          python scripts/checkout-engine.py wingy
           git clone --depth 1 --branch apace-v0.5.0 https://github.com/glory-rs/apace ../apace
       - &python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
