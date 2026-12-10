@@ -182,9 +182,9 @@
       "upstream": "https://github.com/rust-windowing/winit",
       "upstream_rev": "72ee4afe613f9c1e2ca28c4be755fe2b639f2812",
       "rustc_tests": [
-        "wingy-android/src/event_loop_lifetime.rs",
-        "wingy-uikit/src/text_input_model.rs",
-        "wingy-android/src/text_input_model.rs"
+        "crates/android/src/event_loop_lifetime.rs",
+        "crates/uikit/src/text_input_model.rs",
+        "crates/android/src/text_input_model.rs"
       ],
       "tests": [
         "-p",
