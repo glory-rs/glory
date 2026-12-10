@@ -32,6 +32,8 @@ pub(crate) enum Command {
     Stop,
     Source,
     Screenshot,
+    #[cfg(feature = "scene-capture")]
+    CaptureScene,
     External,
     ResourceReady,
     Loaded(TabId, u64, Result<(String, String), String>),
@@ -294,6 +296,14 @@ impl Browser {
             Command::Screenshot => {
                 drop(state);
                 self.screenshot()?;
+                return Ok(());
+            }
+            #[cfg(feature = "scene-capture")]
+            Command::CaptureScene => {
+                drop(state);
+                if let Some(surface) = self.surface.get_untracked() {
+                    crate::capture::save_page_scene(&self.renderer, surface)?;
+                }
                 return Ok(());
             }
             Command::ResourceReady => {

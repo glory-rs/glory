@@ -10,6 +10,8 @@ use glory::ui::events::{activate, commit, value_changed};
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 
 mod browser;
+#[cfg(feature = "scene-capture")]
+mod capture;
 mod favicon;
 mod navigation;
 mod pages;
@@ -193,7 +195,9 @@ fn browser_window(
                 }),
                 button_command("Source", controls.clone(), || Command::Source),
                 button_command("Screenshot", controls.clone(), || Command::Screenshot),
-                button_command("Open externally", controls, || Command::External),
+                button_command("Open externally", controls.clone(), || Command::External),
+                #[cfg(feature = "scene-capture")]
+                button_command("Export scene", controls, || Command::CaptureScene),
             )),
             col()
                 .class("suggestions")
