@@ -29,7 +29,7 @@ android-native-activity = ["shell", "wingy/android-native-activity"]
 android-game-activity = ["shell", "wingy/android-game-activity", "apace-shell/android-game-activity"]
 android-native-activity-cpu = ["shell-cpu", "wingy/android-native-activity"]
 android-game-activity-cpu = ["shell-cpu", "wingy/android-game-activity", "apace-shell/android-game-activity"]
-accesskit-base = ["shell-base", "dep:accesskit", "dep:apace_accesskit", "dep:jni"]
+accesskit-base = ["shell-base", "dep:accesskit", "dep:apace-accesskit-adapter", "dep:jni"]
 accesskit = ["shell", "accesskit-base"]
 accesskit-cpu = ["shell-cpu", "accesskit-base"]
 
@@ -57,7 +57,7 @@ anyrender_vello_cpu = { workspace = true, optional = true }
 anyrender_vello_hybrid = { workspace = true, optional = true }
 
 [target.'cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))'.dependencies]
-apace_accesskit = { workspace = true, optional = true }
+apace-accesskit-adapter = { workspace = true, optional = true }
 cap-std = { workspace = true, optional = true }
 
 [target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]

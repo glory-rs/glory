@@ -30,7 +30,7 @@ jobs:
         shell: bash
         run: |
           if [ ! -d ../apace/.git ]; then
-            git clone --filter=blob:none --branch apace-v0.4.1 https://github.com/glory-rs/apace ../apace
+            git clone --filter=blob:none --branch apace-v0.5.0 https://github.com/glory-rs/apace ../apace
           fi
           if [ ! -d ../takia/.git ]; then
             git clone --filter=blob:none --branch takia-v0.16.1 https://github.com/glory-rs/takia ../takia

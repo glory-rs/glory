@@ -20,10 +20,10 @@ cookies = ["apace-net/cookies"]
 [dependencies]
 anyrender = { version = "=0.14.0", optional = true }
 anyrender_serialize = { version = "=0.8.0", optional = true }
-apace-dom = "=0.4.1"
-apace-html = "=0.4.1"
-apace-net = { version = "=0.4.1", features = ["http2"] }
-apace-traits = "=0.4.1"
+apace-dom = "=0.5.0"
+apace-html = "=0.5.0"
+apace-net = { version = "=0.5.0", features = ["http2"] }
+apace-traits = "=0.5.0"
 browser-persistence = { path = "persistence" }
 glory = { path = "../../crates/glory", features = ["apace-raster", "apace-clipboard"] }
 image = { version = "0.25.10", default-features = false, features = ["ico", "jpeg", "png", "webp"] }

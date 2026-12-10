@@ -1,5 +1,5 @@
 //! UI-thread platform ownership. Foreign-thread callbacks only enqueue messages.
-use apace_accesskit::{Adapter, EventHandler, WindowEvent as AxEvent};
+use apace_accesskit_adapter::{Adapter, EventHandler, WindowEvent as AxEvent};
 use wingy::raw_window_handle::HasWindowHandle;
 use wingy::window::Window;
 

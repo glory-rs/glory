@@ -25,7 +25,7 @@
     {
       "name": "apace",
       "git": "https://github.com/glory-rs/apace",
-      "rev": "13d4397cd8f9abc9a2b6d4e7ca3cb85a9be24fea",
+      "rev": "5ed2e904bc9659e48ff23efd6d8a159da02d9fa7",
       "upstream": "https://github.com/DioxusLabs/blitz",
       "upstream_rev": "631cf24bb2246fa9fe6066e436f1f4c821bcbc9a",
       "packages": [
@@ -33,9 +33,9 @@
         "apace-traits",
         "apace-paint",
         "apace-shell",
-        "stylo_takia",
-        "apace_debug_timer",
-        "apace_accesskit"
+        "apace-stylo-takia",
+        "apace-debug-timing",
+        "apace-accesskit-adapter"
       ],
       "tests": [
         "-p",
@@ -138,24 +138,21 @@
           "android-game-activity"
         ]
       ],
-      "version": "0.4.1",
+      "version": "0.5.0",
       "versions": {
-        "apace_debug_timer": "0.1.5",
-        "apace_accesskit": "0.2.4"
+        "apace-debug-timing": "0.1.5",
+        "apace-accesskit-adapter": "0.2.4"
       },
       "previous_release": {
-        "version": "0.4.0",
-        "rev": "38de803919aab577edaf04bb3126236718685d1c",
+        "version": "0.4.1",
+        "rev": "13d4397cd8f9abc9a2b6d4e7ca3cb85a9be24fea",
         "versions": {
           "apace_debug_timer": "0.1.5",
-          "apace_accesskit": "0.2.3"
+          "apace_accesskit": "0.2.4"
         }
       },
       "path": "../apace",
-      "source_notes": "The apace-v0.4.1 release uses Takia 0.16.1 and Wingy 0.31.3.",
-      "revisions": {
-        "apace_debug_timer": "38de803919aab577edaf04bb3126236718685d1c"
-      }
+      "source_notes": "Apace 0.5.0 moves its source crates to crates/ and publishes the three renamed support packages."
     },
     {
       "extra_tests": [
