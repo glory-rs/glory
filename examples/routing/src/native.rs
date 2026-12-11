@@ -18,7 +18,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         )
         .unwrap();
         *capture.borrow_mut() = Some(router.handle());
-        glory_routing_demo::page(routes, router.handle()).show_in(scope)
+        glory_routing_demo::page(scope, routes, router.handle()).show_in(scope)
     }))?;
     window.attach_router(handle.borrow_mut().take().unwrap())?;
     let mut shell = Shell::new()?;

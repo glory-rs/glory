@@ -13,6 +13,7 @@ mod serve;
 #[cfg(test)]
 mod test_support;
 mod wasm_opt;
+mod wasm_split;
 
 use std::path::Path;
 use std::process::ExitCode;

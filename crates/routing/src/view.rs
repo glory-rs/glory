@@ -9,7 +9,7 @@ use glory_ui::{Widget, each};
 
 use crate::{Error, Params, Result, RouteId, RouteKey, RouteParams, RouterHandle, Routes};
 
-type Factory = Rc<dyn Fn(RouteContext<Params>) -> Box<dyn Widget>>;
+type Factory = Rc<dyn Fn(RouteContext<Params>) -> Result<Box<dyn Widget>>>;
 type InstanceKey = Rc<dyn Fn(&Rc<dyn Any>) -> Result<String>>;
 #[derive(Default)]
 struct Views {
@@ -30,9 +30,16 @@ impl RouteViews {
         }
     }
     pub fn route<P: RouteParams, W: Widget>(
-        mut self,
+        self,
         key: RouteKey<P>,
         factory: impl Fn(RouteContext<P>) -> W + 'static,
+    ) -> Result<Self> {
+        self.try_route(key, move |ctx| Ok(factory(ctx)))
+    }
+    pub fn try_route<P: RouteParams, W: Widget>(
+        mut self,
+        key: RouteKey<P>,
+        factory: impl Fn(RouteContext<P>) -> Result<W> + 'static,
     ) -> Result<Self> {
         if !self.routes.contains(key) {
             return Err(Error::UnknownRoute(key.id.0.into()));
@@ -40,9 +47,10 @@ impl RouteViews {
         if self.views.factories.contains_key(&key.id) {
             return Err(Error::Definition("duplicate view".into()));
         }
-        self.views
-            .factories
-            .insert(key.id, Rc::new(move |ctx| Box::new(factory(ctx.cast()))));
+        self.views.factories.insert(
+            key.id,
+            Rc::new(move |ctx| Ok(Box::new(factory(ctx.cast())?))),
+        );
         Ok(self)
     }
     pub fn key_by<P: RouteParams>(
@@ -339,7 +347,7 @@ struct CheckedPage {
 }
 impl Widget for CheckedPage {
     fn build(&mut self, scope: &glory_ui::Scope) -> glory_ui::Result {
-        let mut widget = (self.factory)(self.context.clone());
+        let mut widget = (self.factory)(self.context.clone()).map_err(ui_error)?;
         widget.build(scope)?;
         if self
             .context

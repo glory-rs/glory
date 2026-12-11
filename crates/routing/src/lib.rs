@@ -28,8 +28,8 @@ pub use location::{Limits, Location, Query, Target};
 pub use params::{Params, RouteParams};
 pub use request::{RequestHistory, RequestLocation, RequestResolution};
 pub use router::{
-    Decision, GuardContext, GuardFuture, Navigation, NavigationKind, PreparedNavigation, Router,
-    RouterHandle, Snapshot,
+    Decision, GuardContext, GuardFuture, Navigation, NavigationKind, PreparationFuture,
+    PreparedNavigation, Router, RouterHandle, Snapshot,
 };
 #[cfg(feature = "widgets")]
 pub use view::{Outlet, RouteContext, RouteView, RouteViews};

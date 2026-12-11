@@ -450,3 +450,77 @@ fn weak_handle_guard_registration_validates_write_permission_and_revokes_prepare
         Err(Error::Gone)
     );
 }
+
+#[test]
+fn async_preparation_uses_the_final_guarded_branch_and_errors_before_history_commit() {
+    use std::future::Future;
+    use std::pin::pin;
+    use std::task::{Context, Poll, Waker};
+
+    const HOME: RouteKey<()> = RouteKey::new("home");
+    const REPORT: RouteKey<()> = RouteKey::new("report");
+    let runtime = Runtime::new();
+    let scope = runtime.scope();
+    let routes = Routes::builder()
+        .root(RouteDef::new(HOME, ""))
+        .root(RouteDef::new(REPORT, "report"))
+        .finish()
+        .unwrap();
+    let history = Rc::new(MemoryHistory::new(location("/")));
+    let router = Router::new(&scope, routes, history.clone()).unwrap();
+    router.async_guard(|ctx| {
+        Box::pin(async move {
+            Ok(match ctx.location.path() {
+                "/redirect" => Decision::Redirect(location("/report")),
+                "/blocked" => Decision::Block,
+                _ => Decision::Allow,
+            })
+        })
+    });
+    let handle = router.handle();
+    let attempts = Rc::new(Cell::new(0));
+    let count = attempts.clone();
+    let load_error = Error::ChunkLoad {
+        route: REPORT.id(),
+        message: "offline".into(),
+    };
+    let expected = load_error.clone();
+    handle
+        .async_preparation(move |plan| {
+            assert_eq!(plan.chain.last().unwrap().id, REPORT.id());
+            let count = count.clone();
+            let error = load_error.clone();
+            Some(Box::pin(async move {
+                let attempt = count.get();
+                count.set(attempt + 1);
+                if attempt == 0 { Err(error) } else { Ok(()) }
+            }))
+        })
+        .unwrap();
+
+    let mut cx = Context::from_waker(Waker::noop());
+    assert_eq!(handle.push(location("/report")), Err(Error::AsyncRequired));
+    assert_eq!(
+        pin!(handle.push_async(location("/blocked")))
+            .as_mut()
+            .poll(&mut cx),
+        Poll::Ready(Err(Error::Blocked)),
+    );
+    assert_eq!(attempts.get(), 0);
+    assert_eq!(
+        pin!(handle.push_async(location("/redirect")))
+            .as_mut()
+            .poll(&mut cx),
+        Poll::Ready(Err(expected)),
+    );
+    assert_eq!(history.current().unwrap().location, location("/"));
+    assert_eq!(handle.current().unwrap().revision, 0);
+    assert_eq!(
+        pin!(handle.push_async(location("/redirect")))
+            .as_mut()
+            .poll(&mut cx),
+        Poll::Ready(Ok(Navigation::Committed)),
+    );
+    assert_eq!(attempts.get(), 2);
+    assert_eq!(history.current().unwrap().location, location("/report"));
+}

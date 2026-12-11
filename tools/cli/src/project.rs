@@ -256,6 +256,9 @@ impl Project {
         if platform != Platform::Web && args.wasm_opt.is_some() {
             return Err("--wasm-opt is only supported for Web".into());
         }
+        if platform != Platform::Web && args.split {
+            return Err("--split is only supported for Web".into());
+        }
         if let Some(bin) = &args.bin {
             host.bin = Some(bin.clone());
         }
@@ -436,7 +439,7 @@ impl Project {
             "build_root": self.paths.root, "cargo_home": self.paths.cargo_home,
             "target_directory": self.paths.target, "temporary_directory": self.paths.temp,
             "wasm_bindgen_version": self.bindgen_version, "bindgen_override": bindgen,
-            "wasm_opt": wasm_opt, "wasm_opt_version": args.wasm_opt_version }),
+            "wasm_opt": wasm_opt, "wasm_opt_version": args.wasm_opt_version, "split": args.split }),
         )
     }
 
@@ -444,7 +447,7 @@ impl Project {
     pub fn build_command(&self, args: &Args) -> Command {
         let mut command = self.cargo();
         command.args([
-            "build",
+            if args.split { "rustc" } else { "build" },
             "--locked",
             "--message-format=json-render-diagnostics",
             "--target",
@@ -456,6 +459,14 @@ impl Project {
         }
         if self.platform == Platform::Web {
             command.arg("--lib");
+            if args.split {
+                command.args([
+                    "--",
+                    "--cfg=glory_wasm_split",
+                    "--check-cfg=cfg(glory_wasm_split)",
+                    "-Clink-arg=--emit-relocs",
+                ]);
+            }
         } else if let Some(bin) = &self.host.bin {
             command.arg("--bin").arg(bin);
         }

@@ -135,6 +135,7 @@ jobs:
           if ($LASTEXITCODE) { throw 'Routing SSR fixture failed' }
           node examples/routing/browser.cjs > ${{ github.workspace }}/target/verification/glory-semantic-ui/browser-validation/routing.json
           if ($LASTEXITCODE) { throw 'Routing browser acceptance failed' }
+          ./examples/routing/check-split.ps1 -Report "${{ github.workspace }}/target/verification/glory-semantic-ui/browser-validation/routing-split.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

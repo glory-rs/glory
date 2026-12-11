@@ -1,9 +1,11 @@
 //! Browser History and scoped raw-anchor navigation. No matching or rendering
 //! lives here: all decisions use glory-routing and the existing Widget host.
+mod chunks;
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::rc::Rc;
 
+pub use chunks::{RouteChunk, RouteChunks};
 use glory_routing::{
     Entry, EntryKey, Error, History, Location, Result, RouterHandle, ScrollMemory, Traversal,
 };
@@ -80,10 +82,7 @@ impl BrowserHistory {
         Ok(provider)
     }
     pub fn location(&self) -> Result<Location> {
-        url_location(
-            &self.window,
-            &self.window.location().href().map_err(failure)?,
-        )
+        current_location(&self.window)
     }
     fn key(&self) -> Result<EntryKey> {
         let sequence = self
@@ -368,7 +367,7 @@ impl Driver {
         }
         let inputs = std::mem::take(&mut *self.queue.borrow_mut());
         for input in inputs {
-            if self.router.has_async_guards().unwrap_or(false) {
+            if self.router.requires_async_navigation().unwrap_or(false) {
                 let router = self.router.clone();
                 let errors = self.errors.clone();
                 let entry = self.provider.current();
@@ -684,10 +683,15 @@ fn mount_window(root: &Element) -> Result<Window> {
     Ok(window)
 }
 
+fn current_location(window: &Window) -> Result<Location> {
+    url_location(window, &window.location().href().map_err(failure)?)
+}
+
 fn build_routed_widget<W: glory_ui::Widget>(
     routes: glory_routing::Routes,
     history: Rc<AdoptingHistory>,
     captured: Rc<RefCell<Option<RouterHandle>>>,
+    mut chunks: Option<RouteChunks>,
     factory: impl FnOnce(&glory_ui::Scope, RouterHandle) -> W + 'static,
 ) -> impl glory_ui::Widget {
     let mut factory = Some(factory);
@@ -695,6 +699,11 @@ fn build_routed_widget<W: glory_ui::Widget>(
         let router = glory_routing::Router::new(scope, routes.clone(), history.clone())
             .map_err(|error| glory_render::Error::Backend(error.to_string()))?;
         let handle = router.handle();
+        if let Some(chunks) = chunks.take() {
+            chunks
+                .install(&handle)
+                .map_err(|error| glory_render::Error::Backend(error.to_string()))?;
+        }
         *captured.borrow_mut() = Some(handle.clone());
         factory.take().ok_or(glory_ui::Error::Gone)?(scope, handle).show_in(scope)
     })
@@ -734,12 +743,52 @@ pub fn launch_with<W: glory_ui::Widget>(
 ) -> Result<RoutingApp> {
     let window = mount_window(&root)?;
     let provider = Rc::new(BrowserHistory::new(window)?);
+    launch_routed(root, routes, provider, None, factory, on_error)
+}
+
+/// Preload the current branch before mounting. Later navigations prepare
+/// their chunks in the same Router and mount into the same application Runtime.
+pub async fn launch_lazy_with<W: glory_ui::Widget>(
+    root: Element,
+    chunks: RouteChunks,
+    factory: impl FnOnce(&glory_ui::Scope, RouterHandle) -> W + 'static,
+    on_error: impl Fn(Error) + 'static,
+) -> Result<RoutingApp> {
+    let window = mount_window(&root)?;
+    loop {
+        let location = current_location(&window)?;
+        let prepared = chunks.preload(&location).await;
+        if current_location(&window)? == location {
+            prepared?;
+            break;
+        }
+    }
+    check_window_available(&window)?;
+    let provider = Rc::new(BrowserHistory::new(window)?);
+    launch_routed(
+        root,
+        chunks.routes.clone(),
+        provider,
+        Some(chunks),
+        factory,
+        on_error,
+    )
+}
+
+fn launch_routed<W: glory_ui::Widget>(
+    root: Element,
+    routes: glory_routing::Routes,
+    provider: Rc<BrowserHistory>,
+    chunks: Option<RouteChunks>,
+    factory: impl FnOnce(&glory_ui::Scope, RouterHandle) -> W + 'static,
+    on_error: impl Fn(Error) + 'static,
+) -> Result<RoutingApp> {
     let adopting = Rc::new(AdoptingHistory {
         provider: provider.clone(),
         initial: RefCell::new(None),
     });
     let captured = Rc::new(RefCell::new(None));
-    let widget = build_routed_widget(routes, adopting.clone(), captured.clone(), factory);
+    let widget = build_routed_widget(routes, adopting.clone(), captured.clone(), chunks, factory);
     let app =
         crate::launch(root.clone(), widget).map_err(|error| Error::History(error.to_string()))?;
     finish_mount(app, root, provider, adopting, captured, false, on_error)
@@ -771,6 +820,7 @@ fn hydrate_routed_with_window<W: glory_ui::Widget>(
     root: Element,
     routes: glory_routing::Routes,
     initial: Location,
+    chunks: Option<RouteChunks>,
     factory: impl FnOnce(&glory_ui::Scope, RouterHandle) -> W + 'static,
     on_error: impl Fn(Error) + 'static,
 ) -> std::result::Result<RoutingApp, RoutingHydrationError> {
@@ -784,7 +834,7 @@ fn hydrate_routed_with_window<W: glory_ui::Widget>(
         })),
     });
     let captured = Rc::new(RefCell::new(None));
-    let widget = build_routed_widget(routes, adopting.clone(), captured.clone(), factory);
+    let widget = build_routed_widget(routes, adopting.clone(), captured.clone(), chunks, factory);
     let app = crate::hydrate(root.clone(), widget)?;
     Ok(finish_mount(
         app, root, provider, adopting, captured, true, on_error,
@@ -802,14 +852,40 @@ pub fn hydrate_with<W: glory_ui::Widget>(
 ) -> Result<RoutingApp> {
     let initial = bootstrap.validate(&routes, codec_schema)?;
     let window = mount_window(&root)?;
-    hydrate_routed_with_window(window, root, routes, initial, factory, on_error).map_err(|error| {
-        match error {
+    hydrate_routed_with_window(window, root, routes, initial, None, factory, on_error).map_err(
+        |error| match error {
             RoutingHydrationError::Routing(error) => error,
             RoutingHydrationError::Hydration(_) => Error::HydrationMismatch,
             #[cfg(feature = "resources")]
             RoutingHydrationError::Resources(_) => Error::HydrationMismatch,
-        }
-    })
+        },
+    )
+}
+
+/// Load the server branch before adopting its DOM. A chunk error leaves the
+/// server markup and bootstrap available for a later hydration attempt.
+#[cfg(feature = "hydrate")]
+pub async fn hydrate_lazy_with<W: glory_ui::Widget>(
+    root: Element,
+    chunks: RouteChunks,
+    bootstrap: &glory_routing::Bootstrap,
+    codec_schema: &str,
+    factory: impl FnOnce(&glory_ui::Scope, RouterHandle) -> W + 'static,
+    on_error: impl Fn(Error) + 'static,
+) -> std::result::Result<RoutingApp, RoutingHydrationError> {
+    let initial = bootstrap.validate(&chunks.routes, codec_schema)?;
+    let window = mount_window(&root)?;
+    chunks.preload(&initial).await?;
+    check_window_available(&window)?;
+    hydrate_routed_with_window(
+        window,
+        root,
+        chunks.routes.clone(),
+        initial,
+        Some(chunks),
+        factory,
+        on_error,
+    )
 }
 
 /// Restore explicit [`glory_resource::Resources`] and adopt the server-rendered routed view.
@@ -841,6 +917,7 @@ pub fn hydrate_resources_with<W: glory_ui::Widget>(
         root,
         routes,
         initial,
+        None,
         move |scope, router| factory(scope, router, &widget_resources),
         on_error,
     )?;

@@ -94,8 +94,8 @@ result callback receives completion, refusal, supersession or execution errors;
 retiring the supplied Owner or releasing the Link handler cancels pending work
 without a reply. A missing/limited Host returns `Error::Execution` to the callback
 before guards or history run. Use a mounted Widget's Scope for this lifetime.
-The synchronous `routing::link(router, location, on_result)` helper remains
-available and returns `AsyncRequired` when asynchronous guards are installed.
+The synchronous `routing::link(router, location, on_result)` helper returns
+`AsyncRequired` when asynchronous navigation preparation or guards are installed.
 Raw anchors opt in with data-glory-route. Modifier clicks,
 downloads, external links and links outside mount base keep browser behavior.
 Third-party direct pushState/replaceState calls need BrowserLease::notify_location.
@@ -113,6 +113,30 @@ formats can use an application History implementation. Dropping the lease remove
 listeners and restores scrollRestoration. Already-observed browser traversal is
 not cancellable: blocked targets display an error/fallback state at that address;
 the provider never guesses an opposite-direction history jump.
+
+### Lazy Web routes
+
+Create `web::routing::RouteChunks` with the application's `Routes`, then call
+`chunks.route(KEY, load)` with a fallible async function that returns a reusable
+page factory. In the normal view registration, use `RouteViews::try_route` and
+call the loaded factory through `chunk.get()?` under the mounted Widget's
+existing Scope. The application can pass existing reactive handles into that
+factory. The chunk cache holds code for the lifetime of the routed app.
+
+Initialize the main Wasm first. Call `launch_lazy_with` for CSR or
+`hydrate_lazy_with` with the SSR bootstrap. The latter prepares the server
+branch before adopting its DOM, so a download failure leaves it available for
+retry. The original synchronous launch and hydration functions remain
+available for eager apps. The [routing example](../../examples/routing) shows
+both entry points with the same page factory on the server and client.
+
+After redirects and guards, lazy navigation loads the final branch before
+committing. Nested chunks load in parallel. `link_with` and opted-in raw
+anchors use this path automatically. Use `push_async` or `replace_async` for
+programmatic navigation in lazy apps. An application-initiated load error
+keeps the previous URL and view. Observed browser traversal uses the router's
+fallback at the address already selected by the browser; `revalidate_async`
+can retry it. A superseded load cannot commit the earlier navigation.
 
 ## Native and other renderers
 
@@ -164,6 +188,6 @@ The schema identity is a consistency check, not an authentication MAC.
 
 Route Widgets can use the existing SSR/resource/stream hosts. Dedicated stream
 bootstrap/End integration, async request guard helpers, Routable derive, parallel
-named outlets, page caches, prefetch, code splitting, enhanced GET forms and head
+named outlets, page caches, automatic prefetch, enhanced GET forms and head
 management are not included. The [architecture report](../../docs/routing-architecture-2026-10-30.md)
 records this broader roadmap; this README describes the implemented API.

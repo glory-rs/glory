@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Glory routing</title>
+</head>
+<body>
+    <main id="app"></main>
+    <script type="module">
+        import init, * as demo from '/glory_routing_demo.js';
+
+        await init();
+        if (demo.start_split) await demo.start_split();
+    </script>
+</body>
+</html>

@@ -1,11 +1,12 @@
-use glory::Widget;
 use glory::routing::{
-    self, Location, Params, RouteDef, RouteKey, RouteViews, RouterHandle, Routes,
+    self, Location, Params, RouteContext, RouteDef, RouteKey, RouteViews, RouterHandle, Routes,
 };
 use glory::ui::{input, text, view, widget};
+use glory::{Cage, Widget};
 pub const ROOT: RouteKey<()> = RouteKey::new("root");
 pub const PAGE: RouteKey<Params> = RouteKey::new("page");
 pub const HOME: RouteKey<()> = RouteKey::new("home");
+pub const REPORT: RouteKey<()> = RouteKey::new("report");
 
 fn navigation_result(result: routing::Result<routing::Navigation>) {
     #[cfg(all(feature = "web", target_arch = "wasm32"))]
@@ -18,14 +19,26 @@ pub fn routes() -> Routes {
         .root(
             RouteDef::layout(ROOT, "")
                 .child(RouteDef::new(HOME, ""))
-                .child(RouteDef::new(PAGE, "page/:id")),
+                .child(RouteDef::new(PAGE, "page/:id"))
+                .child(RouteDef::new(REPORT, "report")),
         )
         .finish()
         .unwrap()
 }
-pub fn page(routes: Routes, router: RouterHandle) -> impl Widget {
+#[cfg(not(all(feature = "web", target_arch = "wasm32", glory_wasm_split)))]
+pub fn page(scope: &glory::ui::Scope, routes: Routes, router: RouterHandle) -> routing::RouteView {
+    page_with_report(scope, routes, router, |ctx, count| Ok(report(ctx, count)))
+}
+
+fn page_with_report(
+    scope: &glory::ui::Scope,
+    routes: Routes,
+    router: RouterHandle,
+    report_factory: impl Fn(RouteContext<()>, Cage<u32>) -> routing::Result<Box<dyn Widget>> + 'static,
+) -> routing::RouteView {
+    let count = scope.cage(0);
     RouteViews::new(routes)
-        .route(ROOT, |ctx| {
+        .route(ROOT, move |ctx| {
             widget(move |scope| {
                 let router = ctx.router();
                 view()
@@ -33,6 +46,25 @@ pub fn page(routes: Routes, router: RouterHandle) -> impl Widget {
                     .fill((
                         text().content("Routing demo"),
                         input().class("shell-editor").value("initial"),
+                        text()
+                            .class("report-count")
+                            .content(scope.bond(move || count.get().to_string())),
+                        routing::link_with(
+                            scope,
+                            router.clone(),
+                            Location::parse("/").unwrap(),
+                            navigation_result,
+                        )
+                        .unwrap()
+                        .label("Home"),
+                        routing::link_with(
+                            scope,
+                            router.clone(),
+                            Location::parse("/report").unwrap(),
+                            navigation_result,
+                        )
+                        .unwrap()
+                        .label("Report"),
                         routing::link_with(
                             scope,
                             router.clone(),
@@ -92,6 +124,8 @@ pub fn page(routes: Routes, router: RouterHandle) -> impl Widget {
             })
         })
         .unwrap()
+        .try_route(REPORT, move |ctx| report_factory(ctx, count))
+        .unwrap()
         .fallback(|router| {
             widget(move |scope| {
                 text()
@@ -106,10 +140,25 @@ pub fn page(routes: Routes, router: RouterHandle) -> impl Widget {
         .unwrap()
 }
 
+fn report(_: RouteContext<()>, count: Cage<u32>) -> Box<dyn Widget> {
+    use glory::ui::markdown::markdown_preview;
+    use glory::ui::{button, events};
+    Box::new(view().class("report").fill((
+        markdown_preview(
+            "# Monthly report\n\n| Quarter | Result |\n| --- | --- |\n| Q1 | **On track** |\n\n- [x] Reviewed",
+        ),
+        button().label("Acknowledge report").on(events::activate, move |_| {
+            count.revise(|value| *value += 1);
+        }),
+    )))
+}
+
 #[cfg(all(feature = "web", target_arch = "wasm32"))]
 mod browser {
     use std::cell::{Cell, RefCell};
 
+    #[cfg(glory_wasm_split)]
+    use glory::web::routing::{RouteChunks, hydrate_lazy_with, launch_lazy_with};
     use wasm_bindgen::prelude::*;
 
     use super::*;
@@ -173,6 +222,7 @@ mod browser {
     pub fn link_results() -> String {
         LINK_RESULTS.with_borrow(|results| results.join("\n"))
     }
+    #[cfg(not(glory_wasm_split))]
     #[wasm_bindgen(start)]
     pub fn start() -> Result<(), JsValue> {
         let document = web_sys::window().unwrap().document().unwrap();
@@ -189,18 +239,57 @@ mod browser {
                 routes,
                 &seed,
                 "demo-v1",
-                move |_, router| page(views, router),
+                move |scope, router| page(scope, views, router),
                 on_error,
             )
         } else {
             glory::web::routing::launch_with(
                 root,
                 routes,
-                move |_, router| page(views, router),
+                move |scope, router| page(scope, views, router),
                 on_error,
             )
         }
         .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        APP.with(|slot| *slot.borrow_mut() = Some(app));
+        Ok(())
+    }
+    #[cfg(glory_wasm_split)]
+    type ReportFactory = fn(RouteContext<()>, Cage<u32>) -> Box<dyn Widget>;
+
+    #[cfg(glory_wasm_split)]
+    #[wasm_split_helpers::wasm_split(report, fallible)]
+    fn load_report() -> Result<ReportFactory, wasm_split_helpers::SplitLoaderError> {
+        Ok(report)
+    }
+
+    #[cfg(glory_wasm_split)]
+    #[wasm_bindgen]
+    pub async fn start_split() -> Result<(), JsValue> {
+        let document = web_sys::window().unwrap().document().unwrap();
+        let root = document.get_element_by_id("app").unwrap();
+        let routes = routes();
+        let mut chunks = RouteChunks::new(routes.clone());
+        let as_js = |error: &dyn std::fmt::Display| JsValue::from_str(&error.to_string());
+        let chunk = chunks
+            .route(REPORT, load_report)
+            .map_err(|error| as_js(&error))?;
+        let factory = move |scope: &glory::ui::Scope, router| {
+            page_with_report(scope, routes, router, move |ctx, count| {
+                Ok(chunk.get()?(ctx, count))
+            })
+        };
+        let on_error = |error| record_link_result(Err(error));
+        let app = if let Some(seed) = document.get_element_by_id("route-seed") {
+            let seed = glory::web::routing::read_bootstrap(&seed).map_err(|error| as_js(&error))?;
+            hydrate_lazy_with(root, chunks, &seed, "demo-v1", factory, on_error)
+                .await
+                .map_err(|error| as_js(&error))?
+        } else {
+            launch_lazy_with(root, chunks, factory, on_error)
+                .await
+                .map_err(|error| as_js(&error))?
+        };
         APP.with(|slot| *slot.borrow_mut() = Some(app));
         Ok(())
     }
