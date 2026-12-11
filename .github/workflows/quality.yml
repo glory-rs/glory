@@ -25,11 +25,11 @@ jobs:
       - name: Check out pinned engine releases
         shell: bash
         run: |
-          python scripts/ci/checkout-engine.py apace
+          python scripts/ci/checkout_engine.py apace
           if [ ! -d ../takia/.git ]; then
             git clone --filter=blob:none --branch takia-v0.16.1 https://github.com/glory-rs/takia ../takia
           fi
-          python scripts/ci/checkout-engine.py wingy
+          python scripts/ci/checkout_engine.py wingy
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: '3.13'
@@ -65,11 +65,11 @@ jobs:
       - name: Check out pinned engine releases
         shell: bash
         run: |
-          python scripts/ci/checkout-engine.py apace
+          python scripts/ci/checkout_engine.py apace
           if [ ! -d ../takia/.git ]; then
             git clone --filter=blob:none --branch takia-v0.16.1 https://github.com/glory-rs/takia ../takia
           fi
-          python scripts/ci/checkout-engine.py wingy
+          python scripts/ci/checkout_engine.py wingy
       - name: Verify Rust 1.99 workspace and independent CLI
         run: |
           New-Item -ItemType Directory -Force $env:CARGO_TARGET_DIR,$env:TEMP | Out-Null
@@ -94,11 +94,11 @@ jobs:
       - name: Check out pinned engine releases
         shell: bash
         run: |
-          python scripts/ci/checkout-engine.py apace
+          python scripts/ci/checkout_engine.py apace
           if [ ! -d ../takia/.git ]; then
             git clone --filter=blob:none --branch takia-v0.16.1 https://github.com/glory-rs/takia ../takia
           fi
-          python scripts/ci/checkout-engine.py wingy
+          python scripts/ci/checkout_engine.py wingy
       - name: Prepare isolated remote runner storage
         run: |
           export CARGO_HOME="$RUNNER_TEMP/glory-quality/cargo"
@@ -131,10 +131,10 @@ jobs:
       - name: Check out pinned engine releases
         shell: bash
         run: |
-          python scripts/ci/checkout-engine.py apace
+          python scripts/ci/checkout_engine.py apace
           if [ ! -d ../takia/.git ]; then
             git clone --filter=blob:none --branch takia-v0.16.1 https://github.com/glory-rs/takia ../takia
           fi
-          python scripts/ci/checkout-engine.py wingy
+          python scripts/ci/checkout_engine.py wingy
       - name: Full prepared Apple host gate
         run: sh scripts/check-semantic-apple.sh --forks

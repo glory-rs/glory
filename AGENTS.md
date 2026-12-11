@@ -1005,7 +1005,7 @@ HTML test modules were removed; current UI/SSR/Web suites cover semantic
 behavior, not the retired wire.
 For native transport acceptance, run the independent example binary
 `cargo run --manifest-path examples/semantic-web/Cargo.toml --bin stream_fixture`
-then `python scripts/native/check-semantic-stream.py` (localhost:8789). This fixture
+then `python scripts/web/check-semantic-stream.py` (localhost:8789). This fixture
 streams NDJSON frames, observes socket disconnect and checks a paused TCP reader
 on /pressure. The same binary serves progressive HTML at /page, /reverse and
 the bootstrap/WASM assets from target/verification/glory-semantic-ui/web-demo.

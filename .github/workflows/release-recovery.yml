@@ -64,7 +64,11 @@ jobs:
             $expected = $engine.rev
             if ($engine.checkout_rev) {
               $expected = $engine.checkout_rev
-              python product/scripts/ci/checkout-engine.py $name
+              $checkout = 'product/scripts/ci/checkout_engine.py'
+              if (-not (Test-Path -LiteralPath $checkout)) {
+                $checkout = 'product/scripts/checkout-engine.py'
+              }
+              python $checkout $name
               if ($LASTEXITCODE) { throw "Could not check out the frozen $name build source" }
             } else {
               git check-ref-format "refs/tags/$tag"
