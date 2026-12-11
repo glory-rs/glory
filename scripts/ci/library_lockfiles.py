@@ -19,7 +19,7 @@ LIBRARY_MANIFESTS = (
 
 
 def ensure_library_lockfiles(root=None, manifests=None):
-    root = Path(root or Path(__file__).resolve().parents[1]).resolve()
+    root = Path(root or Path(__file__).resolve().parents[2]).resolve()
     configured = os.environ.get("CARGO_TARGET_DIR")
     target = Path(configured).resolve() if configured else None
     pass  # Build paths follow the caller configuration.

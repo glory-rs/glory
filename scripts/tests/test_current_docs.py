@@ -2,12 +2,14 @@
 from pathlib import Path
 import unittest
 
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ci"))
 from doc_build_policy import CURRENT_GUIDES, validate_build_guidance
 
 
 class BuildGuidanceTests(unittest.TestCase):
     def test_current_guides_follow_the_caller_and_metadata(self):
-        root = Path(__file__).resolve().parents[1]
+        root = Path(__file__).resolve().parents[2]
         for relative in CURRENT_GUIDES:
             with self.subTest(guide=relative):
                 validate_build_guidance((root / relative).read_text(encoding="utf-8"), relative)

@@ -3,7 +3,7 @@ param(
     [Parameter(Mandatory)][string]$BuildRoot,
     [Parameter(Mandatory)][string]$Bindgen
 )
-. "$PSScriptRoot/../../scripts/local-build-paths.ps1"
+. "$PSScriptRoot/../../scripts/ci/local-build-paths.ps1"
 
 $ErrorActionPreference = 'Stop'
 foreach ($path in @($SourceRoot, $BuildRoot)) {

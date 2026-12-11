@@ -6,7 +6,7 @@ by examples/semantic-web/stream-acceptance.js.
 """
 from pathlib import Path as _BuildPath
 import sys as _build_sys
-_build_sys.path.insert(0, str(_BuildPath(__file__).resolve().parents[1] / "scripts"))
+_build_sys.path.insert(0, str(_BuildPath(__file__).resolve().parents[1] / "ci"))
 from local_build_paths import local_build_path
 import sys
 if sys.platform == "win32":
@@ -64,7 +64,7 @@ assert "ready second" in frames[2][0]["body"]
 assert frames[1][1] - frames[0][1] >= 60, frames
 assert frames[2][1] - frames[0][1] >= 350, frames
 terminal = json.loads(frames[-1][0]["body"])
-source = Path(__file__).resolve().parents[1] / "crates/html/src/lib.rs"
+source = Path(__file__).resolve().parents[2] / "crates/html/src/lib.rs"
 version = re.search(r"pub const FORMAT_VERSION: u32 = (\d+);", source.read_text(encoding="utf-8"))
 assert version, "HTML format version missing"
 assert terminal["html_version"] == int(version.group(1))

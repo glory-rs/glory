@@ -212,7 +212,7 @@ shared same-tick query delivery. Actual Sapid FileInput/FileAttachment and
 FileButton consumers run across all four themes, including reading, explicit
 preview, removal, cancellation/refusal and cleanup.
 
-Reproduce with the approved environment from `scripts/apple-env.sh`:
+Reproduce with the approved environment from `scripts/apple/apple-env.sh`:
 
 ```sh
 cargo test --locked --workspace --all-features

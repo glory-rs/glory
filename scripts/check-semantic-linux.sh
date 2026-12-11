@@ -18,8 +18,8 @@ glory_target=$(cargo metadata --no-deps --format-version 1 | python3 -c 'import 
 glory_build_root=${GLORY_BUILD_ROOT:-$glory_target}
 glory_artifacts=$(realpath -m "${GLORY_ARTIFACT_DIR:-$glory_build_root/verification/linux}")
 mkdir -p "$glory_artifacts"
-python3 scripts/library_lockfiles.py
-python3 scripts/check-native-renderers.py
+python3 scripts/ci/library_lockfiles.py
+python3 scripts/native/check-native-renderers.py
 cargo metadata --no-deps --format-version 1 > "$glory_artifacts/metadata-linux.json"
 python3 -c 'import json,sys; print("Verified target:",json.load(open(sys.argv[1]))["target_directory"])' "$glory_artifacts/metadata-linux.json"
 python3 scripts/check-engine-forks.py --test

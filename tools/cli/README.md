@@ -110,7 +110,7 @@ The package is not yet published. With Cargo home, target and temporary paths
 set under the project-local verification directory, the bootstrap example can configure an application:
 
 ```powershell
-python scripts/library_lockfiles.py
+python scripts/ci/library_lockfiles.py
 cargo run --locked --manifest-path tools/cli/Cargo.toml --example bootstrap -- init --manifest-path examples/counter/Cargo.toml --cli-path tools/cli
 ```
 
@@ -286,7 +286,7 @@ actual target directory, preserving the caller's Cargo/cache/temp environment.
 Then run:
 
 ```powershell
-python scripts/library_lockfiles.py
+python scripts/ci/library_lockfiles.py
 cargo fmt --manifest-path tools/cli/Cargo.toml -- --check
 cargo test --locked --manifest-path tools/cli/Cargo.toml
 cargo clippy --locked --manifest-path tools/cli/Cargo.toml --all-targets -- -D warnings
@@ -332,7 +332,7 @@ verifies its ad-hoc signature, then hashes and atomically publishes the package.
 Application assets are explicit; locate them relative to the bundle's Resources
 folder rather than relying on Finder's working directory.
 
-For Developer ID distribution, `scripts/sign-macos.sh APP IDENTITY NOTARY_PROFILE`
+For Developer ID distribution, `scripts/apple/sign-macos.sh APP IDENTITY NOTARY_PROFILE`
 uses an explicitly supplied identity and an existing notarytool keychain profile.
 It enables hardened runtime/timestamping, submits the ZIP, requires Accepted,
 staples and verifies the ticket, runs Gatekeeper assessment and refreshes the

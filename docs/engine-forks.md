@@ -23,7 +23,7 @@ Stylo 使用上游注册表 `stylo` 0.23.0 和 `selectors` 0.42.0；
 原始版权、许可证和第三方来源保留，无 vendor 或全局 Cargo patch。
 
 所有库、示例和基准的 Cargo.lock 均不纳入 Git；website 独立保留锁文件。
-设置 Cargo 构建环境后运行 `python scripts/library_lockfiles.py`，首次生成缺失的锁，
+设置 Cargo 构建环境后运行 `python scripts/ci/library_lockfiles.py`，首次生成缺失的锁，
 后续 `--locked` 检查复用该解析。构建遵循调用者环境和项目配置；不重定向 Cargo home、target 或临时目录，也不使用或重建已停用的 D:/BuildCache。产物目录以所属 workspace 的 cargo metadata 返回值为准。
 实际窗口、IME、无障碍和设备验收仍是独立门禁，不能用编译或模型测试代替。
 

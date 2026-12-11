@@ -2,7 +2,7 @@ param(
     [Parameter(Mandatory=$true)][string]$Driver,
     [string]$BuildRoot = "$PSScriptRoot/../../../target/verification/glory-cli-native-acceptance"
 )
-. "$PSScriptRoot/../../../scripts/local-build-paths.ps1"
+. "$PSScriptRoot/../../../scripts/ci/local-build-paths.ps1"
 
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false

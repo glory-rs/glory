@@ -1,4 +1,4 @@
-const { localBuildPath } = require("../../scripts/local-build-paths.cjs");
+const { localBuildPath } = require("../../scripts/ci/local-build-paths.cjs");
 // Supplemental ordered, per-node identity checks, separate from all timings.
 const {chromium}=require('../../tests/playwright/node_modules/playwright');
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');

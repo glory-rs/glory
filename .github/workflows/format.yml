@@ -27,9 +27,9 @@ jobs:
       - name: Check out coordinated development engines
         shell: bash
         run: |
-          python scripts/checkout-engine.py apace
+          python scripts/ci/checkout_engine.py apace
           if [ ! -d ../takia/.git ]; then git clone --filter=blob:none https://github.com/glory-rs/takia ../takia; fi
-          python scripts/checkout-engine.py wingy
+          python scripts/ci/checkout_engine.py wingy
       - name: Format current workspace and migrated examples
         run: |
           New-Item -ItemType Directory -Force $env:CARGO_TARGET_DIR,$env:TEMP | Out-Null
@@ -39,7 +39,7 @@ jobs:
           if ($LASTEXITCODE -or [IO.Path]::GetFullPath($meta.target_directory) -ne [IO.Path]::GetFullPath($env:CARGO_TARGET_DIR)) { throw 'Unexpected Cargo target' }
           cargo +nightly fmt -- --check
           if ($LASTEXITCODE) { throw 'Workspace formatting failed' }
-          python -m unittest discover -s scripts -p test_library_lockfiles.py
+          python -m unittest discover -s scripts/tests -p test_library_lockfiles.py
           if ($LASTEXITCODE) { throw 'Upstream dependency boundary failed' }
           foreach ($manifest in @('apps/browser/Cargo.toml','tools/cli/Cargo.toml','examples/counter/Cargo.toml','examples/display-web/Cargo.toml','examples/semantic-web/Cargo.toml','examples/routing/Cargo.toml','examples/mobile/Cargo.toml','benchmarks/glory/Cargo.toml','benchmarks/role-patches/Cargo.toml','benchmarks/wasm-size/Cargo.toml','benchmarks/scenarios/glory/Cargo.toml')) {
             $packages = if ($manifest -eq 'apps/browser/Cargo.toml') { @('--package','glory-browser','--package','browser-persistence') } else { @() }

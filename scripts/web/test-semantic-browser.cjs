@@ -1,4 +1,4 @@
-const { localBuildPath } = require("./local-build-paths.cjs");
+const { localBuildPath } = require("../ci/local-build-paths.cjs");
 // Run the actual browser suites in an owned Chrome process, on isolated ports.
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),assert=require('node:assert/strict'),crypto=require('node:crypto');
 const args=process.argv.slice(2),option=(key,fallback)=>args.includes(key)?args[args.indexOf(key)+1]:fallback;
@@ -7,8 +7,8 @@ fs.mkdirSync(out,{recursive:false});
 fs.mkdirSync(path.join(out,'driver-source'));
 fs.copyFileSync(__filename,path.join(out,'driver-source','test-semantic-browser.cjs'));
 const base=option('--base','http://127.0.0.1:8792'),stream=option('--stream','http://127.0.0.1:8793');
-const source=path.resolve(option('--source',path.resolve(__dirname,'../examples/semantic-web')));
-const {chromium}=require(option('--playwright','../tests/playwright/node_modules/playwright'));
+const source=path.resolve(option('--source',path.resolve(__dirname,'../../examples/semantic-web')));
+const {chromium}=require(option('--playwright','../../tests/playwright/node_modules/playwright'));
 (async()=>{
  const browser=await chromium.launch({headless:true,executablePath:option('--browser','C:/Program Files/Google/Chrome/Application/chrome.exe'),downloadsPath:path.join(out,'downloads')});
  const context=await browser.newContext(),host=await context.newPage(),results=[];

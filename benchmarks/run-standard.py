@@ -1,6 +1,6 @@
 """Freeze and run the sibling js-framework-benchmark's enabled default suite.
 
-Build first with scripts/build-js-framework-benchmark.ps1 and peer npm build-prod
+Build first with scripts/web/build-js-framework-benchmark.ps1 and peer npm build-prod
 commands. The upstream server must already be serving port 8080. This runner
 does not change upstream timings, throttles, samples, or benchmark definitions.
 """

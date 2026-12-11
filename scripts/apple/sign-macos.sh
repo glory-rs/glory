@@ -1,8 +1,8 @@
 #!/bin/sh
 # Explicit release credentials are owned by the application, never inferred.
 set -eu
-repo=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
-. "$repo/scripts/apple-env.sh"
+repo=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
+. "$repo/scripts/apple/apple-env.sh"
 [ "$#" = 3 ] || { echo 'Usage: sign-macos.sh APP DEVELOPER_ID_IDENTITY NOTARY_KEYCHAIN_PROFILE' >&2; exit 1; }
 app=$(python3 - "$1" <<'PY'
 import pathlib,sys

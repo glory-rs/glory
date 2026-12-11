@@ -15,7 +15,7 @@ graph; it cannot preserve a working update job for that graph.
 
 Runtime version updates therefore require a coordinated maintainer PR with the
 declared sibling checkouts available. Update the relevant manifest constraints,
-run `python scripts/library_lockfiles.py` to prepare locks for the explicit
+run `python scripts/ci/library_lockfiles.py` to prepare locks for the explicit
 maintained-workspace list, and run the semantic/quality gates before merging.
 Engine source/version changes must also update and verify `docs/engine-forks.json`
 with `python scripts/check-engine-forks.py --test`. Do not replace development
@@ -24,7 +24,7 @@ repositories to upstream checks.
 
 Security auditing remains enabled for the runtime and every maintained workspace:
 `quality.yml` checks out the sibling engines, resolves all eleven workspaces in
-`scripts/library_lockfiles.py`, and runs `scripts/check-dependencies.py` with pinned
+`scripts/ci/library_lockfiles.py`, and runs `scripts/check-dependencies.py` with pinned
 `cargo-audit`. This gate runs through semantic CI on PRs/main pushes and on the
 weekly quality schedule. It uploads the generated locks and audit evidence.
 Narrowing Dependabot version-update PRs does not exclude any of those workspaces

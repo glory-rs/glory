@@ -8,6 +8,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tomllib
+sys.path.insert(0, str(Path(__file__).resolve().parent / "ci"))
 from library_lockfiles import ensure_library_lockfiles
 
 

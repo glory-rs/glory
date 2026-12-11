@@ -3,7 +3,7 @@ from pathlib import Path
 import tomllib
 import unittest
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 
 class GitConsumerTests(unittest.TestCase):
     def test_engine_paths_are_local_patches_not_library_dependencies(self):

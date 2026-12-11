@@ -4,7 +4,7 @@ set -eu
 [ "$(uname -s)" = Darwin ] || { echo 'iOS requires a macOS host with Xcode; Windows cross-checks are not iOS acceptance.' >&2; exit 1; }
 project=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 repo=$(CDPATH= cd -- "$project/../.." && pwd)
-. "$repo/scripts/apple-env.sh"
+. "$repo/scripts/apple/apple-env.sh"
 target=${GLORY_IOS_TARGET:-aarch64-apple-ios-sim}
 case "$target" in
     aarch64-apple-ios-sim|x86_64-apple-ios) sdk=iphonesimulator; platform=iPhoneSimulator ;;
@@ -66,7 +66,7 @@ if [ "$sdk" = iphoneos ]; then
     # Provisioning is supplied by the application owner. Validate its identity,
     # expiry and application entitlement before using it for a device signature.
     security cms -D -i "$GLORY_PROVISION_PROFILE" > "$stage/profile.plist"
-    python3 "$repo/scripts/apple-provision.py" "$stage/profile.plist" rs.glory.counter "$stage/entitlements.plist"
+    python3 "$repo/scripts/apple/apple-provision.py" "$stage/profile.plist" rs.glory.counter "$stage/entitlements.plist"
     cp "$GLORY_PROVISION_PROFILE" "$app/embedded.mobileprovision"
     codesign --force --sign "$GLORY_SIGN_IDENTITY" --entitlements "$stage/entitlements.plist" "$app"
 else
@@ -81,7 +81,7 @@ if [ "$sdk" = iphoneos ]; then
     ditto "$stage/package/GloryCounter.app" "$stage/ipa/Payload/GloryCounter.app"
     (cd "$stage/ipa" && ditto -c -k --keepParent Payload "$stage/package/GloryCounter.ipa")
 fi
-python3 "$repo/scripts/apple-manifest.py" "$stage/package" "$target" "$profile"
+python3 "$repo/scripts/apple/apple-manifest.py" "$stage/package" "$target" "$profile"
 # Publish the app, optional IPA and matching hashes as one directory. A failed
 # signing/archive/hash step leaves the previous complete package untouched.
 if [ -e "$package" ]; then mv "$package" "$stage/previous"; fi

@@ -1,9 +1,9 @@
 #!/bin/sh
 set -eu
 repo=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
-. "$repo/scripts/apple-env.sh"
+. "$repo/scripts/apple/apple-env.sh"
 cd "$repo"
-python3 scripts/library_lockfiles.py
+python3 scripts/ci/library_lockfiles.py
 cargo metadata --locked --no-deps --format-version 1 > "$GLORY_BUILD_ROOT/metadata.json"
 python3 - "$GLORY_BUILD_ROOT/metadata.json" <<'PY'
 import json,os,pathlib,sys
@@ -28,7 +28,7 @@ for mode in "$@"; do
     case "$mode" in
         --window) GLORY_MACOS_WINDOW=1 cargo test --locked -p glory-apace --features shell,accesskit --test macos_window ;;
         --wry) GLORY_WRY_WINDOW=1 cargo test --locked -p glory-wry --all-features --test window ;;
-        --clipboard) sh scripts/check-macos-clipboard.sh ;;
+        --clipboard) sh scripts/apple/check-macos-clipboard.sh ;;
         --ios) GLORY_BUILD_ROOT="$GLORY_BUILD_ROOT/ios" sh examples/mobile/build-ios.sh ;;
         --forks) "${GLORY_PYTHON:-python3}" scripts/check-engine-forks.py --test ;;
         *) echo "Unknown check: $mode" >&2; exit 1 ;;

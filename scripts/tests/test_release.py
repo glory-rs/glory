@@ -1,7 +1,7 @@
 """Publication retry tests; no network, credentials or registry mutations."""
 from pathlib import Path as _BuildPath
 import sys as _build_sys
-_build_sys.path.insert(0, str(_BuildPath(__file__).resolve().parents[1] / "scripts"))
+_build_sys.path.insert(0, str(_BuildPath(__file__).resolve().parents[1] / "ci"))
 from local_build_paths import local_build_path
 import contextlib
 import importlib.util
@@ -16,7 +16,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import MagicMock, patch
 
-spec = importlib.util.spec_from_file_location('publisher', Path(__file__).with_name('release.py'))
+spec = importlib.util.spec_from_file_location('publisher', Path(__file__).resolve().parents[1] / 'release.py')
 publisher = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(publisher)
 

@@ -30,7 +30,7 @@ The `counter` project targets the migrated semantic counter. Start it with
 that example's README for the matching wasm-bindgen CLI), then set `GLORY_COUNTER_URL` to
 `http://127.0.0.1:8790`. The dedicated counter CI workflow builds its current WASM
 entry and runs this project. The broader semantic browser acceptance suite is
-in `examples/semantic-web`, driven by `scripts/test-semantic-browser.cjs`.
+in `examples/semantic-web`, driven by `scripts/web/test-semantic-browser.cjs`.
 
 Environment variables:
 

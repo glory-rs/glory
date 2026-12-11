@@ -1,4 +1,4 @@
-const { localBuildPath } = require("../../scripts/local-build-paths.cjs");
+const { localBuildPath } = require("../../scripts/ci/local-build-paths.cjs");
 // Node 22+, wasm-bindgen 0.2.130, Binaryen npm 132.0.0. No npm deps in the repos.
 'use strict';
 const fs = require('node:fs');

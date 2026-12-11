@@ -10,7 +10,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("engine", choices=("apace", "wingy"))
     name = parser.parse_args().engine
-    root = Path(__file__).resolve().parents[1]
+    root = Path(__file__).resolve().parents[2]
     checkout = root.parent / name
     if (checkout / ".git").exists():
         return

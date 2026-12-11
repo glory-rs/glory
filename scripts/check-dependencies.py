@@ -6,6 +6,7 @@ from pathlib import Path
 import subprocess
 import sys
 import shutil
+sys.path.insert(0, str(Path(__file__).resolve().parent / "ci"))
 from library_lockfiles import LIBRARY_MANIFESTS, ensure_library_lockfiles
 
 ROOT = Path(__file__).resolve().parents[1]

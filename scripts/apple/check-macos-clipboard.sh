@@ -1,9 +1,9 @@
 #!/bin/sh
 set -eu
-repo=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
-. "$repo/scripts/apple-env.sh"
+repo=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
+. "$repo/scripts/apple/apple-env.sh"
 cd "$repo"
-python3 scripts/library_lockfiles.py
+python3 scripts/ci/library_lockfiles.py
 cargo test --locked -p glory-apace --features clipboard --lib --no-run --message-format=json > "$GLORY_BUILD_ROOT/clipboard-test-build.jsonl"
 binary=$(python3 - "$GLORY_BUILD_ROOT/clipboard-test-build.jsonl" <<'PY'
 import json,sys
@@ -14,5 +14,5 @@ print(bins[0])
 PY
 )
 xcrun swiftc -module-cache-path "$GLORY_BUILD_ROOT/SwiftHostModules" \
-    scripts/macos-clipboard-guard.swift -o "$GLORY_BUILD_ROOT/clipboard-guard"
+    scripts/apple/macos-clipboard-guard.swift -o "$GLORY_BUILD_ROOT/clipboard-guard"
 "$GLORY_BUILD_ROOT/clipboard-guard" "$binary"

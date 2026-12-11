@@ -1,7 +1,7 @@
 """Build isolation: consumer workspaces must never enter upstream defaults."""
 from pathlib import Path as _BuildPath
 import sys as _build_sys
-_build_sys.path.insert(0, str(_BuildPath(__file__).resolve().parents[1] / "scripts"))
+_build_sys.path.insert(0, str(_BuildPath(__file__).resolve().parents[1] / "ci"))
 from local_build_paths import local_build_path
 import json
 import os
@@ -65,7 +65,7 @@ class LockfileScopeTests(unittest.TestCase):
 
 class RepositoryBoundaryTests(unittest.TestCase):
     def test_every_declared_path_dependency_is_owned_or_a_declared_engine(self):
-        root = Path(__file__).resolve().parents[1]
+        root = Path(__file__).resolve().parents[2]
         engines = json.loads((root / "docs/engine-forks.json").read_text())["forks"]
         allowed = [root, *((root / engine["path"]).resolve() for engine in engines if engine.get("path"))]
         manifests = subprocess.check_output(["git", "ls-files", "*Cargo.toml"], cwd=root, text=True).splitlines()

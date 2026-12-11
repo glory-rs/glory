@@ -37,7 +37,7 @@ jobs:
         run: |
           set -euo pipefail
           git clone --depth 1 --branch takia-v0.16.1 https://github.com/glory-rs/takia ../takia
-          python scripts/checkout-engine.py wingy
+          python scripts/ci/checkout_engine.py wingy
           git clone --depth 1 --branch apace-v0.5.0 https://github.com/glory-rs/apace ../apace
       - &python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0

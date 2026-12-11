@@ -1,5 +1,5 @@
 param([string]$BuildRoot="$PSScriptRoot/../../target/verification/glory-portfolio-20261025",[Parameter(Mandatory=$true)][string]$SourceRoot)
-. "$PSScriptRoot/../../scripts/local-build-paths.ps1"
+. "$PSScriptRoot/../../scripts/ci/local-build-paths.ps1"
 
 $ErrorActionPreference='Stop'
 $BuildRoot=[IO.Path]::GetFullPath($BuildRoot); $SourceRoot=[IO.Path]::GetFullPath($SourceRoot)

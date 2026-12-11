@@ -1,4 +1,4 @@
-const { localBuildPath } = require("../scripts/local-build-paths.cjs");
+const { localBuildPath } = require("../scripts/ci/local-build-paths.cjs");
 // Compare independently built Glory revisions with the unchanged rows harness.
 // Example: node benchmarks/bulk-compare.cjs --base http://127.0.0.1:8791 --out target/verification/glory-bulk-optimization/round
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');

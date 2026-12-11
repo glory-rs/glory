@@ -3,7 +3,7 @@
 set -eu
 repo=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 export GLORY_BUILD_ROOT=${GLORY_BUILD_ROOT:-/Volumes/Data/Caches/glory/android}
-. "$repo/scripts/apple-env.sh"
+. "$repo/scripts/apple/apple-env.sh"
 export ANDROID_HOME=${ANDROID_HOME:-$GLORY_BUILD_ROOT/sdk}
 export ANDROID_NDK_HOME=${ANDROID_NDK_HOME:-$ANDROID_HOME/ndk/android-ndk-r27d}
 export JAVA_HOME=${JAVA_HOME:-/Applications/Android Studio.app/Contents/jbr/Contents/Home}
