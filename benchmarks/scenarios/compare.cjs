@@ -1,4 +1,4 @@
-const { localBuildPath } = require("../../scripts/local-build-paths.cjs");
+const { localBuildPath } = require("../../scripts/ci/local-build-paths.cjs");
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),crypto=require('node:crypto');
 const {chromium}=require('../../tests/playwright/node_modules/playwright');
 const args=process.argv.slice(2),option=(key,fallback)=>args.includes(key)?args[args.indexOf(key)+1]:fallback;

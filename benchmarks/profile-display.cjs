@@ -1,4 +1,4 @@
-const { localBuildPath } = require("../scripts/local-build-paths.cjs");
+const { localBuildPath } = require("../scripts/ci/local-build-paths.cjs");
 // Diagnostic CPU/trace samples, kept separate from uninstrumented timing runs.
 const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
 const {chromium}=require('playwright');

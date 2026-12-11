@@ -1,14 +1,14 @@
 """Check real downstream compiler diagnostics, including a renamed facade dependency."""
 from pathlib import Path as _BuildPath
 import sys as _build_sys
-_build_sys.path.insert(0, str(_BuildPath(__file__).resolve().parents[1] / "scripts"))
+_build_sys.path.insert(0, str(_BuildPath(__file__).resolve().parents[1] / "ci"))
 from local_build_paths import local_build_path
 import json
 import os
 from pathlib import Path
 import subprocess
 
-repo = Path(__file__).resolve().parent.parent
+repo = Path(__file__).resolve().parents[2]
 root = Path(os.environ.get("GLORY_DSL_BUILD_ROOT", local_build_path('glory-dsl-20261028'))).resolve()
 project = root / "diagnostics-project"
 (project / "src").mkdir(parents=True, exist_ok=True)

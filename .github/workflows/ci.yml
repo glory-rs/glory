@@ -29,11 +29,11 @@ jobs:
       - name: Check out pinned engine releases
         shell: bash
         run: |
-          python scripts/checkout-engine.py apace
+          python scripts/ci/checkout-engine.py apace
           if [ ! -d ../takia/.git ]; then
             git clone --filter=blob:none --branch takia-v0.16.1 https://github.com/glory-rs/takia ../takia
           fi
-          python scripts/checkout-engine.py wingy
+          python scripts/ci/checkout-engine.py wingy
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
@@ -49,7 +49,7 @@ jobs:
           if ($LASTEXITCODE) { throw 'Nightly rustfmt installation failed' }
           rustup default 1.99.0
           if ($LASTEXITCODE) { throw 'Rust selection failed' }
-          python scripts/library_lockfiles.py
+          python scripts/ci/library_lockfiles.py
           if ($LASTEXITCODE) { throw 'Library dependency resolution failed' }
           $meta = cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json
           if ($LASTEXITCODE -or [IO.Path]::GetFullPath($meta.target_directory) -ne [IO.Path]::GetFullPath($env:CARGO_TARGET_DIR)) { throw 'Unexpected Cargo target' }
@@ -58,7 +58,7 @@ jobs:
           '${{ github.workspace }}/target/verification/glory-semantic-ui/tools/bin' >> $env:GITHUB_PATH
       - name: Validate release tooling and plan
         run: |
-          python -m unittest discover -s scripts -p 'test_*.py'
+          python -m unittest discover -s scripts/tests -p 'test_*.py'
           if ($LASTEXITCODE) { throw 'Release tooling tests failed' }
       - name: Validate publication sources on release tags
         if: startsWith(github.ref, 'refs/tags/v')
@@ -102,7 +102,7 @@ jobs:
               }
               if (-not $ready) { throw "Fixture did not start: $url" }
             }
-            node scripts/test-semantic-browser.cjs --out ${{ github.workspace }}/target/verification/glory-semantic-ui/browser-validation --playwright ${{ github.workspace }}/target/verification/glory-semantic-ui/browser/node_modules/playwright
+            node scripts/web/test-semantic-browser.cjs --out ${{ github.workspace }}/target/verification/glory-semantic-ui/browser-validation --playwright ${{ github.workspace }}/target/verification/glory-semantic-ui/browser/node_modules/playwright
             if ($LASTEXITCODE) { throw 'Browser acceptance failed' }
           }
           finally {
@@ -116,12 +116,12 @@ jobs:
           if ($LASTEXITCODE -or ($client -match '^glory-ssr ') -or -not ($client -match '^glory-web ')) { throw 'Invalid stream-client dependencies' }
           $server = cargo tree --locked -p glory --no-default-features --features stream-server -e normal --prefix none
           if ($LASTEXITCODE -or ($server -match '^glory-web ') -or -not ($server -match '^glory-ssr ')) { throw 'Invalid stream-server dependencies' }
-          ./scripts/build-mixed-stream.ps1 -Verify -BuildRoot "${{ github.workspace }}/target/verification/glory-semantic-ui"
+          ./scripts/web/build-mixed-stream.ps1 -Verify -BuildRoot "${{ github.workspace }}/target/verification/glory-semantic-ui"
       - name: Mixed display island admission boundary
         env:
           GLORY_ISLAND_COUNTS: '64'
           GLORY_PLAYWRIGHT: ${{ github.workspace }}/target/verification/glory-semantic-ui/browser/node_modules/playwright
-        run: ./scripts/build-island-readiness.ps1 -Verify -BuildRoot "${{ github.workspace }}/target/verification/glory-semantic-ui"
+        run: ./scripts/web/build-island-readiness.ps1 -Verify -BuildRoot "${{ github.workspace }}/target/verification/glory-semantic-ui"
       - name: Portable routing browser acceptance
         run: |
           $env:GLORY_PLAYWRIGHT = '${{ github.workspace }}/target/verification/glory-semantic-ui/browser/node_modules/playwright'

@@ -1,4 +1,4 @@
-const { localBuildPath } = require("../scripts/local-build-paths.cjs");
+const { localBuildPath } = require("../scripts/ci/local-build-paths.cjs");
 // Compare independently built Plan batch variants with the unchanged rows
 // harness. Per-operation timing stays in the page; CPU counters cover a round.
 'use strict';

@@ -1,4 +1,4 @@
-const { localBuildPath } = require("../../scripts/local-build-paths.cjs");
+const { localBuildPath } = require("../../scripts/ci/local-build-paths.cjs");
 'use strict';
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), assert = require('node:assert/strict');
 const { chromium } = require(process.env.GLORY_PLAYWRIGHT || path.resolve(__dirname, '../../tests/playwright/node_modules/playwright'));

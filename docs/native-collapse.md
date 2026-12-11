@@ -88,7 +88,7 @@ provenance script:
 
 ```sh
 export GLORY_BUILD_ROOT=/Volumes/Data/Caches/glory/apple
-. scripts/apple-env.sh
+. scripts/apple/apple-env.sh
 cargo test --locked -p glory-blitz --all-features --test collapse --test translation
 cargo test --locked -p glory-blitz --no-default-features --test collapse
 cargo test --locked --manifest-path ../sapid/examples/native/Cargo.toml --test collapse_motion

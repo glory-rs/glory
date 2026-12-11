@@ -1,4 +1,4 @@
-const { localBuildPath } = require("../scripts/local-build-paths.cjs");
+const { localBuildPath } = require("../scripts/ci/local-build-paths.cjs");
 'use strict';
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http');
 const assert = require('node:assert/strict'), crypto = require('node:crypto'), vm = require('node:vm');

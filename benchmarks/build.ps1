@@ -7,7 +7,7 @@ param(
  [switch]$Handwritten,
  [switch]$Probes
 )
-. "$PSScriptRoot/../scripts/local-build-paths.ps1"
+. "$PSScriptRoot/../scripts/ci/local-build-paths.ps1"
 
 $ErrorActionPreference='Stop'
 $BuildRoot=[IO.Path]::GetFullPath($BuildRoot)

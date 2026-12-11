@@ -1,13 +1,13 @@
 param(
     [switch]$Serve,
-    [string]$BuildRoot = "$PSScriptRoot/../target/verification/glory-semantic-ui",
+    [string]$BuildRoot = "$PSScriptRoot/../../target/verification/glory-semantic-ui",
     [string]$Bindgen = 'wasm-bindgen'
 )
-. "$PSScriptRoot/local-build-paths.ps1"
+. "$PSScriptRoot/../ci/local-build-paths.ps1"
 
 $ErrorActionPreference = 'Stop'
 $taskBuildRoot = [IO.Path]::GetFullPath($BuildRoot)
-$taskWorkspace = Split-Path -Parent $PSScriptRoot
+$taskWorkspace = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $savedEnvironment = @{}
 foreach ($name in @('CARGO_HOME', 'CARGO_TARGET_DIR', 'TEMP', 'TMP', 'PYTHONPYCACHEPREFIX')) {
     $savedEnvironment[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')

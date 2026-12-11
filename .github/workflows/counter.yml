@@ -18,9 +18,9 @@ jobs:
       - name: Check out coordinated development engines
         shell: bash
         run: |
-          python scripts/checkout-engine.py apace
+          python scripts/ci/checkout-engine.py apace
           if [ ! -d ../takia/.git ]; then git clone --filter=blob:none https://github.com/glory-rs/takia ../takia; fi
-          python scripts/checkout-engine.py wingy
+          python scripts/ci/checkout-engine.py wingy
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
         with:
           targets: wasm32-unknown-unknown
@@ -36,7 +36,7 @@ jobs:
       - name: Verify Cargo target and shared component
         shell: pwsh
         run: |
-          python scripts/library_lockfiles.py --manifest-path examples/counter/Cargo.toml
+          python scripts/ci/library_lockfiles.py --manifest-path examples/counter/Cargo.toml
           if ($LASTEXITCODE) { throw 'Library dependency resolution failed' }
           $metadata = cargo metadata --locked --manifest-path examples/counter/Cargo.toml --no-deps --format-version 1 | ConvertFrom-Json
           if ($LASTEXITCODE -ne 0) { throw 'cargo metadata failed' }

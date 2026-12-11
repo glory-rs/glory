@@ -25,7 +25,7 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
 Run `cargo run -p glory --example semantic_wry --features wry`. The existing
 Counter component also has a `counter-wry` binary; see its README. Use the
 repository's approved cache environment before Cargo (on macOS, source
-`scripts/apple-env.sh`). No global CLI or JavaScript build tool is needed.
+`scripts/apple/apple-env.sh`). No global CLI or JavaScript build tool is needed.
 
 ## Structured inputs and local files
 

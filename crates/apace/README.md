@@ -476,7 +476,7 @@ applications select one of the public backend combinations above. The existing
 their `-cpu` variants select CPU-only windows with the same Activity integration.
 The facade forwards these as `apace-android-native-activity[-cpu]` and
 `apace-android-game-activity[-cpu]`. Select one Activity implementation per app.
-`python scripts/check-native-renderers.py` verifies the default/headless/GPU/CPU
+`python scripts/native/check-native-renderers.py` verifies the default/headless/GPU/CPU
 dependency profiles, including that CPU-only window builds exclude wgpu.
 
 Native callbacks enqueue semantic activation/focus/editing; business code runs after engine
@@ -591,7 +591,7 @@ inclusive; text worker totals can overlap and are not display frame times.
 TextShape covers inline `builder.build_into`, not every editor/font operation.
 Run the `profile` raster example with `--quick` for a short workload and/or
 `--no-profile` for the same workload without instrumentation. The root
-`scripts/check-semantic-profile.py` saves alternating on/off comparisons and
+`scripts/native/check-semantic-profile.py` saves alternating on/off comparisons and
 verifies equal mounted budgets. It measures offscreen CPU work, not present/FPS.
 The example verifies actual 24/28/32px row boxes; an inline Text height alone
 does not establish those sizes. Its default measurement budget retains the
@@ -599,7 +599,7 @@ mounted window; `--measure-limit N` enables a larger history of measurements.
 `--scroll` exercises 17px programmatic physical scrolls from the source midpoint;
 default seeks can keep the physical scroll position at the segment center.
 Use identical benchmark source and independent targets for before/after builds,
-then `scripts/compare-semantic-profile.py` verifies final image sequences and
+then `scripts/native/compare-semantic-profile.py` verifies final image sequences and
 mounted budgets outside timing. Necessary measurement/anchor feedback remains.
 
 ### Owned permission services

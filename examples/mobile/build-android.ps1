@@ -6,7 +6,7 @@ param(
     [string]$JavaHome = 'C:/Program Files/Android/Android Studio/jbr',
     [switch]$Release
 )
-. "$PSScriptRoot/../../scripts/local-build-paths.ps1"
+. "$PSScriptRoot/../../scripts/ci/local-build-paths.ps1"
 
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false

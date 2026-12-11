@@ -1,4 +1,4 @@
-const { localBuildPath } = require("../scripts/local-build-paths.cjs");
+const { localBuildPath } = require("../scripts/ci/local-build-paths.cjs");
 // Exact JS bridge counts through V8 coverage, outside all timing runs.
 const fs=require('node:fs'),http=require('node:http'),path=require('node:path'),assert=require('node:assert/strict');
 const {chromium}=require('playwright');

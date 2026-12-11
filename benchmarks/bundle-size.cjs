@@ -1,4 +1,4 @@
-const { localBuildPath } = require("../scripts/local-build-paths.cjs");
+const { localBuildPath } = require("../scripts/ci/local-build-paths.cjs");
 // Measure existing semantic-rows-v1 releases; never changes their Cargo profiles.
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),cp=require('node:child_process'),crypto=require('node:crypto'),zlib=require('node:zlib');

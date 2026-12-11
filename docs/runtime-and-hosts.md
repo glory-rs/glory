@@ -213,7 +213,7 @@ The native feature exposes `ssr::stream_with(resources, config,
 and `next_frame()`: Shell arrives before loader polling, Patch carries shared
 mapper edits, End carries terminal resource data and canonical key relabeling.
 Pausing demand pauses rendering; dropping the body cancels request work. The
-`stream_fixture` binary and `scripts/check-semantic-stream.py` verify real HTTP
+`stream_fixture` binary and `scripts/native/check-semantic-stream.py` verify real HTTP
 arrival order, disconnect cleanup and a paused TCP reader using NDJSON. The same
 fixture serves live HTML at `/page` and reversed completion at `/reverse`.
 Serve `ssr::STREAM_SCRIPT`, emit `bootstrap.head_script()` before the shell,

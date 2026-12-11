@@ -1,4 +1,4 @@
-const { localBuildPath } = require("../scripts/local-build-paths.cjs");
+const { localBuildPath } = require("../scripts/ci/local-build-paths.cjs");
 // Independent Chrome process; no shared MCP browser/profile. All temporary
 // profiles, downloads, screenshots and raw samples belong in the project verification directory.
 const fs=require('node:fs');

@@ -25,11 +25,11 @@ jobs:
       - name: Check out pinned engine releases
         shell: bash
         run: |
-          python scripts/checkout-engine.py apace
+          python scripts/ci/checkout-engine.py apace
           if [ ! -d ../takia/.git ]; then
             git clone --filter=blob:none --branch takia-v0.16.1 https://github.com/glory-rs/takia ../takia
           fi
-          python scripts/checkout-engine.py wingy
+          python scripts/ci/checkout-engine.py wingy
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: '3.13'
@@ -39,7 +39,7 @@ jobs:
           rustup toolchain install 1.99.0 --profile minimal
           if ($LASTEXITCODE) { throw 'Rust installation failed' }
           rustup default 1.99.0
-          python scripts/library_lockfiles.py
+          python scripts/ci/library_lockfiles.py
           if ($LASTEXITCODE) { throw 'Library dependency resolution failed' }
           $meta = cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json
           if ($LASTEXITCODE -or [IO.Path]::GetFullPath($meta.target_directory) -ne [IO.Path]::GetFullPath($env:CARGO_TARGET_DIR)) { throw 'Unexpected target' }
@@ -65,18 +65,18 @@ jobs:
       - name: Check out pinned engine releases
         shell: bash
         run: |
-          python scripts/checkout-engine.py apace
+          python scripts/ci/checkout-engine.py apace
           if [ ! -d ../takia/.git ]; then
             git clone --filter=blob:none --branch takia-v0.16.1 https://github.com/glory-rs/takia ../takia
           fi
-          python scripts/checkout-engine.py wingy
+          python scripts/ci/checkout-engine.py wingy
       - name: Verify Rust 1.99 workspace and independent CLI
         run: |
           New-Item -ItemType Directory -Force $env:CARGO_TARGET_DIR,$env:TEMP | Out-Null
           rustup toolchain install 1.99.0 --profile minimal --component clippy
           if ($LASTEXITCODE) { throw 'Rust installation failed' }
           rustup default 1.99.0
-          python scripts/library_lockfiles.py
+          python scripts/ci/library_lockfiles.py
           if ($LASTEXITCODE) { throw 'Library dependency resolution failed' }
           $meta = cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json
           if ($LASTEXITCODE -or [IO.Path]::GetFullPath($meta.target_directory) -ne [IO.Path]::GetFullPath($env:CARGO_TARGET_DIR)) { throw 'Unexpected target' }
@@ -94,11 +94,11 @@ jobs:
       - name: Check out pinned engine releases
         shell: bash
         run: |
-          python scripts/checkout-engine.py apace
+          python scripts/ci/checkout-engine.py apace
           if [ ! -d ../takia/.git ]; then
             git clone --filter=blob:none --branch takia-v0.16.1 https://github.com/glory-rs/takia ../takia
           fi
-          python scripts/checkout-engine.py wingy
+          python scripts/ci/checkout-engine.py wingy
       - name: Prepare isolated remote runner storage
         run: |
           export CARGO_HOME="$RUNNER_TEMP/glory-quality/cargo"
@@ -111,7 +111,7 @@ jobs:
           mkdir -p "$CARGO_HOME" "$CARGO_TARGET_DIR" "$RUSTUP_HOME" "$TMPDIR"
           rustup toolchain install 1.99.0 --profile minimal --component clippy
           rustup default 1.99.0
-          python3 scripts/library_lockfiles.py
+          python3 scripts/ci/library_lockfiles.py
           cargo metadata --locked --no-deps --format-version 1 > "$TMPDIR/metadata.json"
           python3 -c 'import json,os,pathlib; assert pathlib.Path(json.load(open(os.environ["TMPDIR"]+"/metadata.json"))["target_directory"]).resolve() == pathlib.Path(os.environ["CARGO_TARGET_DIR"]).resolve()'
       - name: Portable runtime tests and native adapter compilation
@@ -119,7 +119,7 @@ jobs:
           cargo test --locked -p glory-style -p glory-render -p glory-core -p glory-resource -p glory-i18n -p glory-routing -p glory-ui -p glory-html -p glory-ssr -p glory-view-macros --all-features
           cargo clippy --locked -p glory-style -p glory-render -p glory-core -p glory-resource -p glory-i18n -p glory-routing -p glory-ui -p glory-html -p glory-ssr -p glory-view-macros --all-features --all-targets -- -D warnings
           cargo check --locked -p glory-apace --no-default-features --features raster
-          python3 scripts/check-native-renderers.py
+          python3 scripts/native/check-native-renderers.py
           cargo check --locked -p glory-apace --no-default-features --features accesskit
           cargo check --locked -p glory-apace --no-default-features --features accesskit-cpu
   apple:
@@ -131,10 +131,10 @@ jobs:
       - name: Check out pinned engine releases
         shell: bash
         run: |
-          python scripts/checkout-engine.py apace
+          python scripts/ci/checkout-engine.py apace
           if [ ! -d ../takia/.git ]; then
             git clone --filter=blob:none --branch takia-v0.16.1 https://github.com/glory-rs/takia ../takia
           fi
-          python scripts/checkout-engine.py wingy
+          python scripts/ci/checkout-engine.py wingy
       - name: Full prepared Apple host gate
         run: sh scripts/check-semantic-apple.sh --forks

@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 project=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-. "$project/../../scripts/apple-env.sh"
+. "$project/../../scripts/apple/apple-env.sh"
 export ANDROID_HOME=${ANDROID_HOME:-$GLORY_BUILD_ROOT/sdk}
 export JAVA_HOME=${JAVA_HOME:-/Applications/Android Studio.app/Contents/jbr/Contents/Home}
 classes="$GLORY_BUILD_ROOT/permission-java-tests"

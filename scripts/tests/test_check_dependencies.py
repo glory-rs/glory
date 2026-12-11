@@ -1,7 +1,7 @@
 """The known glib warning must never hide another finding or auditor failure."""
 from pathlib import Path as _BuildPath
 import sys as _build_sys
-_build_sys.path.insert(0, str(_BuildPath(__file__).resolve().parents[1] / "scripts"))
+_build_sys.path.insert(0, str(_BuildPath(__file__).resolve().parents[1] / "ci"))
 from local_build_paths import local_build_path
 from contextlib import redirect_stdout
 import importlib.util
@@ -16,7 +16,7 @@ import unittest
 from unittest.mock import patch
 
 SPEC = importlib.util.spec_from_file_location(
-    "dependency_audit", Path(__file__).with_name("check-dependencies.py"))
+    "dependency_audit", Path(__file__).resolve().parents[1] / "check-dependencies.py")
 AUDIT = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(AUDIT)
 

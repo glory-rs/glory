@@ -1,4 +1,4 @@
-const { localBuildPath } = require("../scripts/local-build-paths.cjs");
+const { localBuildPath } = require("../scripts/ci/local-build-paths.cjs");
 // Diagnostic only: compare a fresh 1000-row selection with selection after
 // repeated replacement. Not pooled into the nine-operation timing table.
 const {chromium}=require('../tests/playwright/node_modules/playwright');

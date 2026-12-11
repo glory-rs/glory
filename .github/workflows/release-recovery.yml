@@ -64,7 +64,7 @@ jobs:
             $expected = $engine.rev
             if ($engine.checkout_rev) {
               $expected = $engine.checkout_rev
-              python product/scripts/checkout-engine.py $name
+              python product/scripts/ci/checkout-engine.py $name
               if ($LASTEXITCODE) { throw "Could not check out the frozen $name build source" }
             } else {
               git check-ref-format "refs/tags/$tag"
@@ -84,7 +84,7 @@ jobs:
           rustup toolchain install 1.99.0 --profile minimal
           if ($LASTEXITCODE) { throw 'Toolchain installation failed' }
           rustup default 1.99.0
-          python -m unittest discover -s release-tools/scripts -p test_release.py
+          python -m unittest discover -s release-tools/scripts/tests -p test_release.py
           if ($LASTEXITCODE) { throw 'Publisher regression tests failed' }
       - name: Compile outstanding release packages from the validated tag
         run: python release-tools/scripts/release.py --source-root product --verify-packages --tag $env:RELEASE_TAG --validation-run $env:VALIDATION_RUN --verification-dir "$env:RUNNER_TEMP/verified-packages"

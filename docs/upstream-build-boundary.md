@@ -12,14 +12,14 @@ for coordinated development. Cargo does not propagate that configuration into a
 Git consumer, so applications can pin a Glory Git revision without recreating
 Glory's sibling directory layout. Keep engine paths out of library manifests.
 
-`scripts/library_lockfiles.py` prepares only the explicit `LIBRARY_MANIFESTS`
+`scripts/ci/library_lockfiles.py` prepares only the explicit `LIBRARY_MANIFESTS`
 workspaces. It does not discover nested Cargo projects or resolve peer-framework
 comparison fixtures. Jobs can select their own workspace with repeatable
 `--manifest-path` arguments; dependency auditing uses the same maintained list.
 
 ```sh
-python scripts/library_lockfiles.py --manifest-path Cargo.toml
-python scripts/library_lockfiles.py --manifest-path examples/counter/Cargo.toml
+python scripts/ci/library_lockfiles.py --manifest-path Cargo.toml
+python scripts/ci/library_lockfiles.py --manifest-path examples/counter/Cargo.toml
 python -m unittest discover -s scripts -p test_library_lockfiles.py
 ```
 

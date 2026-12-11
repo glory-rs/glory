@@ -14,6 +14,7 @@ import time
 import tomllib
 import urllib.error
 import urllib.request
+sys.path.insert(0, str(Path(__file__).resolve().parent / "ci"))
 from library_lockfiles import ensure_library_lockfiles
 from package_registry import staged_registry
 

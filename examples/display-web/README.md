@@ -9,8 +9,8 @@ one-time text, dynamic class, and an independently owned Counter widget.
 The acceptance-only exports exercise temporary rows/widgets and cleanup.
 
 ```powershell
-./scripts/build-display-web.ps1
-./scripts/build-display-web.ps1 -Hand
+./scripts/web/build-display-web.ps1
+./scripts/web/build-display-web.ps1 -Hand
 node examples/display-web/acceptance.cjs my-run
 ```
 
@@ -28,7 +28,7 @@ For a normal application without acceptance glue, use
 `<Show>`, widget children, `field!` and typed class toggles.
 
 ```powershell
-./scripts/build-display-web.ps1 -Bin counter
+./scripts/web/build-display-web.ps1 -Bin counter
 ```
 
 The profile supports div/span/button/a/h1/table/tbody/tr/td, text, finite static
@@ -56,19 +56,19 @@ build root.
 `src/mixed.rs` is shared by the actual SSR generator and browser CSR/adoption.
 All widgets in these fixtures are Glory-owned; downstream widget compatibility
 belongs in the consumer repository. Run
-`../../scripts/build-mixed-display.ps1 -Verify` from this directory to build and
+`../../scripts/web/build-mixed-display.ps1 -Verify` from this directory to build and
 exercise it. Existing `fn button(...) -> impl Widget` factories use
 `<{button(...)}/>`; concrete builders also accept setters and children, e.g.
 `<{g::ui::view()}><g::ui::Button label="Save"/></>`.
 
-`../../scripts/build-mixed-stream.ps1 -Verify` exercises a real gated Rust HTTP
+`../../scripts/web/build-mixed-stream.ps1 -Verify` exercises a real gated Rust HTTP
 stream and final WASM adoption using `src/stream_mixed.rs`. It also checks dirty
 editors/focus, keyed tables, template suspension, declaration retirement, invalid
 slot payloads and pending-response cancellation. The Node driver owns and closes
 its HTTP server, Chrome process and server children; evidence goes to the D-drive
 `mixed-stream-site` directory.
 
-`../../scripts/build-island-readiness.ps1 -Verify` builds the dedicated Widget
+`../../scripts/web/build-island-readiness.ps1 -Verify` builds the dedicated Widget
 island fixture and runs real Chrome acceptance at 1/32/64/65/128/256 live islands.
 The driver checks raw updates, shared and local reactive updates, pending host
 input, real editing, dirty query barriers, teardown and recreation. It writes

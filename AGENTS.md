@@ -83,7 +83,7 @@ js-framework-benchmark; do not mix its scores with the self-suite's div workload
 Glory must not depend on downstream widget repositories in runtime, tooling,
 tests, examples, benchmarks, registry verification or default CI. Keep consumer
 compatibility suites in the consumer repository. Use the explicit maintained
-workspace list in scripts/library_lockfiles.py; never discover every independent
+workspace list in scripts/ci/library_lockfiles.py; never discover every independent
 Cargo workspace automatically. Path dependencies outside this repository are
 limited to the declared rendering engines in docs/engine-forks.json.
 
@@ -701,7 +701,7 @@ retired feature aliases or count compilation as proof of platform acceptance.
   registry checksum or immutable release evidence. Do not edit Cargo's managed
   Git checkouts. Keep all five repositories adjacent; retain historical release
   provenance in the record. Rust 1.99 is the MSRV and workspace resolver is 3.
-  All library/example/benchmark locks are ignored; scripts/library_lockfiles.py
+  All library/example/benchmark locks are ignored; scripts/ci/library_lockfiles.py
   prepares missing local locks once before --locked checks. Website is separate.
   Existing upstream unsafe is unchanged; local resource additions use safe Rust.
   Do not reformat unrelated third-party files with the workspace line length.
@@ -993,7 +993,7 @@ retired feature aliases or count compilation as proof of platform acceptance.
 
 Use `./scripts/check-semantic-ui.ps1` (optional `-Bench`, `-Web`, `-Window`). It checks metadata,
 fmt, active-workspace all-feature tests and clippy. `-Web` also checks wasm32
-and builds the runnable fixture. `./scripts/build-semantic-web.ps1 -Serve`
+and builds the runnable fixture. `./scripts/web/build-semantic-web.ps1 -Serve`
 serves it locally; Playwright functions are examples/semantic-web/{acceptance,
 adaptive-acceptance,hydrate-acceptance,resource-acceptance,
 resource-snapshot-acceptance}.js.
@@ -1005,7 +1005,7 @@ HTML test modules were removed; current UI/SSR/Web suites cover semantic
 behavior, not the retired wire.
 For native transport acceptance, run the independent example binary
 `cargo run --manifest-path examples/semantic-web/Cargo.toml --bin stream_fixture`
-then `python scripts/check-semantic-stream.py` (localhost:8789). This fixture
+then `python scripts/native/check-semantic-stream.py` (localhost:8789). This fixture
 streams NDJSON frames, observes socket disconnect and checks a paused TCP reader
 on /pressure. The same binary serves progressive HTML at /page, /reverse and
 the bootstrap/WASM assets from target/verification/glory-semantic-ui/web-demo.

@@ -3,6 +3,8 @@ import json
 from pathlib import Path
 import re
 import tomllib
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parent / "ci"))
 from doc_build_policy import CURRENT_GUIDES, validate_build_guidance
 
 ROOT = Path(__file__).resolve().parents[1]

@@ -292,7 +292,7 @@ R2 完成时活动 workspace 验证为 64 项运行测试、1 项编译失败测
 
 ```powershell
 ./scripts/check-semantic-ui.ps1 -Web
-./scripts/build-semantic-web.ps1 -Serve
+./scripts/web/build-semantic-web.ps1 -Serve
 ```
 
 第一条已通过：71 项运行测试、1 项 !Send 编译失败测试、活动 workspace 的 all-features 测试与严格 Clippy、全 workspace WASM 严格 Clippy，以及独立浏览器例子的格式/Clippy/构建。脚本固定 D 盘缓存并检查 metadata；wasm-bindgen library/CLI 版本为 0.2.123。
@@ -356,7 +356,7 @@ Scope 现在可查询后端 capabilities 和语义 active 状态。SSR 不伪造
 
 ### 接管验收
 
-`examples/semantic-web/src/hydration.rs` 是 server/wasm 共用的纯 Rust 工厂；`ssr_fixture` 原生二进制生成 `/ssr.html`，不是在浏览器中调用序列化函数伪造 SSR。`./scripts/build-semantic-web.ps1 -Serve` 会同时构建 WASM 和生成该页面。`hydrate-acceptance.js` 运行结果（Windows Chromium 155）：
+`examples/semantic-web/src/hydration.rs` 是 server/wasm 共用的纯 Rust 工厂；`ssr_fixture` 原生二进制生成 `/ssr.html`，不是在浏览器中调用序列化函数伪造 SSR。`./scripts/web/build-semantic-web.ps1 -Serve` 会同时构建 WASM 和生成该页面。`hydrate-acceptance.js` 运行结果（Windows Chromium 155）：
 
 - 服务端 1 亿条源只输出初始 14 行，实际行之间无重叠，预览 scrollHeight 445px；不是百万像素空表面。
 - 接管前输入文本、textarea、取消勾选、输入 keyed 行草稿并选中输入框字符 2..6；接管后业务状态与实际输入一致，焦点/选区保持，原静态元素全部复用，静态区域无新增元素，目标 input value setter 调用为 0。
@@ -445,7 +445,7 @@ HTML snapshot 格式现为 **v2**。普通 SSR 快照导出与 Web staged build 
 
 - `ssr/src/stream/tests.rs` 六项：shell 先于 loader 轮询；延迟/逆序完成只输出当前增量；需求暂停不继续执行；cancel/Drop 与过期提交；外部线程 waker；预算耗尽不丢 dirty commit；自唤醒任务不饿死其他任务；字节错误终止并清理；1 亿行 shell 只创建当前窗口的请求/节点。另一个 canonical snapshot 回归验证完成顺序与隐藏历史。
 - `examples/semantic-web/src/bin/stream_fixture.rs` 是传输验收服务，监听 loopback:8789。每条连接显式驱动本地请求，socket 写入期间不继续 poll，独立的 socket 读监控在等待 future 时发现断开并唤醒驱动器；取消 timer future 也终止其等待。它按 NDJSON 传输帧，**不是生产 HTTP server，也不是渐进 HTML 文档/bootstrap 的交付**。
-- `python scripts/check-semantic-stream.py` 通过：shell 4.385ms、首个 patch 107.204ms、第二个 patch 510.978ms、End 511.228ms（本机单次观测）。消费者确实在资源完成前读到 shell；End 含两个资源终值。之后五次在等待资源时关闭真实 HTTP 连接，completed/cancelled 为 1/5，active 与 timer 均为 0。延迟是测试指定的 100ms/500ms，数字不能当渲染吞吐/FPS。原始结果在 `D:/BuildCache/glory-semantic-ui/pull-stream-http-result-2026-10-22.json`。
+- `python scripts/native/check-semantic-stream.py` 通过：shell 4.385ms、首个 patch 107.204ms、第二个 patch 510.978ms、End 511.228ms（本机单次观测）。消费者确实在资源完成前读到 shell；End 含两个资源终值。之后五次在等待资源时关闭真实 HTTP 连接，completed/cancelled 为 1/5，active 与 timer 均为 0。延迟是测试指定的 100ms/500ms，数字不能当渲染吞吐/FPS。原始结果在 `D:/BuildCache/glory-semantic-ui/pull-stream-http-result-2026-10-22.json`。
 - 105 项运行测试、1 项 !Send 编译失败测试、host/WASM 严格 Clippy、独立例子格式/检查均通过。HTML v2 后，普通接管、资源接管、定高、变高、行请求五组 Chromium 回归通过，列表窗口/请求上限不变；Android/Linux all-features/all-targets 编译通过。stream feature 依赖图没有自动引入 web、HTTP、窗口或 GPU。
 
 R4 继续保持未完成：需要浏览器增量帧应用与原位范围移动、CSP 下的 bootstrap/template 传输、等待期间的预输入/焦点保护、End rekey 后真正 hydration、真实渐进页面与慢消费者网络验收。现有普通快照 CSP/接管证据不能代替这些流式场景。整个目标的列表焦点/键盘、Apace/Android、R0/R7 与旧代码/工具清理也仍保留。
@@ -499,7 +499,7 @@ End 之后、WASM 之前仍可能开始新 composition。预加载事件层和 D
 - second→first 逆序完成同样能按最终 key 接管；同一文档两个 root 使用相同 key 空间仍互相隔离。版本/序号/缺失节点/非法 tag/inline handler 属性被拒绝；超过 Number 安全范围的 key 精确，移除 root 自动释放。
 - `/broken` 在 shell 后终止，收到明确的 response ended before End，状态 failed、controller 0、数据块不存在、shell 保留。实际取消 HTML 页后服务器 active/timer 均 0。
 
-`scripts/check-semantic-stream.py` 本轮真实 TCP 结果：shell 2.704ms、patch 107.979ms/510.631ms、End 510.827ms；随后五次等待期间断开，再在小接收缓冲的连接上停止读取。24 个 256KiB 结果只执行 2 个，下一次观测仍为 2，连接关闭后 active/timer 为 0。该测试测传输顺序/背压/回收，不是生产吞吐或 FPS。
+`scripts/native/check-semantic-stream.py` 本轮真实 TCP 结果：shell 2.704ms、patch 107.979ms/510.631ms、End 510.827ms；随后五次等待期间断开，再在小接收缓冲的连接上停止读取。24 个 256KiB 结果只执行 2 个，下一次观测仍为 2，连接关闭后 active/timer 为 0。该测试测传输顺序/背压/回收，不是生产吞吐或 FPS。
 
 107 项运行测试、1 项 !Send 编译失败测试，host/WASM 严格 Clippy 与例子构建通过；六组浏览器脚本均通过，Android/Linux 编译检查通过。原始结果在 D 盘 `progressive-stream-browser-final-2026-10-22.json` 和 `progressive-stream-http-result-2026-10-22.json`。最终源码另通过 Web 的 hydrate-only/resources-only WASM 检查，避免组合构建掩盖可选依赖错误。生产 HTTP 集成、其他浏览器/OS IME/设备、跨引擎样式与性能分解仍按各自阶段继续，不用 R4 的绿色结果替代全目标验收。
 
@@ -1314,7 +1314,7 @@ Apace可选桥只在有有效Root/Navigate的虚拟Row wrapper声明ScrollIntoVi
 
 依赖、workspace、全部manifest/lock与四包105文件vendor/补丁来源未变，无新增unsafe。生产Rust在最终gate开始前固定；之后仅补文档/证据。所有build/cache/临时服务、失败日志/源与结果保存在D:；8788/8789按PID/命令核对后停止，最终无监听。报告v23、契约、列表基线、README/AGENTS同步。新增显示功能不等于FPS/RSS提升，也不证明任意未物化行的系统检索、百分比滚动、文本接口或读屏器播报。
 
-复现：cargo test --locked -p glory-ui --test list_widget；cargo test --locked -p glory-apace --features accesskit --lib accessibility::tests；完整Windows scripts/check-semantic-ui.ps1 -Web -Window、Linux scripts/check-semantic-linux.sh --window；Android --workspace --all-features --all-targets --target aarch64-linux-android；17套examples/semantic-web/*acceptance.js及scripts/check-semantic-stream.py。D:/BuildCache/glory-semantic-ui/reveal-final-{windows,linux}.txt、reveal-android.txt、reveal-browser-2026-10-22.json、reveal-stream-transport.txt及accesskit-uia-1792674543841367.json记录最终结果，reveal-{render,navigation,widget,accessibility}-before.rs和reveal-uia-r*.txt保留前实现与诊断；完整哈希为reveal-evidence-2026-10-22.json。
+复现：cargo test --locked -p glory-ui --test list_widget；cargo test --locked -p glory-apace --features accesskit --lib accessibility::tests；完整Windows scripts/check-semantic-ui.ps1 -Web -Window、Linux scripts/check-semantic-linux.sh --window；Android --workspace --all-features --all-targets --target aarch64-linux-android；17套examples/semantic-web/*acceptance.js及scripts/native/check-semantic-stream.py。D:/BuildCache/glory-semantic-ui/reveal-final-{windows,linux}.txt、reveal-android.txt、reveal-browser-2026-10-22.json、reveal-stream-transport.txt及accesskit-uia-1792674543841367.json记录最终结果，reveal-{render,navigation,widget,accessibility}-before.rs和reveal-uia-r*.txt保留前实现与诊断；完整哈希为reveal-evidence-2026-10-22.json。
 
 完整目标继续保留：R0全部字段/样式/上下文与扩展审计，Portable文本验证，真实OS IME、Unix AT-SPI客户端、读屏器/Live播报、完整文本行/选区和更多滚动/项目检索，Android Activity/Surface/资源/设备，R7字段依赖/性能细分/收益驱动缓存，以及旧工具/源码清理。不能把本次已挂载行显示链路作为整个R5或整体目标完成。
 
@@ -1336,7 +1336,7 @@ Apace可选桥只在有有效Root/Navigate的虚拟Row wrapper声明ScrollIntoVi
 
 构建/cache/临时文件、前后探针二进制和全部日志在D:，无新增unsafe；原库已有unsafe依靠未改文件原哈希保留。仅新增布局两包及相应本地依赖边，余下第三方生产依赖版本保持；测试锁与acceptance fixture的conformance opt-in独立记录。HTTP/stream helper按PID/命令验证后关闭，8788/8789无监听；fixture Scope修正后重新链接stream binary。报告v24、组件契约、列表基线和README/AGENTS同步。
 
-复现：cargo test --locked -p glory-apace --test flex_layout；cargo test --locked --manifest-path vendor/takia/Cargo.toml --lib；完整Windows -Web -Window、Linux --window、Android --workspace --all-features --all-targets --target aarch64-linux-android；18套examples/semantic-web/*acceptance.js及scripts/check-semantic-stream.py。D:/BuildCache/glory-semantic-ui/flex-final-{windows,linux}.txt、flex-android.txt、flex-browser-2026-10-22.json、flex-stream-transport.txt记录最终验收；layout-probe-native-{before,after}.jsonl、layout-probe-comparison-{before,after}.json、flex-probe-{before,after}.exe与flex-before-tests.txt保留原/后结果和失败；完整源码、锁、来源和二进制哈希为flex-evidence-2026-10-22.json。
+复现：cargo test --locked -p glory-apace --test flex_layout；cargo test --locked --manifest-path vendor/takia/Cargo.toml --lib；完整Windows -Web -Window、Linux --window、Android --workspace --all-features --all-targets --target aarch64-linux-android；18套examples/semantic-web/*acceptance.js及scripts/native/check-semantic-stream.py。D:/BuildCache/glory-semantic-ui/flex-final-{windows,linux}.txt、flex-android.txt、flex-browser-2026-10-22.json、flex-stream-transport.txt记录最终验收；layout-probe-native-{before,after}.jsonl、layout-probe-comparison-{before,after}.json、flex-probe-{before,after}.exe与flex-before-tests.txt保留原/后结果和失败；完整源码、锁、来源和二进制哈希为flex-evidence-2026-10-22.json。
 
 这次覆盖确定尺寸的有限flex行为，不代表R0全部属性/上下文、Grid/内在尺寸/字体、Portable stylesheet或跨引擎完整CSS已经完成；也不替代真实OS IME、AT-SPI/读屏、Android宿主/设备、R7字段依赖/性能细分/缓存，以及旧架构/工具清理。整体目标继续进行。
 
@@ -1872,7 +1872,7 @@ reset/展开、4000次并行样本、epoch耗尽、空文档与真实 Parley 文
 真实字体高度必须大于零，不能用没有字体的空布局假装通过。
 
 原生 profile 样例新增 --quick/--no-profile，默认仍每格3次重复、10次预热、
-100次计时更新。新增 scripts/check-semantic-profile.py 交替开关并保留每次
+100次计时更新。新增 scripts/native/check-semantic-profile.py 交替开关并保留每次
 stdout/stderr、二进制SHA及工作量；参数输出目录必须为新的 D: BuildCache
 目录。开启计时不能改变 key 读取、节点峰值或像素缓冲预算。脚本不编译，
 构建与实际 target 检查由前置命令负责。
@@ -2197,7 +2197,7 @@ all-targets/all-features检查通过，仍仅编译证据。HTTP PID39088/stream
 复验示例（独立二进制已保留，out必须使用新目录）：
 
 ```powershell
-python scripts/compare-semantic-profile.py `
+python scripts/native/compare-semantic-profile.py `
   --before D:/BuildCache/glory-semantic-ui/measurement-before-target/release/examples/profile.exe `
   --after D:/BuildCache/glory-semantic-ui/measurement-after-target/release/examples/profile.exe `
   --out D:/BuildCache/glory-semantic-ui/measurement-64-scroll-rerun `

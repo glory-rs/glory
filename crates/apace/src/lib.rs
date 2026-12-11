@@ -63,7 +63,7 @@ pub mod clipboard {
             }
         }
         #[test]
-        #[ignore = "requires scripts/check-macos-clipboard.sh to preserve the complete pasteboard"]
+        #[ignore = "requires scripts/apple/check-macos-clipboard.sh to preserve the complete pasteboard"]
         fn guarded_system_clipboard_round_trip() {
             let token =
                 std::env::var("GLORY_CLIPBOARD_TEST_TOKEN").expect("run the pasteboard guard");

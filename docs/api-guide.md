@@ -48,7 +48,7 @@ mutation. Applications handle custom navigation through explicit callbacks.
 
 - [Web and SSR fixture](../examples/semantic-web/): semantic DOM, snapshot
   adoption, resources and progressive HTML acceptance scenarios. Build with
-  `scripts/build-semantic-web.ps1`.
+  `scripts/web/build-semantic-web.ps1`.
 - [Salvo adapter](../crates/salvo-adapter/README.md): synchronous semantic SSR and
   optional pull-driven streaming responses.
 - [Apace adapter](../crates/apace/README.md): native document, Hybrid GPU windows,

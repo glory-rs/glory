@@ -1,6 +1,6 @@
 # Query Cargo in the owning workspace without overriding caller configuration.
 function Get-NormalCargoTarget {
-    param([string]$ManifestPath = (Join-Path $PSScriptRoot '../Cargo.toml'))
+    param([string]$ManifestPath = (Join-Path $PSScriptRoot '../../Cargo.toml'))
     $manifest = [IO.Path]::GetFullPath($ManifestPath)
     Push-Location (Split-Path -Parent $manifest)
     try {

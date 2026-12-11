@@ -14,6 +14,8 @@ import threading
 import unittest
 from unittest.mock import patch
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ci"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import release
 from package_registry import staged_registry
 

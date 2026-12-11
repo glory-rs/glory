@@ -1,5 +1,5 @@
 param([switch]$Bench, [switch]$Web, [switch]$Window, [switch]$Android, [switch]$Audit, [string]$AndroidSerial)
-. "$PSScriptRoot/local-build-paths.ps1"
+. "$PSScriptRoot/ci/local-build-paths.ps1"
 
 $ErrorActionPreference = 'Stop'
 if ($AndroidSerial -and -not $Android) { throw '-AndroidSerial requires -Android' }
@@ -15,7 +15,7 @@ Push-Location $taskWorkspace
 try {
 
     New-Item -ItemType Directory -Force -Path $env:TEMP | Out-Null
-    python scripts/library_lockfiles.py
+    python "$PSScriptRoot/ci/library_lockfiles.py"
     if ($LASTEXITCODE -ne 0) { throw 'Library dependency resolution failed' }
     $metadata = cargo metadata --no-deps --format-version 1 | ConvertFrom-Json
     if ($LASTEXITCODE -ne 0) { throw 'cargo metadata failed' }
@@ -27,7 +27,7 @@ try {
     Write-Output "Verified target: $actualTarget"
     python scripts/check-current-docs.py
     if ($LASTEXITCODE -ne 0) { throw 'current documentation consistency failed' }
-    python scripts/check-native-renderers.py
+    python "$PSScriptRoot/native/check-native-renderers.py"
     if ($LASTEXITCODE -ne 0) { throw 'native renderer dependency isolation failed' }
     if ($Audit) {
         python scripts/check-dependencies.py --out "$taskBuildRoot/dependency-audit"
@@ -122,9 +122,9 @@ try {
             cargo clippy --locked --manifest-path benchmarks/wasm-size/Cargo.toml --target wasm32-unknown-unknown --all-targets --features $feature -- -D warnings
             if ($LASTEXITCODE -ne 0) { throw "WASM size probe clippy failed: $feature" }
         }
-        & "$PSScriptRoot/build-semantic-web.ps1"
+        & "$PSScriptRoot/web/build-semantic-web.ps1"
         $env:GLORY_DSL_BUILD_ROOT = "$taskBuildRoot/dsl-diagnostics"
-        python scripts/check-display-diagnostics.py
+        python "$PSScriptRoot/native/check-display-diagnostics.py"
         if ($LASTEXITCODE -ne 0) { throw 'downstream DSL diagnostics failed' }
     }
 

@@ -21,7 +21,7 @@ mounted row lifetimes; the standalone html-template app remains retired.
 
 The sibling js-framework-benchmark now has an independent standard HTML-table
 Glory fixture. Build its Rust implementations with
-`scripts/build-js-framework-benchmark.ps1`; after building JS peers and starting
+`scripts/web/build-js-framework-benchmark.ps1`; after building JS peers and starting
 the upstream server, `python benchmarks/run-standard.py --out <new D: directory>`
 freezes inputs and runs all enabled upstream cases for eight keyed frameworks.
 Those results use a different workload and must stay separate from this suite.

@@ -1,10 +1,10 @@
 param(
  [ValidateSet('glory','leptos','dioxus')][string[]]$Frameworks=@('glory','leptos','dioxus'),
- [string]$BuildRoot="$PSScriptRoot/../target/verification/glory-display-completion-20261028/js-framework",
- [string]$BenchmarkRoot="$PSScriptRoot/../../js-framework-benchmark",
+ [string]$BuildRoot="$PSScriptRoot/../../target/verification/glory-display-completion-20261028/js-framework",
+ [string]$BenchmarkRoot="$PSScriptRoot/../../../js-framework-benchmark",
  [string]$Bindgen='wasm-bindgen'
 )
-. "$PSScriptRoot/local-build-paths.ps1"
+. "$PSScriptRoot/../ci/local-build-paths.ps1"
 
 $ErrorActionPreference='Stop'
 $BuildRoot=[IO.Path]::GetFullPath($BuildRoot)

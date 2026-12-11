@@ -1,4 +1,4 @@
-const { localBuildPath } = require("../../scripts/local-build-paths.cjs");
+const { localBuildPath } = require("../../scripts/ci/local-build-paths.cjs");
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');

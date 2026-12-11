@@ -132,7 +132,7 @@ fn real_accesskit_windows_ui_automation() {
     ));
     eprintln!("UIA report: {}", report.display());
     let script = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../scripts/check-semantic-accesskit-uia.ps1")
+        .join("../../scripts/native/check-semantic-accesskit-uia.ps1")
         .canonicalize()
         .unwrap();
     let (tx, rx) = std::sync::mpsc::channel();

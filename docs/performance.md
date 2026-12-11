@@ -681,7 +681,7 @@ Owner 含回调仅约 13–14 ms，独立 unlink 帧不到 1 ms。
 重算函数族。复现主对照用独立 before/final 构建，目录 HTTP 服务和已归档的
 `bulk-pinned.cjs`/`pin-browser.ps1`；TEMP/TMP 设为该目录 pinned-tmp，计时使用原有
 bench-harness.js/browser-run.js。其他完整验证入口为 run-windows.ps1、linux-base.sh、
-linux-window-root.sh 和 scripts/test-semantic-browser.cjs。
+linux-window-root.sh 和 scripts/web/test-semantic-browser.cjs。
 
 ## Owner and Binding retirement follow-up — 2026-10-23
 
@@ -782,7 +782,7 @@ Chrome 155.0.8059.84，1280×900，scale=1；正反顺序各一轮，独立 cont
 复现使用该目录 before/release/source，以 `benchmarks/build.ps1` 指定独立
 BuildRoot，启动目录 HTTP 服务，再执行 `bulk-compare.cjs`、`--integrity`
 及 `summarize-bulk.py`。完整验证入口为已归档的 `run-windows.ps1`、
-`linux-base.sh`、`linux-window-root.sh` 和 `scripts/test-semantic-browser.cjs`。
+`linux-base.sh`、`linux-window-root.sh` 和 `scripts/web/test-semantic-browser.cjs`。
 
 ## DOM retirement follow-up — 2026-10-23
 

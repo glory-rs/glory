@@ -81,7 +81,7 @@ Private desktop-ticket tests verify lazy admission, cancellation and closure
 without touching the user's clipboard.
 
 Run `GLORY_BUILD_ROOT=/Volumes/Data/Caches/glory/apple sh
-scripts/check-macos-clipboard.sh` on macOS for the opt-in system check. It builds
+scripts/apple/check-macos-clipboard.sh` on macOS for the opt-in system check. It builds
 the test first, snapshots all general-pasteboard items/representations in RAM,
 then runs actual worker write/read, a bounded-read failure and semantic CopyText.
 It checks the current owned token/change count before restoration and verifies
