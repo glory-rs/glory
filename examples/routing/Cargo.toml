@@ -17,7 +17,7 @@ crate-type = ["cdylib", "rlib"]
 
 [features]
 default = []
-web = ["glory/web", "glory/hydrate", "dep:wasm-bindgen", "dep:web-sys"]
+web = ["glory/web", "glory/hydrate", "dep:wasm-bindgen", "dep:wasm-bindgen-futures", "dep:wasm_split_helpers", "dep:web-sys"]
 ssr = ["glory/ssr"]
 native = ["glory/apace-shell"]
 
@@ -32,11 +32,24 @@ path = "src/native.rs"
 required-features = ["native"]
 
 [dependencies]
-glory = { workspace = true, features = ["routing"] }
+glory = { workspace = true, features = ["routing", "markdown"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen = { workspace = true, optional = true }
+wasm-bindgen-futures = { version = "=0.4.80", optional = true }
+wasm_split_helpers = { version = "=0.2.3", optional = true }
 web-sys = { workspace = true, optional = true, features = ["Window", "Document", "Element", "console"] }
+
+[package.metadata.glory.web]
+features = ["web"]
+
+[lints.rust]
+unsafe_code = "deny"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(glory_wasm_split)"] }
+
+[profile.release]
+lto = true
+opt-level = "z"
 
 [workspace.dependencies]
 # Versions and source locations are shared; features stay with each consumer.

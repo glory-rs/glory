@@ -26,6 +26,10 @@ pub enum Error {
     Execution(glory_core::AccessError),
     Superseded,
     HydrationMismatch,
+    ChunkLoad {
+        route: crate::RouteId,
+        message: String,
+    },
 }
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {

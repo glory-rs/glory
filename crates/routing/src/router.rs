@@ -37,8 +37,10 @@ pub struct GuardContext {
     pub router: RouterHandle,
 }
 pub type GuardFuture = Pin<Box<dyn Future<Output = Result<Decision>>>>;
+pub type PreparationFuture = Pin<Box<dyn Future<Output = Result>>>;
 type Guard = Rc<dyn Fn(GuardContext) -> Result<Decision>>;
 type AsyncGuard = Rc<dyn Fn(GuardContext) -> GuardFuture>;
+type Preparation = Rc<dyn Fn(&MatchPlan) -> Option<PreparationFuture>>;
 
 #[derive(Clone)]
 pub struct Snapshot {
@@ -65,6 +67,7 @@ struct Control {
     state: Cage<Rc<Snapshot>>,
     guards: RefCell<Vec<Guard>>,
     async_guards: RefCell<Vec<AsyncGuard>>,
+    preparation: RefCell<Option<Preparation>>,
     pending: RefCell<Option<Rc<Flight>>>,
     busy: Cell<bool>,
 }
@@ -110,6 +113,7 @@ impl Router {
             state,
             guards: RefCell::new(Vec::new()),
             async_guards: RefCell::new(Vec::new()),
+            preparation: RefCell::new(None),
             pending: RefCell::new(None),
             busy: Cell::new(false),
         });
@@ -131,6 +135,10 @@ impl Router {
     }
 }
 impl Control {
+    fn requires_async_navigation(&self) -> bool {
+        !self.async_guards.borrow().is_empty() || self.preparation.borrow().is_some()
+    }
+
     fn cancel(&self) {
         let pending = self.pending.borrow_mut().take();
         if let Some(pending) = pending {
@@ -248,6 +256,30 @@ impl RouterHandle {
     pub fn has_async_guards(&self) -> Result<bool> {
         Ok(!self.control()?.async_guards.borrow().is_empty())
     }
+    /// Whether the host must use the async navigation methods.
+    pub fn requires_async_navigation(&self) -> Result<bool> {
+        Ok(self.control()?.requires_async_navigation())
+    }
+    /// Install the host's preparation step for the final matched branch, after
+    /// redirects and guards but before committing navigation.
+    pub fn async_preparation(
+        &self,
+        prepare: impl Fn(&MatchPlan) -> Option<PreparationFuture> + 'static,
+    ) -> Result {
+        let control = self.writable_control()?;
+        if control.busy.replace(true) {
+            return Err(Error::Busy);
+        }
+        let _busy = Busy(&control.busy);
+        if control.preparation.borrow().is_some() {
+            return Err(Error::Definition(
+                "navigation preparation already installed".into(),
+            ));
+        }
+        control.cancel();
+        *control.preparation.borrow_mut() = Some(Rc::new(prepare));
+        Ok(())
+    }
     /// Register an async guard from a host factory that receives a weak handle.
     /// The Router's Owner retains it. Installing a new guard revokes any work
     /// prepared under the previous guard set before publishing the new policy.
@@ -320,7 +352,7 @@ impl RouterHandle {
     }
     pub fn prepare(&self, location: Location, kind: NavigationKind) -> Result<PreparedNavigation> {
         let control = self.writable_control()?;
-        if !control.async_guards.borrow().is_empty() {
+        if control.requires_async_navigation() {
             return Err(Error::AsyncRequired);
         }
         if control.busy.replace(true) {
@@ -407,10 +439,10 @@ impl RouterHandle {
             return Ok(Navigation::Noop);
         }
         control.history.observe(&entry)?;
-        let resolved = if control.async_guards.borrow().is_empty() {
-            self.resolve_sync(&control, entry.location.clone(), NavigationKind::Observed)
-        } else {
+        let resolved = if control.requires_async_navigation() {
             Err(Error::AsyncRequired)
+        } else {
+            self.resolve_sync(&control, entry.location.clone(), NavigationKind::Observed)
         };
         match resolved {
             Ok((location, plan, error)) => {
@@ -433,7 +465,7 @@ impl RouterHandle {
         Ok(Navigation::Committed)
     }
     /// Poll on an explicitly supplied local executor. New navigation wakes and
-    /// cancels the old guard future; this method never installs a hidden executor.
+    /// cancels the old preparation; this method uses the caller's executor.
     pub async fn push_async(&self, location: Location) -> Result<Navigation> {
         self.prepare_async(location, NavigationKind::Push)
             .await?
@@ -441,6 +473,12 @@ impl RouterHandle {
     }
     pub async fn replace_async(&self, location: Location) -> Result<Navigation> {
         self.prepare_async(location, NavigationKind::Replace)
+            .await?
+            .commit()
+    }
+    pub async fn revalidate_async(&self) -> Result<Navigation> {
+        let location = self.current()?.entry.location.clone();
+        self.prepare_async(location, NavigationKind::Revalidate)
             .await?
             .commit()
     }
@@ -496,6 +534,7 @@ impl RouterHandle {
             flight: flight.clone(),
         };
         let guards = control.async_guards.borrow().clone();
+        let preparation = control.preparation.borrow().clone();
         let mut next = location;
         let mut visited = Vec::new();
         for _ in 0..16 {
@@ -541,6 +580,17 @@ impl RouterHandle {
             if let Some(location) = redirect {
                 next = location;
                 continue;
+            }
+            if let Some(prepare) = &preparation
+                && let Some(future) = pending_owner.owner().enter(|| prepare(&matched))
+            {
+                Cancellable {
+                    router: self.clone(),
+                    flight: flight.clone(),
+                    future,
+                    owner: pending_owner.owner(),
+                }
+                .await?;
             }
             return Ok(PreparedNavigation {
                 router: self.clone(),
@@ -643,14 +693,14 @@ impl Drop for GuardOwner {
         self.flight.owner.borrow_mut().take();
     }
 }
-struct Cancellable<'a> {
+struct Cancellable<'a, T> {
     router: RouterHandle,
     flight: Rc<Flight>,
-    future: GuardFuture,
+    future: Pin<Box<dyn Future<Output = Result<T>>>>,
     owner: &'a Owner,
 }
-impl Future for Cancellable<'_> {
-    type Output = Result<Decision>;
+impl<T> Future for Cancellable<'_, T> {
+    type Output = Result<T>;
     fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
         let control = match self.router.control() {
             Ok(control) => control,
@@ -661,6 +711,11 @@ impl Future for Cancellable<'_> {
         }
         *self.flight.waker.borrow_mut() = Some(cx.waker().clone());
         let owner = self.owner;
-        owner.enter(|| self.future.as_mut().poll(cx))
+        let result = owner.enter(|| self.future.as_mut().poll(cx));
+        if control.is_current(&self.flight) {
+            result
+        } else {
+            Poll::Ready(Err(Error::Superseded))
+        }
     }
 }

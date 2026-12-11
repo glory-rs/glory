@@ -76,8 +76,33 @@ It emits `Vary` and the encoded length for HEAD, and returns 406 if no available
 representation is acceptable. Watch/reload uses identity
 bytes so the development script can be inserted. A production server must
 configure equivalent content negotiation; simply copying sidecars does not
-configure a CDN. Asset fingerprinting, image conversion and WASM code
-splitting remain separate work.
+configure a CDN.
+
+### Web code splitting
+
+Add `--split` to `build`, `bundle`, `run` or `serve` for a Web project.
+`print --split` shows the Cargo invocation. The CLI compiles the selected
+application library with `cfg(glory_wasm_split)` and linker relocations. Mark
+split points with the compatible `wasm_split_helpers` 0.2.3 attribute macro.
+Application code can gate the attribute on that cfg and use an eager factory
+in an ordinary build. Declare `cfg(glory_wasm_split)` in the application's
+`unexpected_cfgs` check list for ordinary Cargo builds. The cfg applies to the
+selected library target. Dependencies that supply split points can opt in via
+Cargo features. A split build with no annotated functions reports an error.
+
+The CLI uses `wasm_split_cli_support` 0.2.5, also used by cargo-leptos, before
+running the project's matching `wasm-bindgen`. The publication contains a
+stable `<artifact>.js` entry and a content-addressed `__glory_split/<hash>/`
+directory containing the generated JavaScript, main Wasm and lazy chunks. The
+build manifest lists the current release. Rebuilding the same output keeps
+older split directories available for pages that already loaded them.
+
+Serve the entry and HTML with revalidation, serve the versioned files with
+immutable caching, and use `application/wasm` for every Wasm file. Publish the
+complete output together and keep previous version directories on the server
+while active clients may still reference them. Each set of chunks belongs to
+its own combined build. See the [routing example](../../examples/routing) for a
+working build and browser acceptance.
 
 ## First use in this repository
 

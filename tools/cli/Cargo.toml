@@ -21,6 +21,7 @@ notify = { workspace = true }
 ctrlc = { workspace = true }
 flate2 = { workspace = true, features = ["rust_backend"] }
 brotli = { workspace = true }
+wasm_split_cli_support = "=0.2.5"
 
 [lints.rust]
 unsafe_code = "forbid"

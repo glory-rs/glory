@@ -28,6 +28,7 @@ Options:
   --cli-path PATH                Local glory-cli source for init (unpublished development)
   --build-root PATH              artifact directory (default: Cargo target/glory)
   --bindgen PATH                 Explicit wasm-bindgen executable, version checked
+  --split                        Split annotated Web code into on-demand WASM modules
   --wasm-opt PATH                Explicit Binaryen optimizer for release Web builds
   --wasm-opt-version VERSION     Required exact optimizer version (for example 129)
   --port PORT                    Development server port (0 selects a free port)
@@ -72,6 +73,7 @@ pub struct Args {
     pub cli_path: Option<PathBuf>,
     pub build_root: Option<PathBuf>,
     pub bindgen: Option<PathBuf>,
+    pub split: bool,
     pub wasm_opt: Option<PathBuf>,
     pub wasm_opt_version: Option<String>,
     pub port: Option<u16>,
@@ -115,6 +117,7 @@ impl Args {
             cli_path: None,
             build_root: None,
             bindgen: None,
+            split: false,
             wasm_opt: None,
             wasm_opt_version: None,
             port: None,
@@ -203,6 +206,7 @@ impl Args {
                             .map_err(|_| "--port must be 0..65535")?,
                     )
                 }
+                "--split" => args.split = true,
                 "--release" => args.release = true,
                 "--offline" => args.offline = true,
                 "--no-watch" => args.watch = false,
@@ -213,6 +217,18 @@ impl Args {
             }
         }
         if args.command != Command::Help {
+            if args.split
+                && !matches!(
+                    command,
+                    Command::Build
+                        | Command::Bundle
+                        | Command::Run
+                        | Command::Serve
+                        | Command::Print
+                )
+            {
+                return Err("--split requires a Web build, bundle, run, serve or print".into());
+            }
             if args.wasm_opt.is_some() != args.wasm_opt_version.is_some() {
                 return Err("--wasm-opt and --wasm-opt-version must be supplied together".into());
             }

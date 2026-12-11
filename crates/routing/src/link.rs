@@ -6,7 +6,7 @@ use crate::{Location, Navigation, NavigationKind, Result, RouterHandle};
 /// Compose the existing portable Link. Its real href works before WASM; the
 /// semantic request marker suppresses only an ordinary activation's default.
 /// The application explicitly receives blocked/failed navigation results.
-/// This synchronous helper reports AsyncRequired for asynchronous guards; use
+/// This synchronous helper reports AsyncRequired for asynchronous navigation; use
 /// link_with to select the mounted Owner's explicit task execution service.
 pub fn link(
     router: RouterHandle,
@@ -25,7 +25,7 @@ pub fn link(
 }
 
 /// Compose a portable Link with an explicit Owner and its installed task Host.
-/// Synchronous guards finish during activation; async guards are queued without
+/// Synchronous navigation finishes during activation; async navigation is queued without
 /// polling or performing I/O in the native event listener. Retiring the Owner
 /// or releasing the Link handler cancels queued/pending navigation and replies.
 pub fn link_with(
@@ -51,7 +51,7 @@ pub fn link_with(
             if !lifetime.is_alive() {
                 return;
             }
-            let asynchronous = match router.has_async_guards() {
+            let asynchronous = match router.requires_async_navigation() {
                 Ok(asynchronous) => asynchronous,
                 Err(error) => {
                     (reply.borrow_mut())(Err(error));

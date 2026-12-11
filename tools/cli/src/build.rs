@@ -16,6 +16,34 @@ pub struct Built {
 }
 
 pub fn build(project: &Project, args: &Args) -> Result<Built> {
+    let _publication = lock_web_output(project, args)?;
+    build_with_lock(project, args)
+}
+
+fn web_output(project: &Project, args: &Args) -> PathBuf {
+    project.paths.root.join(if args.release {
+        "web-release"
+    } else {
+        "web-debug"
+    })
+}
+
+fn lock_web_output(project: &Project, args: &Args) -> Result<Option<fs::File>> {
+    if project.platform != Platform::Web {
+        return Ok(None);
+    }
+    let lock = fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(web_output(project, args).with_extension("lock"))
+        .map_err(|error| format!("open Web publication lock: {error}"))?;
+    lock.lock()
+        .map_err(|error| format!("lock Web publication: {error}"))?;
+    Ok(Some(lock))
+}
+
+fn build_with_lock(project: &Project, args: &Args) -> Result<Built> {
     let optimizer = crate::wasm_opt::verify(project, args)?;
     let mut command = project.build_command(args);
     let output = project.capture(&mut command)?;
@@ -34,22 +62,20 @@ pub fn build(project: &Project, args: &Args) -> Result<Built> {
         });
     }
     let bindgen = bindgen(project, args)?;
-    let output_root = project.paths.root.join(if args.release {
-        "web-release"
-    } else {
-        "web-debug"
-    });
+    let output_root = web_output(project, args);
     let stage = staging(&project.paths.root)?;
     let result = (|| {
-        let mut command = Command::new(&bindgen);
-        command
-            .arg(&artifact)
-            .args(["--target", "web", "--out-dir"])
-            .arg(&stage);
-        project.paths.apply(&mut command);
-        project.status(&mut command)?;
-        if let Some(optimizer) = &optimizer {
-            crate::wasm_opt::optimize(project, optimizer, &stage)?;
+        if !args.split {
+            let mut command = Command::new(&bindgen);
+            command
+                .arg(&artifact)
+                .args(["--target", "web", "--out-dir"])
+                .arg(&stage);
+            project.paths.apply(&mut command);
+            project.status(&mut command)?;
+            if let Some(optimizer) = &optimizer {
+                crate::wasm_opt::optimize(project, optimizer, &stage)?;
+            }
         }
         for asset in &project.host.assets {
             copy_asset(&project.root, asset, &stage)?;
@@ -77,10 +103,15 @@ pub fn build(project: &Project, args: &Args) -> Result<Built> {
                 .ok_or("WASM artifact has no UTF-8 name")?;
             fs::write(stage.join("index.html"), format!("<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"></head><body><main id=\"app\"></main><script type=\"module\">import init from '/{stem}.js';init();</script></body></html>")).map_err(|e| e.to_string())?;
         }
+        crate::wasm_split::check_assets(&stage)?;
+        if args.split {
+            crate::wasm_split::build(project, &artifact, &bindgen, optimizer.as_deref(), &stage)?;
+        }
         if args.release {
             crate::compression::compress(&stage)?;
         }
         write_manifest(project, &stage, args)?;
+        crate::wasm_split::retain_published(&output_root, &stage)?;
         publish(&stage, &output_root, &project.paths.root)
     })();
     if result.is_err() {
@@ -220,7 +251,8 @@ pub fn run(project: &Project, args: &Args) -> Result<()> {
 pub fn bundle(project: &Project, args: &Args) -> Result<()> {
     let mut args = args.clone();
     args.release = true;
-    let built = build(project, &args)?;
+    let _publication = lock_web_output(project, &args)?;
+    let built = build_with_lock(project, &args)?;
     let stage = staging(&project.paths.root)?;
     let result = (|| {
         if let Some(directory) = built.directory {
@@ -383,7 +415,7 @@ pub(crate) fn write_manifest(project: &Project, directory: &Path, args: &Args) -
     let mut files = Vec::new();
     hash_files(directory, directory, &mut files)?;
     files.sort_by(|left, right| left["path"].as_str().cmp(&right["path"].as_str()));
-    let manifest = json!({ "format": 1, "cli_version": env!("CARGO_PKG_VERSION"), "package": project.name(), "platform": project.platform, "target": project.target(), "rust_host": project.rust_host, "release": args.release, "features": project.host.features, "no_default_features": project.host.no_default_features, "wasm_bindgen": project.bindgen_version, "wasm_opt_version": args.wasm_opt_version, "files": files });
+    let manifest = json!({ "format": 1, "cli_version": env!("CARGO_PKG_VERSION"), "package": project.name(), "platform": project.platform, "target": project.target(), "rust_host": project.rust_host, "release": args.release, "features": project.host.features, "no_default_features": project.host.no_default_features, "wasm_bindgen": project.bindgen_version, "wasm_opt_version": args.wasm_opt_version, "split": args.split, "files": files });
     fs::write(
         directory.join("glory-build.json"),
         serde_json::to_vec_pretty(&manifest).map_err(|e| e.to_string())?,
@@ -391,7 +423,7 @@ pub(crate) fn write_manifest(project: &Project, directory: &Path, args: &Args) -
     .map_err(|e| e.to_string())
 }
 
-fn hash_files(root: &Path, directory: &Path, files: &mut Vec<Value>) -> Result<()> {
+pub(crate) fn hash_files(root: &Path, directory: &Path, files: &mut Vec<Value>) -> Result<()> {
     for entry in fs::read_dir(directory).map_err(|e| e.to_string())? {
         let entry = entry.map_err(|e| e.to_string())?;
         if entry.file_type().map_err(|e| e.to_string())?.is_dir() {
