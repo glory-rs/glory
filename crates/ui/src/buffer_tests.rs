@@ -8,11 +8,22 @@ fn query_cancellation_budget_keeps_the_tail_for_the_next_flush() {
         .create(Descriptor::new(glory_render::Props::View))
         .unwrap();
     let calls = Rc::new(Cell::new(0));
-    for _ in 0..1025 {
+    let live = app
+        .scope()
+        .create(Descriptor::new(glory_render::Props::View))
+        .unwrap();
+    for index in 0..1025 {
         let count = calls.clone();
+        let scope = app.scope().clone();
         app.request(Query::Bounds(node), move |result| {
             assert_eq!(result, Err(RenderError::NodeGone(node)));
+            assert_eq!(count.get(), index);
             count.set(count.get() + 1);
+            if index == 0 {
+                // A nested query barrier must not drain the next batch.
+                scope.bounds_now(live).unwrap();
+                assert_eq!(count.get(), 1);
+            }
         })
         .unwrap();
     }

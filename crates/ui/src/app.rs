@@ -174,6 +174,7 @@ pub(crate) struct Session {
     style_profile: glory_style::Profile,
     applied: Cell<u64>,
     cancelled_queries: RefCell<VecDeque<QueryToken>>,
+    cancellation_dispatch: RefCell<()>,
 }
 
 impl Session {
@@ -217,6 +218,7 @@ impl Session {
             error: RefCell::new(None),
             last_apply_error: RefCell::new(None),
             cancelled_queries: RefCell::new(VecDeque::new()),
+            cancellation_dispatch: RefCell::new(()),
             command_buffer: Default::default(),
             action_buffer: Default::default(),
             listener_buffer: Default::default(),
@@ -714,6 +716,11 @@ impl Session {
             if pending == 0 {
                 break;
             }
+            // Nested query barriers still commit, but only the outer dispatcher
+            // may consume another batch or charge a round against the budget.
+            let Ok(_dispatch) = self.cancellation_dispatch.try_borrow_mut() else {
+                break;
+            };
             if rounds == max_rounds {
                 self.runtime.request_observe();
                 return Err(Error::QueryCancellationLimit { rounds, pending });
