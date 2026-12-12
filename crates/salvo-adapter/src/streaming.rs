@@ -26,10 +26,10 @@ pub struct StreamPage {
     pub bootstrap: Bootstrap,
 }
 
-/// Optional cooperative limits for admitted requests. Defaults preserve streams
-/// with arbitrarily slow resources or clients. Neither limit preempts synchronous
-/// application code; expiration is checked when that code returns.
-#[derive(Clone, Copy, Debug, Default)]
+/// Cooperative limits for admitted requests. Defaults are 60 seconds total
+/// and 15 seconds idle. Synchronous application code runs to completion before
+/// the next deadline check.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StreamTimeouts {
     /// Total time from admission, including startup and all body demands.
     pub request: Option<Duration>,
@@ -37,11 +37,19 @@ pub struct StreamTimeouts {
     /// or a pending loader. Starts after the shell is prepared.
     pub idle: Option<Duration>,
 }
+impl Default for StreamTimeouts {
+    fn default() -> Self {
+        Self {
+            request: Some(Duration::from_secs(60)),
+            idle: Some(Duration::from_secs(15)),
+        }
+    }
+}
 impl StreamTimeouts {
-    /// Bounded production defaults: 60s total request lifetime and 15s per-frame idle limit.
-    pub const RECOMMENDED: Self = Self {
-        request: Some(Duration::from_secs(60)),
-        idle: Some(Duration::from_secs(15)),
+    /// Explicit opt-out for applications that manage their own deadlines.
+    pub const UNLIMITED: Self = Self {
+        request: None,
+        idle: None,
     };
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -163,12 +171,9 @@ pub struct StreamRenderer {
     timeouts: StreamTimeouts,
 }
 impl StreamRenderer {
+    /// Limit request lifetimes using [`StreamTimeouts::default`].
     pub fn new(max_requests: usize) -> Result<Self, StreamError> {
         Self::with_timeouts(max_requests, StreamTimeouts::default())
-    }
-
-    pub fn recommended(max_requests: usize) -> Result<Self, StreamError> {
-        Self::with_timeouts(max_requests, StreamTimeouts::RECOMMENDED)
     }
 
     /// Set explicit request/idle limits shared by cloned renderers. Zero and
@@ -535,5 +540,25 @@ impl Stream for StreamBody {
                 Poll::Ready(Some(Err(this.stopped())))
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod deadline_tests {
+    use super::*;
+
+    #[test]
+    fn streams_are_bounded_unless_the_caller_opts_out() {
+        let renderer = StreamRenderer::new(1).unwrap();
+        assert_eq!(renderer.timeouts.request, Some(Duration::from_secs(60)));
+        assert_eq!(renderer.timeouts.idle, Some(Duration::from_secs(15)));
+        let unlimited = StreamRenderer::with_timeouts(1, StreamTimeouts::UNLIMITED).unwrap();
+        assert_eq!(
+            unlimited.timeouts,
+            StreamTimeouts {
+                request: None,
+                idle: None
+            }
+        );
     }
 }

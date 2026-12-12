@@ -46,14 +46,15 @@ futures. The UI never crosses threads. Admission is bounded with no wait queue;
 Choose both that limit and the underlying SSR task/chunk/resource budgets for
 the application. Separate renderer instances have separate limits.
 
-`StreamRenderer::new` leaves request durations unlimited. Applications can opt
-into `StreamRenderer::with_timeouts(max_requests, StreamTimeouts { request,
+`StreamRenderer::new` applies a 60-second request deadline and a 15-second
+idle deadline. Applications can override either deadline with `StreamRenderer::with_timeouts(max_requests, StreamTimeouts { request,
 idle })`, where both fields are `Option<std::time::Duration>`. `request` bounds
 total time from admission, including startup and body work. `idle` bounds time
 without a successfully prepared frame reply after the shell, including waiting
 for HTTP body demand or pending resources. A successful frame resets only the
-idle deadline. Choose idle limits with expected client backpressure in mind;
-both defaults are `None`. Zero and unrepresentable durations return
+idle deadline. Choose idle limits with expected client backpressure in mind.
+Pass `None` to disable an individual deadline or use `StreamTimeouts::UNLIMITED`
+to disable both. Zero and unrepresentable durations return
 `StreamError::Config`.
 
 Expiration disposes the request on its worker and releases admission after
