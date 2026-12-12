@@ -10,6 +10,8 @@ mod android;
 pub use android::AndroidClipboard;
 #[cfg(any(target_os = "ios", test))]
 mod ios;
+#[cfg(any(target_os = "android", target_os = "ios", test))]
+mod mobile;
 #[cfg(target_os = "ios")]
 pub use ios::{IosClipboard, IosClipboardHost};
 
