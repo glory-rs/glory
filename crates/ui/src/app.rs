@@ -1,6 +1,6 @@
 use std::any::Any;
 use std::cell::{Cell, Ref, RefCell};
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::rc::{Rc, Weak};
 
 use glory_core::{AccessError, Host, InstanceId, Runtime, RuntimeStats};
@@ -25,6 +25,7 @@ pub enum Error {
     List(crate::list::Error),
     Gone,
     Faulted,
+    QueryCancellationLimit { rounds: usize, pending: usize },
     SettleLimit { requested: usize, max: usize },
 }
 impl From<AccessError> for Error {
@@ -172,7 +173,8 @@ pub(crate) struct Session {
     last_apply_error: RefCell<Option<glory_render::ApplyError>>,
     style_profile: glory_style::Profile,
     applied: Cell<u64>,
-    cancelled_queries: RefCell<Vec<QueryToken>>,
+    cancelled_queries: RefCell<VecDeque<QueryToken>>,
+    cancellation_dispatch: RefCell<()>,
 }
 
 impl Session {
@@ -215,7 +217,8 @@ impl Session {
             faulted: Cell::new(false),
             error: RefCell::new(None),
             last_apply_error: RefCell::new(None),
-            cancelled_queries: RefCell::new(Vec::new()),
+            cancelled_queries: RefCell::new(VecDeque::new()),
+            cancellation_dispatch: RefCell::new(()),
             command_buffer: Default::default(),
             action_buffer: Default::default(),
             listener_buffer: Default::default(),
@@ -701,17 +704,29 @@ impl Session {
     }
 
     fn flush(&self) -> Result {
-        let mut settled = false;
-        for _ in 0..1024 {
+        self.flush_with_cancellation_limit(1024)
+    }
+
+    fn flush_with_cancellation_limit(&self, max_rounds: usize) -> Result {
+        let mut rounds = 0;
+        loop {
             self.runtime.flush()?;
             self.commit()?;
-            if self.replies() == 0 {
-                settled = true;
+            let pending = self.cancelled_queries.borrow().len();
+            if pending == 0 {
                 break;
             }
-        }
-        if !settled {
-            return Err(AccessError::RunawayEffect.into());
+            // Nested query barriers still commit, but only the outer dispatcher
+            // may consume another batch or charge a round against the budget.
+            let Ok(_dispatch) = self.cancellation_dispatch.try_borrow_mut() else {
+                break;
+            };
+            if rounds == max_rounds {
+                self.runtime.request_observe();
+                return Err(Error::QueryCancellationLimit { rounds, pending });
+            }
+            self.reply_to_cancellations();
+            rounds += 1;
         }
         if let Some(error) = self.error.borrow_mut().take() {
             return Err(error);

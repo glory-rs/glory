@@ -57,9 +57,17 @@ impl Present {
 }
 
 impl Session {
-    pub(super) fn replies(&self) -> usize {
-        let cancelled = std::mem::take(&mut *self.cancelled_queries.borrow_mut());
-        let count = cancelled.len();
+    pub(super) fn reply_to_cancellations(&self) {
+        const BATCH: usize = 1024;
+        let cancelled = {
+            // Detach a bounded FIFO prefix before callbacks can enqueue more work.
+            let mut queue = self.cancelled_queries.borrow_mut();
+            if queue.len() <= BATCH {
+                std::mem::take(&mut *queue)
+            } else {
+                queue.drain(..BATCH).collect()
+            }
+        };
         for token in cancelled {
             let pending = self.present.borrow_mut().remove_query(token);
             if let Some(pending) = pending {
@@ -67,7 +75,6 @@ impl Session {
                 self.reply(pending, Err(RenderError::NodeGone(node)));
             }
         }
-        count
     }
 
     pub(super) fn reply(
