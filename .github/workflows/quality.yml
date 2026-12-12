@@ -122,6 +122,12 @@ jobs:
           python3 scripts/native/check-native-renderers.py
           cargo check --locked -p glory-apace --no-default-features --features accesskit
           cargo check --locked -p glory-apace --no-default-features --features accesskit-cpu
+      - name: Check mobile clipboard and file adapters
+        run: |
+          rustup target add aarch64-linux-android aarch64-apple-ios
+          for target in aarch64-linux-android aarch64-apple-ios; do
+            cargo check --locked -p glory-native-io --target "$target" --features clipboard,files
+          done
   apple:
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.apple }}
     runs-on: [self-hosted, macOS, ARM64, glory-data-cache]
