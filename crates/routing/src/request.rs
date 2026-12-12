@@ -34,20 +34,11 @@ impl RequestLocation {
         routes: &Routes,
         mut guard: impl FnMut(&Location, &MatchPlan) -> Result<Decision>,
     ) -> RequestResolution {
-        if let Err(error) = self.0.validate_for(routes.limits()) {
-            return request_error(self.0.clone(), error);
-        }
         let mut location = self.0.clone();
-        let mut visited = Vec::new();
-        for _ in 0..16 {
-            location = routes.canonical(&location);
-            if visited.contains(&location) {
-                return request_error(location, Error::RedirectLoop);
-            }
-            visited.push(location.clone());
-            let (plan, error) = match routes.resolve(&location) {
-                Ok(plan) => (plan, None),
-                Err(Error::NoMatch) => (MatchPlan::default(), Some(Error::NoMatch)),
+        let mut redirects = crate::router::Redirects::default();
+        loop {
+            let (plan, error) = match redirects.resolve(routes, &mut location) {
+                Ok(result) => result,
                 Err(error) => return request_error(location, error),
             };
             match guard(&location, &plan) {
@@ -61,7 +52,7 @@ impl RequestLocation {
                     let status = if error.is_some() {
                         404
                     } else if redirect.is_some() {
-                        if visited.len() == 1 { 308 } else { 302 }
+                        if redirects.redirected() { 302 } else { 308 }
                     } else {
                         200
                     };
@@ -86,7 +77,6 @@ impl RequestLocation {
                 Err(error) => return request_error(location, error),
             }
         }
-        request_error(location, Error::RedirectLoop)
     }
 }
 pub(crate) fn request_error(location: Location, error: Error) -> RequestResolution {
