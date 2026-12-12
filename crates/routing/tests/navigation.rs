@@ -26,6 +26,25 @@ fn slash_canonicalization_cannot_hide_an_oversized_navigation() {
         .root(RouteDef::new(RouteKey::<Params>::new("page"), "*path"))
         .finish()
         .unwrap();
+    let request = RequestLocation::parse("/").unwrap();
+    let result = request.resolve_with(&routes, |loc, _| {
+        if loc.path() == "/" {
+            Ok(Decision::Redirect(location("/abc/")))
+        } else {
+            Ok(Decision::Allow)
+        }
+    });
+    assert_eq!(result.status, 414);
+    assert_eq!(result.error, Some(Error::OverLimit("URL bytes")));
+    assert!(result.redirect.is_none());
+    assert!(matches!(
+        Router::new(
+            &scope,
+            routes.clone(),
+            Rc::new(MemoryHistory::new(location("/abc/")))
+        ),
+        Err(Error::OverLimit("URL bytes"))
+    ));
     let router = Router::new(&scope, routes, Rc::new(MemoryHistory::new(location("/")))).unwrap();
     let handle = router.handle();
     assert_eq!(
@@ -523,4 +542,52 @@ fn async_preparation_uses_the_final_guarded_branch_and_errors_before_history_com
     );
     assert_eq!(attempts.get(), 2);
     assert_eq!(history.current().unwrap().location, location("/report"));
+}
+
+#[test]
+fn alternating_guards_share_a_single_redirect_budget() {
+    use std::future::Future;
+    use std::pin::pin;
+    use std::task::{Context, Poll, Waker};
+    let runtime = Runtime::new();
+    let scope = runtime.scope();
+    let router = Router::new(&scope, routes(), Rc::new(MemoryHistory::new(location("/")))).unwrap();
+    let calls = Rc::new(Cell::new(0));
+    let counted = calls.clone();
+    router.guard(move |ctx| {
+        counted.set(counted.get() + 1);
+        let n = ctx.location.path()[1..].parse::<u32>().unwrap();
+        Ok(if n.is_multiple_of(2) {
+            Decision::Redirect(location(&format!("/{}", n + 1)))
+        } else {
+            Decision::Allow
+        })
+    });
+    router.async_guard(|ctx| {
+        Box::pin(async move {
+            let n = ctx.location.path()[1..].parse::<u32>().unwrap();
+            Ok(if n == 17 {
+                Decision::Allow
+            } else {
+                Decision::Redirect(location(&format!("/{}", n + 1)))
+            })
+        })
+    });
+    let handle = router.handle();
+    let mut cx = Context::from_waker(Waker::noop());
+    assert_eq!(
+        pin!(handle.push_async(location("/0")))
+            .as_mut()
+            .poll(&mut cx),
+        Poll::Ready(Err(Error::RedirectLoop))
+    );
+    assert_eq!(calls.get(), 16);
+    assert_eq!(handle.current().unwrap().location().path(), "/");
+    assert_eq!(
+        pin!(handle.push_async(location("/2")))
+            .as_mut()
+            .poll(&mut cx),
+        Poll::Ready(Ok(Navigation::Committed))
+    );
+    assert_eq!(handle.current().unwrap().location().path(), "/17");
 }

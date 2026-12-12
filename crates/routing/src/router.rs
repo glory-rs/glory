@@ -77,6 +77,36 @@ pub struct Router(Rc<Control>);
 #[derive(Clone)]
 pub struct RouterHandle(Weak<Control>);
 
+/// One budget spans all synchronous and asynchronous guard redirects.
+#[derive(Default)]
+pub(crate) struct Redirects(Vec<Location>);
+
+impl Redirects {
+    pub(crate) fn resolve(
+        &mut self,
+        routes: &Routes,
+        location: &mut Location,
+    ) -> Result<(MatchPlan, Option<Error>)> {
+        if self.0.len() >= 16 {
+            return Err(Error::RedirectLoop);
+        }
+        if let Some(path) = routes.canonical_path(location.path()) {
+            // Normalization must never hide an oversized raw target.
+            location.validate_for(routes.limits())?;
+            *location = location.with_path(path);
+        }
+        if self.0.contains(location) {
+            return Err(Error::RedirectLoop);
+        }
+        self.0.push(location.clone());
+        plan(routes, location)
+    }
+
+    pub(crate) fn redirected(&self) -> bool {
+        self.0.len() > 1
+    }
+}
+
 fn plan(routes: &Routes, location: &Location) -> Result<(MatchPlan, Option<Error>)> {
     match routes.resolve(location) {
         Ok(plan) => Ok((plan, None)),
@@ -91,6 +121,7 @@ impl Router {
         }
         parent.owner().check_write()?;
         let entry = history.current()?;
+        entry.location.validate_for(routes.limits())?;
         let canonical = routes.canonical(&entry.location);
         let (plan, error) = plan(&routes, &canonical)?;
         let entry = if canonical != entry.location {
@@ -360,7 +391,8 @@ impl RouterHandle {
         }
         let _busy = Busy(&control.busy);
         let flight = control.start();
-        let (location, plan, error) = self.resolve_sync(&control, location, kind)?;
+        let (location, plan, error) =
+            self.resolve_sync(&control, location, kind, &mut Redirects::default())?;
         let expected = if let NavigationKind::Traverse(delta) = kind {
             match control.history.preview(delta)? {
                 Traversal::Known(entry) => Some(entry),
@@ -386,21 +418,11 @@ impl RouterHandle {
         control: &Control,
         mut location: Location,
         kind: NavigationKind,
+        redirects: &mut Redirects,
     ) -> Result<(Location, MatchPlan, Option<Error>)> {
         let guards = control.guards.borrow().clone();
-        let mut visited = Vec::new();
-        for _ in 0..16 {
-            // Matching validates parsed locations. Check the original limits too
-            // when a slash rewrite would otherwise hide an oversized input.
-            if let Some(path) = control.routes.canonical_path(location.path()) {
-                location.validate_for(control.routes.limits())?;
-                location = location.with_path(path);
-            }
-            if visited.contains(&location) {
-                return Err(Error::RedirectLoop);
-            }
-            visited.push(location.clone());
-            let (matched, error) = plan(&control.routes, &location)?;
+        loop {
+            let (matched, error) = redirects.resolve(&control.routes, &mut location)?;
             let mut redirect = None;
             for guard in &guards {
                 let context = GuardContext {
@@ -424,7 +446,6 @@ impl RouterHandle {
                 return Ok((location, matched, error));
             }
         }
-        Err(Error::RedirectLoop)
     }
     /// Call from the host's queued event/frame boundary, not a native listener.
     /// The external address is already committed; refusal becomes an error view.
@@ -442,7 +463,12 @@ impl RouterHandle {
         let resolved = if control.requires_async_navigation() {
             Err(Error::AsyncRequired)
         } else {
-            self.resolve_sync(&control, entry.location.clone(), NavigationKind::Observed)
+            self.resolve_sync(
+                &control,
+                entry.location.clone(),
+                NavigationKind::Observed,
+                &mut Redirects::default(),
+            )
         };
         match resolved {
             Ok((location, plan, error)) => {
@@ -536,19 +562,15 @@ impl RouterHandle {
         let guards = control.async_guards.borrow().clone();
         let preparation = control.preparation.borrow().clone();
         let mut next = location;
-        let mut visited = Vec::new();
-        for _ in 0..16 {
+        let mut redirects = Redirects::default();
+        loop {
             let (location, matched, error) = {
                 if control.busy.replace(true) {
                     return Err(Error::Busy);
                 }
                 let _busy = Busy(&control.busy);
-                self.resolve_sync(&control, next, kind)?
+                self.resolve_sync(&control, next, kind, &mut redirects)?
             };
-            if visited.contains(&location) {
-                return Err(Error::RedirectLoop);
-            }
-            visited.push(location.clone());
             let mut redirect = None;
             for guard in &guards {
                 let context = GuardContext {
@@ -604,7 +626,6 @@ impl RouterHandle {
                 expected,
             });
         }
-        Err(Error::RedirectLoop)
     }
 }
 
