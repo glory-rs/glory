@@ -1,6 +1,37 @@
 use super::*;
 
 #[test]
+fn query_cancellation_budget_keeps_the_tail_for_the_next_flush() {
+    let app = App::memory();
+    let target = app.scope().child().unwrap();
+    let node = target
+        .create(Descriptor::new(glory_render::Props::View))
+        .unwrap();
+    let calls = Rc::new(Cell::new(0));
+    for _ in 0..1025 {
+        let count = calls.clone();
+        app.request(Query::Bounds(node), move |result| {
+            assert_eq!(result, Err(RenderError::NodeGone(node)));
+            count.set(count.get() + 1);
+        })
+        .unwrap();
+    }
+    target.dispose();
+    assert_eq!(
+        app.session.flush_with_cancellation_limit(1),
+        Err(Error::QueryCancellationLimit {
+            rounds: 1,
+            pending: 1
+        })
+    );
+    assert_eq!(calls.get(), 1024);
+    assert!(app.has_pending_presentation());
+    app.flush().unwrap();
+    app.pump().unwrap();
+    assert_eq!(calls.get(), 1025);
+}
+
+#[test]
 fn reused_frame_storage_does_not_restore_consumed_payloads_or_grow_across_small_frames() {
     let app = App::memory();
     let id = app
