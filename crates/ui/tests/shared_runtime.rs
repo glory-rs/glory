@@ -6,6 +6,40 @@ use glory_render::{Change, Patch};
 use glory_ui::{App, Widget, button};
 
 #[test]
+fn graph_and_presentation_share_identity_and_profile_intervals() {
+    use std::cell::Cell;
+    use std::time::Duration;
+
+    use glory_core::profile::Profile;
+    use glory_render::profile::Phase;
+
+    let graph = Runtime::new();
+    let presentation = glory_render::RuntimeId::new();
+    assert_ne!(graph.id(), presentation);
+    assert_ne!(presentation, glory_core::RuntimeId::new());
+
+    let reads = Rc::new(Cell::new(0));
+    let clock = reads.clone();
+    let profile = Profile::new(move || {
+        clock.set(clock.get() + 1);
+        Duration::ZERO
+    });
+    graph.set_profile(Some(profile.clone()));
+    let renderer: glory_render::profile::Profile = graph.profile().unwrap();
+    let pending = renderer.span(Phase::Draw);
+    assert!(profile.reset());
+    drop(pending);
+    assert_eq!(reads.get(), 1);
+    graph.flush().unwrap();
+    assert_eq!(renderer.snapshot().sample(Phase::Flush).calls, 1);
+    assert_eq!(renderer.snapshot().sample(Phase::Draw).calls, 0);
+    graph.set_profile(None);
+    let before = reads.get();
+    graph.flush().unwrap();
+    assert_eq!(reads.get(), before);
+}
+
+#[test]
 fn shared_graph_has_disjoint_presentation_ids_and_independent_owned_teardown() {
     let runtime = Rc::new(Runtime::new());
     let owner = runtime.scope();

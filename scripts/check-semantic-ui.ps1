@@ -35,8 +35,8 @@ try {
     }
     $routingGraph = cargo tree --locked -p glory-routing --no-default-features --edges normal,build --prefix none
     if ($LASTEXITCODE -ne 0) { throw 'routing dependency graph failed' }
-    if ($routingGraph | Select-String '^(glory-ui|glory-html|glory-web|glory-ssr|glory-apace|salvo|serde|serde_json|wasm-bindgen) v') {
-        throw 'default routing graph acquired UI, DOM, HTTP or serialization dependencies'
+    if ($routingGraph | Select-String '^(glory-render|glory-style|glory-ui|glory-html|glory-web|glory-ssr|glory-apace|salvo|serde|serde_json|wasm-bindgen) v') {
+        throw 'default routing graph acquired rendering, styling, UI, DOM, HTTP or serialization dependencies'
     }
     $facadeGraph = cargo tree --locked -p glory --no-default-features --edges normal,build --prefix none
     if ($LASTEXITCODE -ne 0) { throw 'minimal facade dependency graph failed' }

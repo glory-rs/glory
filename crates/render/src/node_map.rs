@@ -116,9 +116,7 @@ impl<T> NodeMap<T> {
     pub fn values(&self) -> impl Iterator<Item = &T> {
         self.iter().map(|(_, value)| value)
     }
-    /// Resolve only canonical decimal wire identities against a live slot.
-    /// No NodeId is manufactured from untrusted DOM text.
-    pub fn id_for_token(&self, token: &str) -> Option<NodeId> {
+    fn token_parts(token: &str) -> Option<(u64, u32, u32)> {
         fn number(value: &str) -> Option<u64> {
             if value.is_empty()
                 || value.len() > 1 && value.starts_with('0')
@@ -135,6 +133,13 @@ impl<T> NodeMap<T> {
         if parts.next().is_some() {
             return None;
         }
+        Some((runtime, slot, generation))
+    }
+
+    /// Resolve only canonical decimal wire identities against a live slot.
+    /// No NodeId is manufactured from untrusted DOM text.
+    pub fn id_for_token(&self, token: &str) -> Option<NodeId> {
+        let (runtime, slot, generation) = Self::token_parts(token)?;
         let (id, _) = self.page(slot as usize / PAGE)?[slot as usize % PAGE].as_ref()?;
         (id.runtime().value() == runtime && id.slot() == slot && id.generation() == generation)
             .then_some(*id)
@@ -145,4 +150,13 @@ impl<T> Index<&NodeId> for NodeMap<T> {
     fn index(&self, id: &NodeId) -> &T {
         self.get(id).expect("live identity")
     }
+}
+
+#[test]
+fn canonical_tokens_parse_the_full_numeric_ranges() {
+    let token = format!("{}.{}.{}", u64::MAX, u32::MAX, u32::MAX);
+    assert_eq!(
+        NodeMap::<()>::token_parts(&token),
+        Some((u64::MAX, u32::MAX, u32::MAX))
+    );
 }

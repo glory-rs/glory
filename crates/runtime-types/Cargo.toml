@@ -1,0 +1,12 @@
+[package]
+name = "glory-runtime-types"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Shared runtime identity and profiling for Glory"
+
+[lints]
+workspace = true
