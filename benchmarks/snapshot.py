@@ -9,10 +9,13 @@ root = Path(__file__).resolve().parent.parent
 target = args.out.resolve()
 pass
 assert not target.exists(), target
-members = tomllib.loads((root/'Cargo.toml').read_text())['workspace']['members']
+patterns = tomllib.loads((root/'Cargo.toml').read_text(encoding='utf-8'))['workspace']['members']
+members = sorted({p for pattern in patterns for p in root.glob(pattern) if (p/'Cargo.toml').is_file()})
+if not members:
+    raise SystemExit('No workspace packages found for the benchmark snapshot')
 files = [root/'Cargo.toml', root/'Cargo.lock']
 for member in members:
-    files.extend(p for p in (root/member).rglob('*') if p.is_file() and 'target' not in p.parts)
+    files.extend(p for p in member.rglob('*') if p.is_file() and 'target' not in p.parts)
 files.extend(root/'benchmarks'/name for name in ['data.rs','bench-harness.js','semantic.css'])
 files.extend(root/'benchmarks'/name for name in ['build.ps1','snapshot.py','compare.cjs','summarize.py','acceptance.js','bulk-integrity.js','display-acceptance.js','browser-run.js','scenarios/pin-browser.ps1'])
 files.extend([root/'benchmarks/profile-display.cjs',root/'scripts/web/build-js-framework-benchmark.ps1'])
