@@ -22,8 +22,11 @@ assert "separately reviewed current pipeline" not in readiness
 assert "crates/blitz" not in guide and "link_with" in guide and "Selected<K>" in guide
 assert (ROOT / ".github/workflows/release.yml").is_file()
 names = []
-for member in (path for pattern in manifest["workspace"]["members"] for path in ROOT.glob(pattern)):
-    package = tomllib.loads((ROOT / member / "Cargo.toml").read_text(encoding="utf-8"))["package"]
+members = {p for pattern in manifest["workspace"]["members"] for p in ROOT.glob(pattern) if (p / "Cargo.toml").is_file()}
+if not members:
+    raise SystemExit("No workspace packages found for the documentation check")
+for member in members:
+    package = tomllib.loads((member / "Cargo.toml").read_text(encoding="utf-8"))["package"]
     names.append(package["name"])
 assert set(names).issubset(plan["packages"])
 for relative in ("crates/html/src/lib.rs", "crates/apace/src/document.rs"):
