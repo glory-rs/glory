@@ -2,7 +2,8 @@
 
 `glory-routing` supplies shared routing for Web, native applications and custom
 renderers. Matching and history contain no DOM, HTTP, Apace or OS types. The
-optional `widgets` feature uses the existing Widget/Scope contract.
+default dependency graph excludes rendering, styles and widgets. Enable the
+`widgets` feature for links and views using the Widget/Scope contract.
 
 Enable `glory/routing` for the facade and choose `web`, `ssr` or `apace-shell`
 separately. Routing forwards host integration only to already-selected adapters.

@@ -12,7 +12,7 @@ pub mod executor;
 mod resource;
 mod runtime;
 
-pub use glory_render::RuntimeId;
+pub use glory_runtime_types::{RuntimeId, profile};
 pub use resource::{Resource, ResourceSeed, ResourceState};
 pub use runtime::{
     AccessError, BindingId, Bond, Cage, GraphStats, Host, HostError, InstanceId, KeyedEntry,

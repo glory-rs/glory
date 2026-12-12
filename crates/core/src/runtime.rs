@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use crate::RuntimeId;
 use crate::arena::{Arena, Key};
+use crate::profile::{Phase, Profile};
 #[path = "dependencies.rs"]
 mod dependencies;
 use dependencies::Dependencies;
@@ -17,7 +18,6 @@ mod scheduler;
 use scheduler::{QueuePhase, Scheduler};
 #[path = "subscribers.rs"]
 mod subscribers;
-use glory_render::profile::{Phase, Profile};
 use subscribers::Subscribers;
 #[path = "fields.rs"]
 mod fields;

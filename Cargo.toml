@@ -1,7 +1,7 @@
 [workspace]
 # The supported semantic workspace; retired adapter/tool packages are removed.
 # See docs/semantic-ui-implementation.md for implementation and platform scope.
-members = ["crates/style", "crates/render", "crates/native-io", "crates/core", "crates/resource", "crates/i18n", "crates/routing", "crates/ui", "crates/html", "crates/web", "crates/ssr", "crates/apace", "crates/wry", "crates/glory", "crates/salvo-adapter", "crates/view-macros"]
+members = ["crates/*"]
 exclude = ["examples", "benchmarks", "tools/cli"]
 resolver = "3"
 
@@ -79,6 +79,7 @@ glory-native-io = { version = "0.12.0", path = "crates/native-io" }
 glory-render = { version = "0.12.0", path = "crates/render" }
 glory-resource = { version = "0.12.0", path = "crates/resource" }
 glory-routing = { version = "0.12.0", path = "crates/routing" }
+glory-runtime-types = { version = "0.12.0", path = "crates/runtime-types" }
 glory-ssr = { version = "0.12.0", path = "crates/ssr" }
 glory-style = { version = "0.12.0", path = "crates/style" }
 glory-ui = { version = "0.12.0", path = "crates/ui" }

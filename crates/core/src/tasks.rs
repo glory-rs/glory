@@ -4,14 +4,13 @@ use std::future::Future;
 use std::marker::PhantomData;
 use std::rc::Rc;
 
-use glory_render::profile::Phase;
-
 use super::{
     AccessError, Cancel, LocalFuture, OwnerHandle, State, allow_creation, enter_owner, lookup,
     untracked,
 };
 use crate::RuntimeId;
 use crate::arena::Key;
+use crate::profile::Phase;
 
 pub(super) struct TaskState {
     pub(super) owner: Key,

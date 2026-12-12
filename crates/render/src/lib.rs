@@ -52,14 +52,14 @@ pub use translation::{
 };
 pub mod memory;
 mod plan;
-pub mod profile;
 mod props;
 mod semantics;
 pub use document::DocumentPart;
 mod text;
 
+pub use glory_runtime_types::{RuntimeId, profile};
 pub use glory_style as style;
-pub use id::{NodeId, NodeIds, RuntimeId};
+pub use id::{NodeId, NodeIds};
 pub use plan::{DeclaredDescriptor, DeclaredNode, MAX_PLAN_NODES, Plan, PlanNode, WeakPlan};
 pub use props::*;
 pub use semantics::{

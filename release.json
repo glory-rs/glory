@@ -6,6 +6,7 @@
     "glory"
   ],
   "packages": [
+    "glory-runtime-types",
     "glory-style",
     "glory-render",
     "glory-native-io",
