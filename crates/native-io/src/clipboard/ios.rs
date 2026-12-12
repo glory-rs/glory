@@ -1,12 +1,8 @@
 //! Explicit iOS clipboard driver over an application-owned protocol-v1 UIKit host.
 //! The Swift/UIKit host serializes `UIPasteboard.general` work on the main actor
 //! and retains physical operation admission until UIKit settles.
-use std::sync::atomic::{AtomicI64, Ordering};
-use std::task::{Context, Poll};
-
-use futures_timer::Delay;
-
 use super::*;
+use crate::mobile::Client;
 
 /// Application-owned protocol-v1 UIKit clipboard host (`UIPasteboard.general`).
 /// Implementations must never call back into Rust UI state and must retain
@@ -19,6 +15,8 @@ pub trait IosClipboardHost: Send + Sync + 'static {
     /// `-1` Unavailable, `-2` Denied, `-4` Busy, `-5` TooLong, `-6` InvalidLimits.
     fn begin(&self, id: i64, data: Option<&[u8]>, limit: i64) -> i64;
     /// Poll an admitted request: `0` pending, `1` write done, `2` read ready, `< 0` error.
+    /// A write or error consumes the reply. A read stays available until
+    /// `take` or `cancel`. Neither cancellation nor polling releases OS admission.
     fn poll(&self, id: i64) -> i64;
     /// Take the UTF-8 payload for a completed read (`poll == 2`).
     fn take(&self, id: i64) -> Option<Vec<u8>>;
@@ -31,14 +29,13 @@ pub trait IosClipboardHost: Send + Sync + 'static {
 }
 
 struct Inner {
-    host: Box<dyn IosClipboardHost>,
-    next: AtomicI64,
+    bridge: Box<dyn IosClipboardHost>,
 }
 
 /// Clone one driver/service to share monotonic non-wrapping request IDs.
 /// A host may be claimed once and closes when the last clone drops.
 #[derive(Clone)]
-pub struct IosClipboard(Arc<Inner>);
+pub struct IosClipboard(Arc<Client<Inner>>);
 
 impl IosClipboard {
     pub fn new(host: impl IosClipboardHost) -> Result<Self, ClipboardError> {
@@ -48,180 +45,50 @@ impl IosClipboard {
         if !host.claim() {
             return Err(ClipboardError::Busy);
         }
-        Ok(Self(Arc::new(Inner {
-            host: Box::new(host),
-            next: AtomicI64::new(1),
+        Ok(Self(Client::new(Inner {
+            bridge: Box::new(host),
         })))
     }
 
     /// Low 16 bits: current result records (0/1). Bit 16: physical admission.
     pub fn stats(&self) -> Result<u64, ClipboardError> {
-        u64::try_from(self.0.host.stats()).map_err(|_| ClipboardError::Failed)
+        u64::try_from(self.0.host.bridge.stats()).map_err(|_| ClipboardError::Failed)
     }
-
-    fn job(&self, command: Command) -> Job {
-        let limit = match command {
-            Command::Write(_) => glory_render::MAX_CLIPBOARD_BYTES,
-            Command::Read(limit) => limit,
-        };
-        Job {
-            inner: self.0.clone(),
-            command: Some(command),
-            id: None,
-            limit,
-            timer: None,
-            done: false,
-        }
+}
+impl mobile::Host for Inner {
+    fn begin(&self, id: i64, data: Option<&[u8]>, limit: i64) -> Result<i64, ClipboardError> {
+        Ok(self.bridge.begin(id, data, limit))
+    }
+    fn poll(&self, id: i64) -> Result<i64, ClipboardError> {
+        Ok(self.bridge.poll(id))
+    }
+    fn take(&self, id: i64, _limit: usize) -> Result<Vec<u8>, ClipboardError> {
+        self.bridge.take(id).ok_or(ClipboardError::Unavailable)
+    }
+    fn cancel(&self, id: i64) {
+        self.bridge.cancel(id)
     }
 }
 
 impl Drop for Inner {
     fn drop(&mut self) {
-        self.host.close();
-    }
-}
-
-enum Command {
-    Write(String),
-    Read(usize),
-}
-
-struct Job {
-    inner: Arc<Inner>,
-    command: Option<Command>,
-    id: Option<i64>,
-    limit: usize,
-    timer: Option<Delay>,
-    done: bool,
-}
-
-fn code(value: i64) -> Result<(), ClipboardError> {
-    match value {
-        0..=2 => Ok(()),
-        -1 => Err(ClipboardError::Unavailable),
-        -2 => Err(ClipboardError::Denied),
-        -4 => Err(ClipboardError::Busy),
-        -5 => Err(ClipboardError::TooLong),
-        -6 => Err(ClipboardError::InvalidLimits),
-        _ => Err(ClipboardError::Failed),
-    }
-}
-
-impl Future for Job {
-    type Output = Result<Option<String>, ClipboardError>;
-    fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
-        if self.done {
-            return Poll::Ready(Err(ClipboardError::Failed));
-        }
-        if let Some(timer) = &mut self.timer {
-            if Pin::new(timer).poll(cx).is_pending() {
-                return Poll::Pending;
-            }
-            self.timer = None;
-        }
-        let result = (|| {
-            if let Some(command) = self.command.take() {
-                let id = self
-                    .inner
-                    .next
-                    .try_update(Ordering::AcqRel, Ordering::Acquire, |n| n.checked_add(1))
-                    .map_err(|_| ClipboardError::Failed)?;
-                self.id = Some(id);
-                let status = match &command {
-                    Command::Write(text) => {
-                        self.inner
-                            .host
-                            .begin(id, Some(text.as_bytes()), self.limit as i64)
-                    }
-                    Command::Read(_) => self.inner.host.begin(id, None, self.limit as i64),
-                };
-                code(status)?;
-            }
-            let id = self.id.ok_or(ClipboardError::Failed)?;
-            let status = self.inner.host.poll(id);
-            code(status)?;
-            if status == 0 {
-                return Ok(None);
-            }
-            if status == 1 {
-                self.id = None;
-                return Ok(Some(Ok(None)));
-            }
-            let bytes = self
-                .inner
-                .host
-                .take(id)
-                .ok_or(ClipboardError::Unavailable)?;
-            self.id = None;
-            if bytes.len() > self.limit {
-                return Ok(Some(Err(ClipboardError::TooLong)));
-            }
-            let text = String::from_utf8(bytes).map_err(|_| ClipboardError::Failed)?;
-            let canonical = glory_render::normalize_text(&text, true);
-            if canonical.len() > self.limit {
-                return Err(ClipboardError::TooLong);
-            }
-            Ok(Some(Ok(Some(canonical.into_owned()))))
-        })();
-        match result {
-            Ok(None) => {
-                let mut timer = Delay::new(Duration::from_millis(8));
-                if Pin::new(&mut timer).poll(cx).is_ready() {
-                    cx.waker().wake_by_ref();
-                }
-                self.timer = Some(timer);
-                Poll::Pending
-            }
-            Ok(Some(result)) => {
-                self.done = true;
-                Poll::Ready(result)
-            }
-            Err(error) => {
-                self.done = true;
-                if let Some(id) = self.id.take() {
-                    self.inner.host.cancel(id);
-                }
-                Poll::Ready(Err(error))
-            }
-        }
-    }
-}
-
-impl Drop for Job {
-    fn drop(&mut self) {
-        if let Some(id) = self.id {
-            self.inner.host.cancel(id);
-        }
+        self.bridge.close();
     }
 }
 
 impl ClipboardDriver for IosClipboard {
     fn write(&self, text: String) -> Reply<()> {
-        if text.len() > glory_render::MAX_CLIPBOARD_BYTES {
-            return Box::pin(std::future::ready(Err(ClipboardError::TooLong)));
-        }
-        let job = self.job(Command::Write(text));
-        Box::pin(async move {
-            match job.await? {
-                None => Ok(()),
-                Some(_) => Err(ClipboardError::Failed),
-            }
-        })
+        mobile::write(&self.0, text)
     }
-
     fn read(&self, limit: usize) -> Reply<String> {
-        if limit == 0 || limit > glory_render::MAX_CLIPBOARD_BYTES {
-            return Box::pin(std::future::ready(Err(ClipboardError::InvalidLimits)));
-        }
-        let job = self.job(Command::Read(limit));
-        Box::pin(async move { job.await?.ok_or(ClipboardError::Failed) })
+        mobile::read(&self.0, limit)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use std::sync::Mutex;
-    use std::task::Waker;
+    use std::task::{Context, Poll, Waker};
 
     use super::*;
     use crate::test_support::wait_for_reply;
@@ -268,7 +135,7 @@ mod tests {
             if s.closed {
                 return -1;
             }
-            if s.busy {
+            if s.busy || s.record.is_some() {
                 return -4;
             }
             s.busy = true;
@@ -279,11 +146,15 @@ mod tests {
             0
         }
         fn poll(&self, id: i64) -> i64 {
-            let s = self.0.lock().unwrap();
-            match &s.record {
+            let mut s = self.0.lock().unwrap();
+            let status = match &s.record {
                 Some((rid, status, _)) if *rid == id => *status,
-                _ => -1,
+                _ => return -1,
+            };
+            if !matches!(status, 0 | 2) {
+                s.record = None;
             }
+            status
         }
         fn take(&self, id: i64) -> Option<Vec<u8>> {
             let mut s = self.0.lock().unwrap();
@@ -377,5 +248,61 @@ mod tests {
         assert!(!state.lock().unwrap().closed);
         drop(cloned);
         assert!(state.lock().unwrap().closed);
+    }
+
+    #[test]
+    fn terminal_clipboard_receipts_do_not_hold_or_cancel_the_next_reply() {
+        let (host, state) = MockHost::new();
+        let driver = IosClipboard::new(host).unwrap();
+        let mut cx = Context::from_waker(Waker::noop());
+        let mut write = driver.write("text".into());
+        assert!(write.as_mut().poll(&mut cx).is_pending());
+        {
+            let mut s = state.lock().unwrap();
+            assert_eq!(s.stored.as_deref(), Some(b"text".as_slice()));
+            s.record = Some((1, 1, None));
+            s.busy = false;
+        }
+        wait_for_reply(write.as_mut()).unwrap();
+        assert_eq!(driver.stats().unwrap(), 0);
+
+        let mut read = driver.clone().read(4);
+        assert!(read.as_mut().poll(&mut cx).is_pending());
+        drop(write);
+        assert_eq!(driver.stats().unwrap(), 0x10001);
+        {
+            let mut s = state.lock().unwrap();
+            assert_eq!(s.record.as_ref().unwrap().0, 2);
+            let data = s.stored.take();
+            s.record = Some((2, 2, data));
+            s.busy = false;
+        }
+        assert_eq!(wait_for_reply(read.as_mut()).unwrap(), "text");
+        drop(read);
+        assert_eq!(driver.stats().unwrap(), 0);
+        assert_eq!(state.lock().unwrap().cancels, 0);
+    }
+
+    #[test]
+    fn malformed_clipboard_reads_consume_payload_once_and_fail_closed() {
+        let (host, state) = MockHost::new();
+        let driver = IosClipboard::new(host).unwrap();
+        let mut cx = Context::from_waker(Waker::noop());
+        for (data, error) in [
+            (vec![0xff], ClipboardError::Failed),
+            (vec![b'x'; 5], ClipboardError::TooLong),
+        ] {
+            let mut read = driver.read(4);
+            assert!(read.as_mut().poll(&mut cx).is_pending());
+            {
+                let mut s = state.lock().unwrap();
+                let id = s.record.as_ref().unwrap().0;
+                s.record = Some((id, 2, Some(data)));
+                s.busy = false;
+            }
+            assert_eq!(wait_for_reply(read.as_mut()), Err(error));
+            assert_eq!(driver.stats().unwrap(), 0);
+        }
+        assert_eq!(state.lock().unwrap().cancels, 0);
     }
 }

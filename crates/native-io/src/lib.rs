@@ -19,3 +19,10 @@ pub mod files;
     any(feature = "clipboard", feature = "files")
 ))]
 mod test_support;
+
+#[cfg(all(
+    not(target_arch = "wasm32"),
+    any(target_os = "android", target_os = "ios", test),
+    any(feature = "clipboard", feature = "files")
+))]
+mod mobile;

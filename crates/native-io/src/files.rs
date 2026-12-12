@@ -8,7 +8,9 @@ use glory_render::{FileConfig, FileRejection};
 #[cfg(target_os = "android")]
 mod android;
 #[cfg(any(target_os = "android", target_os = "ios", test))]
-mod android_protocol;
+mod mobile;
+#[cfg(any(target_os = "android", target_os = "ios", test))]
+mod protocol;
 #[cfg(target_os = "android")]
 pub use android::{AndroidFileStats, AndroidFiles};
 #[cfg(any(target_os = "ios", test))]
