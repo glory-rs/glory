@@ -11,8 +11,11 @@ use glory::apace::Renderer;
 use glory::prelude::*;
 use glory::render::NodeId;
 use tokio::sync::mpsc::UnboundedSender;
+use tokio::sync::oneshot;
+use tokio::task::JoinHandle;
 
 use crate::favicon::{favicon_candidate, probe_favicon_cached};
+use crate::history_writer::HistoryWriter;
 use crate::navigation::{HOME, History, address_request, allowed};
 use crate::{StdNetProvider, pages};
 
@@ -35,14 +38,24 @@ pub(crate) enum Command {
     CaptureScene,
     External,
     ResourceReady,
-    Loaded(TabId, u64, Result<(String, String), String>),
-    Favicon(TabId, u64, Url, Url),
+    Loaded(TabId, u64),
+    Favicon {
+        tab: TabId,
+        generation: u64,
+        history_epoch: u64,
+        page: Url,
+        icon: Url,
+    },
 }
 
-enum HistoryWrite {
-    Record(HistoryEntry),
-    Favicon(Url, Url),
-    Clear,
+type LoadResult = Result<(String, String), String>;
+
+// Keep the controller after the main document commits. The document's
+// resources and the subsequent favicon probe share this navigation's lifetime.
+struct Transfer {
+    controller: AbortController,
+    task: JoinHandle<()>,
+    result: Option<oneshot::Receiver<LoadResult>>,
 }
 
 struct Navigation {
@@ -69,13 +82,15 @@ struct Tab {
     source: String,
     page: Option<Page>,
     generation: u64,
-    loading: Option<AbortController>,
+    transfer: Option<Transfer>,
 }
 
 impl Tab {
     fn stop(&mut self) {
-        if let Some(controller) = self.loading.take() {
-            controller.abort();
+        if let Some(transfer) = self.transfer.take() {
+            transfer.controller.abort();
+            // Apace 0.5 fetch_async does not poll the request signal.
+            transfer.task.abort();
         }
         self.generation += 1;
     }
@@ -116,6 +131,7 @@ struct State {
     current: usize,
     next_id: TabId,
     history: Vec<HistoryEntry>,
+    history_writer: HistoryWriter,
 }
 
 pub(crate) struct Browser {
@@ -127,7 +143,6 @@ pub(crate) struct Browser {
     visits: Cage<Vec<HistoryEntry>>,
     commands: UnboundedSender<Command>,
     net: Arc<StdNetProvider>,
-    history_writes: UnboundedSender<HistoryWrite>,
 }
 
 impl Browser {
@@ -145,23 +160,13 @@ impl Browser {
             visits,
         } = view;
         let history = visits.get_untracked();
-        let (history_writes, mut writes) = tokio::sync::mpsc::unbounded_channel();
-        // Preserve navigation order on disk, including clears between visits.
-        tokio::task::spawn_blocking(move || {
-            while let Some(write) = writes.blocking_recv() {
-                match write {
-                    HistoryWrite::Record(entry) => disk.record_visit(&entry),
-                    HistoryWrite::Favicon(page, icon) => disk.set_favicon_by_url(&page, &icon),
-                    HistoryWrite::Clear => disk.clear(),
-                }
-            }
-        });
         Self {
             state: RefCell::new(State {
                 tabs: Vec::new(),
                 current: 0,
                 next_id: 0,
                 history,
+                history_writer: HistoryWriter::new(disk),
             }),
             renderer,
             surface,
@@ -170,7 +175,6 @@ impl Browser {
             visits,
             commands,
             net,
-            history_writes,
         }
     }
 
@@ -196,7 +200,7 @@ impl Browser {
                     source: String::new(),
                     page: None,
                     generation: 0,
-                    loading: None,
+                    transfer: None,
                 });
                 state.current = state.tabs.len() - 1;
                 load = Some(state.current);
@@ -213,7 +217,7 @@ impl Browser {
                         }
                         state.history.clear();
                         self.visits.revise(Vec::clear);
-                        let _ = self.history_writes.send(HistoryWrite::Clear);
+                        state.history_writer.clear();
                     } else {
                         state.tabs[index].history.navigate(request);
                     }
@@ -309,7 +313,7 @@ impl Browser {
                 self.renderer.invalidate();
                 return Ok(());
             }
-            Command::Loaded(id, generation, result) => {
+            Command::Loaded(id, generation) => {
                 let Some(index) = state
                     .tabs
                     .iter()
@@ -317,7 +321,16 @@ impl Browser {
                 else {
                     return Ok(());
                 };
+                let history_epoch = state.history_writer.epoch();
                 let tab = &mut state.tabs[index];
+                let Some(transfer) = &mut tab.transfer else {
+                    return Ok(());
+                };
+                let Some(result) = transfer.result.as_mut().and_then(|rx| rx.try_recv().ok())
+                else {
+                    return Ok(());
+                };
+                transfer.result = None;
                 let (resolved, html, success) = match result {
                     Ok((resolved, html)) => {
                         let url = Url::parse(&resolved).unwrap_or_else(|_| tab.resolved.clone());
@@ -336,8 +349,8 @@ impl Browser {
                         false,
                     ),
                 };
-                let signal = tab.loading.take().map(|controller| controller.signal);
-                let page = self.parse(id, &resolved, &html, signal);
+                let signal = transfer.controller.signal.clone();
+                let page = self.parse(id, &resolved, &html, Some(signal.clone()));
                 let document = page.borrow();
                 let title = document
                     .find_title_node()
@@ -355,6 +368,22 @@ impl Browser {
                 tab.source = html;
                 tab.title = title.clone();
                 tab.page = Some(page);
+                if let Some(candidate) = candidate {
+                    let commands = self.commands.clone();
+                    let net = self.net.clone();
+                    let page = resolved.clone();
+                    transfer.task = tokio::spawn(async move {
+                        if let Some(icon) = probe_favicon_cached(candidate, signal, &net).await {
+                            let _ = commands.send(Command::Favicon {
+                                tab: id,
+                                generation,
+                                history_epoch,
+                                page,
+                                icon,
+                            });
+                        }
+                    });
+                }
                 if success {
                     let entry = HistoryEntry::new(resolved.clone(), title, None);
                     if state
@@ -368,21 +397,18 @@ impl Browser {
                         state.history.truncate(MAX_HISTORY_ENTRIES);
                     }
                     self.visits.revise(|items| items.clone_from(&state.history));
-                    let _ = self.history_writes.send(HistoryWrite::Record(entry));
-                }
-                if let Some(candidate) = candidate {
-                    let commands = self.commands.clone();
-                    let net = self.net.clone();
-                    tokio::spawn(async move {
-                        if let Some(icon) = probe_favicon_cached(candidate, &net).await {
-                            let _ = commands.send(Command::Favicon(id, generation, resolved, icon));
-                        }
-                    });
+                    state.history_writer.record(entry);
                 }
                 repaint = index == state.current;
                 update_address = repaint;
             }
-            Command::Favicon(id, generation, page, icon) => {
+            Command::Favicon {
+                tab: id,
+                generation,
+                history_epoch,
+                page,
+                icon,
+            } => {
                 if let Some(tab) = state
                     .tabs
                     .iter_mut()
@@ -390,7 +416,7 @@ impl Browser {
                 {
                     tab.favicon = Some(icon.to_string());
                 }
-                let _ = self.history_writes.send(HistoryWrite::Favicon(page, icon));
+                state.history_writer.favicon(history_epoch, page, icon);
             }
         }
         if let Some(index) = load {
@@ -416,17 +442,26 @@ impl Browser {
         }
         let controller = AbortController::default();
         request = request.signal(controller.signal.clone());
-        tab.loading = Some(controller);
+        // Queued commands contain only identity. Replacing or closing a tab
+        // drops its receiver and any buffered HTML, even before the UI drains.
+        let (body, result) = oneshot::channel();
         let id = tab.id;
         let net = self.net.clone();
         let commands = self.commands.clone();
-        tokio::spawn(async move {
+        let task = tokio::spawn(async move {
             let result = net
                 .fetch_async(request)
                 .await
                 .map(|(url, bytes)| (url, String::from_utf8_lossy(&bytes).into_owned()))
                 .map_err(|error| format!("{error:?}"));
-            let _ = commands.send(Command::Loaded(id, generation, result));
+            if body.send(result).is_ok() {
+                let _ = commands.send(Command::Loaded(id, generation));
+            }
+        });
+        tab.transfer = Some(Transfer {
+            controller,
+            task,
+            result: Some(result),
         });
     }
 
@@ -526,12 +561,102 @@ impl Browser {
                 .collect(),
             back: tab.history.has_back(),
             forward: tab.history.has_forward(),
-            loading: tab.loading.is_some(),
+            loading: tab
+                .transfer
+                .as_ref()
+                .is_some_and(|transfer| transfer.result.is_some()),
             status: tab.resolved.to_string(),
         };
         if self.chrome.get_untracked() != chrome {
             self.chrome.revise(|value| *value = chrome);
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn transfer_survives_selection_and_commit_but_not_reload_stop_or_close() {
+        // Keep Tokio's network tasks parked. Supply completions in the order
+        // a busy UI would see them, including one from a superseded request.
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let _entered = runtime.enter();
+        let app = glory::apace::shell::WindowApp::new();
+        let renderer = app.renderer().clone();
+        app.mount(widget(move |scope| {
+            let (commands, _events) = tokio::sync::mpsc::unbounded_channel();
+            let browser = Browser::new(
+                renderer.clone(),
+                ChromeView {
+                    surface: scope.cage(None),
+                    address: scope.cage(String::new()),
+                    chrome: scope.cage(Chrome::default()),
+                    visits: scope.cage(Vec::new()),
+                },
+                commands,
+                Arc::new(StdNetProvider::new(None)),
+                HistoryStore::in_memory().unwrap(),
+            );
+            let signal = || {
+                let state = browser.state.borrow();
+                let tab = &state.tabs[0];
+                (
+                    tab.generation,
+                    tab.transfer.as_ref().unwrap().controller.signal.clone(),
+                )
+            };
+
+            let page = "https://example.org/";
+            browser
+                .handle(Command::Open(address_request(page).unwrap()))
+                .unwrap();
+            let (first, old) = signal();
+            let (tx, rx) = oneshot::channel();
+            browser.state.borrow_mut().tabs[0]
+                .transfer
+                .as_mut()
+                .unwrap()
+                .result = Some(rx);
+            browser.handle(Command::Reload).unwrap();
+            assert!(old.aborted());
+            assert!(tx.is_closed());
+            let (next, current) = signal();
+            browser.handle(Command::Loaded(0, first)).unwrap();
+            assert!(browser.chrome.get_untracked().loading);
+            browser
+                .handle(Command::Open(address_request(HOME).unwrap()))
+                .unwrap();
+            browser.handle(Command::Select(0)).unwrap();
+            assert!(!current.aborted());
+
+            let (tx, rx) = oneshot::channel();
+            tx.send(Ok((page.into(), "<title>Current</title>".into())))
+                .unwrap();
+            {
+                let mut state = browser.state.borrow_mut();
+                let transfer = state.tabs[0].transfer.as_mut().unwrap();
+                transfer.task.abort();
+                transfer.result = Some(rx);
+            }
+            browser.handle(Command::Loaded(0, next)).unwrap();
+            assert!(!browser.chrome.get_untracked().loading);
+            assert!(!current.aborted());
+            browser.handle(Command::Reload).unwrap();
+            assert!(current.aborted());
+            let (_, stopped) = signal();
+            browser.handle(Command::Stop).unwrap();
+            assert!(stopped.aborted());
+            browser.handle(Command::Reload).unwrap();
+            let (_, closed) = signal();
+            browser.handle(Command::Close(0)).unwrap();
+            assert!(closed.aborted());
+            Ok(())
+        }))
+        .unwrap();
     }
 }

@@ -13,6 +13,7 @@ mod browser;
 #[cfg(feature = "scene-capture")]
 mod capture;
 mod favicon;
+mod history_writer;
 mod navigation;
 mod pages;
 
