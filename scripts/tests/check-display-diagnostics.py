@@ -12,9 +12,6 @@ repo = Path(__file__).resolve().parents[2]
 root = Path(os.environ.get("GLORY_DSL_BUILD_ROOT", local_build_path('glory-dsl-20261028'))).resolve()
 project = root / "diagnostics-project"
 (project / "src").mkdir(parents=True, exist_ok=True)
-(root / "tmp").mkdir(exist_ok=True)
-env = dict(os.environ, CARGO_HOME=os.environ.get("CARGO_HOME", local_build_path('glory-semantic-ui/cargo')),
-           CARGO_TARGET_DIR=str(root / "check-target"), TEMP=str(root / "tmp"), TMP=str(root / "tmp"))
 (project / "Cargo.toml").write_text(
     '[package]\nname="display-diagnostics"\nversion="0.0.0"\nedition="2024"\n'
     '[workspace]\n[dependencies]\ng={package="glory",path=' + json.dumps((repo / "crates/glory").as_posix())
@@ -76,16 +73,13 @@ cases = [
     ("ide_recovery_incomplete_widget_body", 'use g::display::*; #[g::widget(g)] fn Broken(scope:&Scope)->impl Widget {let c=scope.cage(1);c.} fn main(){}', "expected"),
 ]
 (project / "src/main.rs").write_text("fn main() {}\n", encoding="utf-8")
-metadata = subprocess.run(["cargo", "metadata", "--manifest-path", str(project / "Cargo.toml"),
-                           "--no-deps", "--format-version", "1"], env=env, capture_output=True, text=True, check=True)
-assert Path(json.loads(metadata.stdout)["target_directory"]).resolve() == (root / "check-target").resolve()
 # Fetch once for a fresh CI cache; individual diagnostic cases stay offline.
-subprocess.run(["cargo", "fetch", "--manifest-path", str(project / "Cargo.toml")], env=env, check=True)
+subprocess.run(["cargo", "fetch", "--manifest-path", str(project / "Cargo.toml")], cwd=project, check=True)
 results = []
 for name, source, expected in cases:
     (project / "src/main.rs").write_text(source, encoding="utf-8")
     result = subprocess.run(["cargo", "check", "--offline", "--manifest-path", str(project / "Cargo.toml")],
-                            env=env, capture_output=True, text=True, encoding="utf-8")
+                            cwd=project, capture_output=True, text=True, encoding="utf-8")
     (root / f"diagnostic-{name}.txt").write_text(result.stderr, encoding="utf-8")
     assert (result.returncode == 0) if expected is None else (result.returncode != 0 and expected in result.stderr), result.stderr
     results.append({"name": name, "expected": expected, "returncode": result.returncode, "source": source})

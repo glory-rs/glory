@@ -124,7 +124,7 @@ try {
         }
         & "$PSScriptRoot/web/build-semantic-web.ps1"
         $env:GLORY_DSL_BUILD_ROOT = "$taskBuildRoot/dsl-diagnostics"
-        python "$PSScriptRoot/native/check-display-diagnostics.py"
+        python "$PSScriptRoot/tests/check-display-diagnostics.py"
         if ($LASTEXITCODE -ne 0) { throw 'downstream DSL diagnostics failed' }
     }
 
