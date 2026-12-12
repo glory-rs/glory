@@ -207,10 +207,11 @@ impl Render for Renderer {
                             offset += completed;
                         }
                         Err((accepted, error)) => {
-                            return Err(glory_render::ApplyError::new(
+                            return Err(crate::semantic_changes::submission_failure(
                                 error,
                                 mapper.receipt(),
                                 offset + accepted,
+                                mutations.len(),
                             ));
                         }
                     }

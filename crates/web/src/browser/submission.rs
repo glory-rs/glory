@@ -435,9 +435,10 @@ pub(in crate::browser) fn apply(
         )
     });
     prepared.finish(accepted);
-    packet.confirm(dom, accepted).map_err(|e| (accepted, e))?;
+    let confirmation = packet.confirm(dom, accepted);
     if let Some(error) = host_error.or(pending_error.filter(|_| status == 0)) {
         return Err((accepted, error));
     }
+    confirmation.map_err(|error| (accepted, error))?;
     Ok(accepted)
 }

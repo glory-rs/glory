@@ -8,6 +8,20 @@ use glory_render::{Mutation, NodeId, Patch, Semantics};
 
 pub(crate) type Changes<'a> = BTreeMap<NodeId, Option<&'a Semantics>>;
 
+/// Confirmation can fail after the last packet has already been accepted.
+pub(crate) fn submission_failure(
+    error: glory_render::Error,
+    applied: glory_render::Receipt,
+    accepted: usize,
+    total: usize,
+) -> glory_render::ApplyError {
+    glory_render::ApplyError {
+        error,
+        applied,
+        failed_at: (accepted != total).then_some(accepted),
+    }
+}
+
 /// Potential effects of this one submitted batch, not a second live-node index.
 /// A rejected suffix may over-invalidate; its payload is never installed here.
 #[derive(Default)]
@@ -116,6 +130,17 @@ mod tests {
     use glory_render::*;
 
     use super::*;
+
+    #[test]
+    fn submission_failure_uses_the_whole_batch_prefix() {
+        let receipt = Receipt { applied: 42 };
+        let error = Error::Backend("confirmation failed".into());
+        let failure = submission_failure(error.clone(), receipt, 3, 3);
+        assert_eq!(failure.failed_at, None);
+        assert_eq!(failure.applied, receipt);
+        assert_eq!(failure.error, error);
+        assert_eq!(submission_failure(error, receipt, 3, 4).failed_at, Some(3));
+    }
 
     #[test]
     fn translations_skip_local_values_but_recheck_ancestor_presentation_and_lifecycle() {
