@@ -154,11 +154,13 @@ impl HistoryStore {
     }
 }
 
+// The single history writer processes navigation events in order. Use the same
+// row order for reload, folding and pruning even when wall time stalls or regresses.
 fn load_recent_inner(conn: &Connection, limit: usize) -> Vec<HistoryEntry> {
     let mut stmt = match conn.prepare(
         "SELECT url, title, favicon_url, visited_at
          FROM history_entries
-         ORDER BY visited_at DESC
+         ORDER BY id DESC
          LIMIT ?1",
     ) {
         Ok(s) => s,
@@ -227,7 +229,7 @@ fn record_visit_tx(conn: &Connection, entry: &HistoryEntry) -> rusqlite::Result<
     // a new row. Keeps post-restart history aligned with the
     // in-memory view, which folds consecutive same-URL visits.
     let head: rusqlite::Result<(i64, String)> = tx.query_row(
-        "SELECT id, url FROM history_entries ORDER BY visited_at DESC LIMIT 1",
+        "SELECT id, url FROM history_entries ORDER BY id DESC LIMIT 1",
         [],
         |row| Ok((row.get(0)?, row.get(1)?)),
     );
@@ -256,7 +258,7 @@ fn record_visit_tx(conn: &Connection, entry: &HistoryEntry) -> rusqlite::Result<
         "DELETE FROM history_entries
          WHERE id NOT IN (
            SELECT id FROM history_entries
-           ORDER BY visited_at DESC LIMIT ?1
+           ORDER BY id DESC LIMIT ?1
          )",
         params![MAX_HISTORY_ENTRIES as i64],
     )?;
@@ -378,7 +380,7 @@ mod tests {
     }
 
     #[test]
-    fn load_recent_ordered_desc_by_visited_at() {
+    fn reload_preserves_navigation_order_across_clock_rollback() {
         let conn = make_conn();
         record_visit_inner(&conn, &entry_at("https://first.test/", 1_000));
         record_visit_inner(&conn, &entry_at("https://second.test/", 3_000));
@@ -387,9 +389,24 @@ mod tests {
         let loaded = load_recent_inner(&conn, 10);
         assert_eq!(loaded.len(), 3);
         // Most recent first.
-        assert_eq!(loaded[0].url, url("https://second.test/"));
-        assert_eq!(loaded[1].url, url("https://third.test/"));
+        assert_eq!(loaded[0].url, url("https://third.test/"));
+        assert_eq!(loaded[1].url, url("https://second.test/"));
         assert_eq!(loaded[2].url, url("https://first.test/"));
+    }
+
+    #[test]
+    fn consecutive_visits_in_one_second_fold_into_the_latest_row() {
+        let conn = make_conn();
+        record_visit_inner(&conn, &entry_at("https://a.test/", 1000));
+        let mut b = entry_at("https://b.test/", 1000);
+        record_visit_inner(&conn, &b);
+        b.title = "Updated".into();
+        record_visit_inner(&conn, &b);
+        let loaded = load_recent_inner(&conn, 10);
+        assert_eq!(loaded.len(), 2);
+        assert_eq!(loaded[0].url, b.url);
+        assert_eq!(loaded[0].title, "Updated");
+        assert_eq!(loaded[1].url, url("https://a.test/"));
     }
 
     #[test]
@@ -498,16 +515,14 @@ mod tests {
         let conn = make_conn();
         let overflow = (MAX_HISTORY_ENTRIES + 100) as u64;
         for i in 0u64..overflow {
-            record_visit_inner(&conn, &entry_at(&format!("https://site{i}.test/"), i + 1));
+            record_visit_inner(&conn, &entry_at(&format!("https://site{i}.test/"), 1000));
         }
         let loaded = load_recent_inner(&conn, overflow as usize * 2);
         assert_eq!(loaded.len(), MAX_HISTORY_ENTRIES);
-        // Most recent visit had visited_at = overflow.
-        let top_secs = loaded[0]
-            .visited_at
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_secs();
-        assert_eq!(top_secs, overflow);
+        assert_eq!(
+            loaded[0].url,
+            url(&format!("https://site{}.test/", overflow - 1))
+        );
+        assert_eq!(loaded.last().unwrap().url, url("https://site100.test/"));
     }
 }
