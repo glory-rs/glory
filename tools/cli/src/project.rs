@@ -733,18 +733,23 @@ pub fn compatible_dependencies(metadata: &Value, application: &str) -> Result<Op
     let packages = metadata["packages"]
         .as_array()
         .ok_or("Cargo metadata has no packages")?;
-    let mut pending = vec![application.to_owned()];
+    fn index(entries: &[Value]) -> HashMap<&str, &Value> {
+        entries
+            .iter()
+            .filter_map(|entry| Some((entry["id"].as_str()?, entry)))
+            .collect()
+    }
+    let packages = index(packages);
+    let nodes = index(nodes);
+    let mut pending = vec![application];
     let mut visited = HashSet::new();
     let mut framework = false;
     let mut bindgen = None;
     while let Some(id) = pending.pop() {
-        if !visited.insert(id.clone()) {
+        if !visited.insert(id) {
             continue;
         }
-        let package = packages
-            .iter()
-            .find(|package| package["id"].as_str() == Some(&id))
-            .ok_or("resolved dependency is missing")?;
+        let package = *packages.get(id).ok_or("resolved dependency is missing")?;
         let name = package["name"].as_str().unwrap_or("");
         if ["glory", "glory-core", "glory-render", "glory-ui"].contains(&name) {
             framework = true;
@@ -770,7 +775,7 @@ pub fn compatible_dependencies(metadata: &Value, application: &str) -> Result<Op
             }
             bindgen = Some(version);
         }
-        if let Some(node) = nodes.iter().find(|node| node["id"].as_str() == Some(&id))
+        if let Some(node) = nodes.get(id)
             && let Some(deps) = node["deps"].as_array()
         {
             for dep in deps {
@@ -778,7 +783,7 @@ pub fn compatible_dependencies(metadata: &Value, application: &str) -> Result<Op
                     .as_array()
                     .is_none_or(|kinds| kinds.iter().any(|kind| kind["kind"].is_null()));
                 if normal && let Some(id) = dep["pkg"].as_str() {
-                    pending.push(id.to_owned());
+                    pending.push(id);
                 }
             }
         }
@@ -1074,6 +1079,40 @@ fn main() {
             );
         }
     }
+    #[test]
+    fn dependency_walk_handles_shared_nodes_and_ignores_dev_and_build_edges() {
+        let mut graph = json!({
+            "packages": [
+                {"id":"app"}, {"id":"left"}, {"id":"right"},
+                {"id":"core","name":"glory-core","version":env!("CARGO_PKG_VERSION")},
+                {"id":"bindgen","name":"wasm-bindgen","version":"0.2.130"},
+                {"id":"old","name":"wasm-bindgen","version":"0.2.120"}
+            ],
+            "resolve":{"nodes":[
+                {"id":"app","deps":[{"pkg":"left"},{"pkg":"right"},
+                    {"pkg":"old","dep_kinds":[{"kind":"dev"},{"kind":"build"}]}]},
+                {"id":"left","deps":[{"pkg":"core"}]},
+                {"id":"right","deps":[{"pkg":"core"}]},
+                {"id":"core","deps":[{"pkg":"bindgen"}]}
+            ]}
+        });
+        assert_eq!(
+            compatible_dependencies(&graph, "app").unwrap().as_deref(),
+            Some("0.2.130")
+        );
+        graph["resolve"]["nodes"][0]["deps"][2]["dep_kinds"][0]["kind"] = Value::Null;
+        assert!(
+            compatible_dependencies(&graph, "app")
+                .unwrap_err()
+                .contains("multiple wasm-bindgen")
+        );
+        assert!(
+            compatible_dependencies(&graph, "absent")
+                .unwrap_err()
+                .contains("missing")
+        );
+    }
+
     #[test]
     fn incompatible_framework_is_rejected_but_unrelated_workspace_versions_are_not_visited() {
         let mut metadata = json!({"packages": [{"id":"app","name":"app"}, {"id":"current","name":"glory","version":env!("CARGO_PKG_VERSION")}, {"id":"other","name":"glory","version":"0.1.0"}], "resolve":{"nodes":[{"id":"app","deps":[{"pkg":"current","dep_kinds":[{"kind":null}]}]}]}});
