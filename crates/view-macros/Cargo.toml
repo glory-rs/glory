@@ -12,9 +12,13 @@ description = "XML display template and view frontend for Glory"
 proc-macro = true
 
 [dependencies]
+glory-href = { workspace = true }
 proc-macro2 = { workspace = true }
 quote = { workspace = true }
 syn = { workspace = true, features = ["full"] }
+
+[dev-dependencies]
+glory-html = { workspace = true }
 
 [lints]
 workspace = true

@@ -718,7 +718,7 @@ impl Emitter {
                     }
                     if actual == "href"
                         && (tag != "a"
-                            || !matches!(&attr.value, Value::Literal(v) if valid_href(&v.value())))
+                            || !matches!(&attr.value, Value::Literal(v) if glory_href::valid_href(&v.value())))
                     {
                         return Err(syn::Error::new(
                             attr.span,
@@ -747,28 +747,6 @@ impl Emitter {
                 )
             }
         }
-    }
-}
-fn valid_href(target: &str) -> bool {
-    if target.contains('\\')
-        || target
-            .chars()
-            .any(|ch| ch.is_control() || ch.is_whitespace())
-    {
-        return false;
-    }
-    let prefix = target.split(['/', '?', '#']).next().unwrap_or_default();
-    if let Some((scheme, _)) = prefix.split_once(':') {
-        let (_, rest) = target.split_once(':').unwrap_or_default();
-        if scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https") {
-            rest.starts_with("//") && rest.len() > 2
-        } else if scheme.eq_ignore_ascii_case("mailto") || scheme.eq_ignore_ascii_case("tel") {
-            !rest.is_empty()
-        } else {
-            false
-        }
-    } else {
-        true
     }
 }
 fn expand(input: Input, live: bool) -> syn::Result<Tokens> {
@@ -1175,6 +1153,68 @@ mod tests {
     fn parse(code: &str, live: bool) -> syn::Result<Tokens> {
         expand(syn::parse_str(code)?, live)
     }
+    #[test]
+    fn href_literals_templates_and_runtime_slots_share_the_same_policy() {
+        use glory_html::display::Frame;
+        use glory_html::view::{Field, Template, attr, bind_attr, element};
+
+        static DYNAMIC: Template = Template::new(&[element(
+            "a",
+            &[bind_attr("href", Field::new("target"))],
+            &[],
+        )]);
+        // Literal attributes in handwritten templates require static storage.
+        macro_rules! cases {
+            ($($href:literal => $allowed:literal),* $(,)?) => {
+                &[$(($href, $allowed, &[element("a", &[attr("href", $href)], &[])])),*]
+            };
+        }
+        static CASES: &[(&str, bool, &[glory_html::view::Node])] = cases! {
+            "" => true,
+            "../guide" => true,
+            "guide%3Apart" => true,
+            "guide/path:part" => true,
+            "?next=custom:value" => true,
+            "#section:id" => true,
+            "//example.test" => true,
+            "http://example.test" => true,
+            "HTTPS://example.test/" => true,
+            "mailto:hello@example.test" => true,
+            "tel:+123" => true,
+            "data:text/html,test" => false,
+            "javaScript:alert(1)" => false,
+            "http:relative" => false,
+            "https://" => false,
+            "mailto:" => false,
+            "tel:" => false,
+            "guide with spaces" => false,
+            "path\u{a0}name" => false,
+            "a\nb" => false,
+            "a\0b" => false,
+            "foo\\bar" => false,
+        };
+        let frame = Frame::new(&DYNAMIC).unwrap();
+        for &(href, allowed, roots) in CASES {
+            let xml = format!("(api);<a href={href:?}></a>");
+            for live in [false, true] {
+                let expansion = parse(&xml, live);
+                assert_eq!(expansion.is_ok(), allowed, "{xml}");
+                if let Err(error) = expansion {
+                    assert_eq!(
+                        error.to_string(),
+                        "anchor href requires a relative or http/https/mailto/tel URL"
+                    );
+                }
+            }
+            assert_eq!(Template::new(roots).compile().is_ok(), allowed, "{href:?}");
+            let before = frame.value(0).unwrap();
+            assert_eq!(frame.text(0, href.into()).is_ok(), allowed, "{href:?}");
+            if !allowed {
+                assert_eq!(frame.value(0).unwrap(), before);
+            }
+        }
+    }
+
     #[test]
     fn rejects_bad_xml_content_and_unsupported_features() {
         for xml in [

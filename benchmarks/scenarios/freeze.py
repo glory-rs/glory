@@ -6,9 +6,12 @@ parser.add_argument('--out', required=True, type=pathlib.Path)
 out = parser.parse_args().out.resolve()
 root = pathlib.Path(__file__).resolve().parents[2]
 assert not out.exists()
-members = tomllib.loads((root/'Cargo.toml').read_text())['workspace']['members']
+patterns = tomllib.loads((root/'Cargo.toml').read_text(encoding='utf-8'))['workspace']['members']
+members = sorted({p for pattern in patterns for p in root.glob(pattern) if (p/'Cargo.toml').is_file()})
+if not members:
+    raise SystemExit('No workspace packages found for the benchmark snapshot')
 files = [root/'Cargo.toml', root/'Cargo.lock']
-for base in [*(root/member for member in members), root/'benchmarks/scenarios']:
+for base in [*members, root/'benchmarks/scenarios']:
     files += [p for p in base.rglob('*') if p.is_file() and not {'target','__pycache__'}.intersection(p.parts)]
 sha = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()
 before = {p.relative_to(root).as_posix():sha(p) for p in files}

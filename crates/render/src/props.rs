@@ -436,37 +436,14 @@ pub struct LinkProps {
 
 impl LinkProps {
     pub fn validate(&self) -> Result<(), Error> {
-        validate_link_target(&self.target)
-    }
-}
-
-/// Validate before URL values reach any host. Percent-encoded colons remain
-/// relative path data; a scheme is possible only before the first /, ? or #.
-fn validate_link_target(target: &str) -> Result<(), Error> {
-    let invalid =
-        || Error::InvalidProps("link target requires a relative or http/https/mailto/tel URL");
-    if target.contains('\\')
-        || target
-            .chars()
-            .any(|ch| ch.is_control() || ch.is_whitespace())
-    {
-        return Err(invalid());
-    }
-    let prefix = target.split(['/', '?', '#']).next().unwrap_or_default();
-    if let Some((scheme, _)) = prefix.split_once(':') {
-        let (_, rest) = target.split_once(':').unwrap_or_default();
-        let valid = if scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https") {
-            rest.starts_with("//") && rest.len() > 2
-        } else if scheme.eq_ignore_ascii_case("mailto") || scheme.eq_ignore_ascii_case("tel") {
-            !rest.is_empty()
+        if glory_href::valid_href(&self.target) {
+            Ok(())
         } else {
-            false
-        };
-        if !valid {
-            return Err(invalid());
+            Err(Error::InvalidProps(
+                "link target requires a relative or http/https/mailto/tel URL",
+            ))
         }
     }
-    Ok(())
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
