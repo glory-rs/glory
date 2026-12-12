@@ -1823,6 +1823,11 @@ impl Render for Renderer {
         state.receipt = state.mapper.receipt();
         #[cfg(feature = "shell-base")]
         swipe::update(&mut state);
+        let mutations = if result.is_err() {
+            &mutations[..failed_at]
+        } else {
+            mutations
+        };
         let translated = {
             let State { mapper, dom, .. } = &mut *state;
             dom.sync_collapses(mapper.tree(), mutations);
@@ -1832,18 +1837,6 @@ impl Render for Renderer {
         let result = result.map_err(|error| {
             glory_render::ApplyError::new(error, state.mapper.receipt(), failed_at)
         });
-        let post_index = mutations.len().saturating_sub(1);
-        let result = match result {
-            Ok(receipt) => match translated {
-                Ok(()) => Ok(receipt),
-                Err(error) => Err(glory_render::ApplyError::new(
-                    error,
-                    state.mapper.receipt(),
-                    post_index,
-                )),
-            },
-            Err(err) => Err(err),
-        };
         #[cfg(feature = "paint")]
         {
             state.dom.motion.permissions(state.mapper.tree());
@@ -1851,17 +1844,7 @@ impl Render for Renderer {
         }
         state.dom.doc.prune_resource_interests();
         let layered = layers::sync(&mut state, mutations);
-        let result = match result {
-            Ok(receipt) => match layered {
-                Ok(()) => Ok(receipt),
-                Err(error) => Err(glory_render::ApplyError::new(
-                    error,
-                    state.mapper.receipt(),
-                    post_index,
-                )),
-            },
-            Err(err) => Err(err),
-        };
+        let result = glory_render::ApplyError::finish(result, translated.and(layered));
         focus_scope::sync(&mut state);
         let State {
             mapper,

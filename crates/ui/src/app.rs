@@ -503,7 +503,16 @@ impl Session {
                 Ok(receipt) => receipt,
                 Err(apply_error) => {
                     let accepted = apply_error.applied.applied;
-                    let valid_watermark = if apply_error.failed_at == 0 {
+                    if apply_error
+                        .failed_at
+                        .is_some_and(|index| index >= commands.len())
+                    {
+                        self.faulted.set(true);
+                        return Err(
+                            RenderError::InvalidResponse("apply failure outside batch").into()
+                        );
+                    }
+                    let valid_watermark = if apply_error.failed_at == Some(0) {
                         accepted >= previous
                     } else {
                         accepted > previous

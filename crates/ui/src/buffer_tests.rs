@@ -149,6 +149,24 @@ fn partial_apply_error_advances_session_watermark_and_records_failing_index() {
         fn drain(&mut self, _: &mut Vec<Input>) {}
     }
 
+    let invalid = App::new(|runtime| Partial {
+        memory: glory_render::memory::Memory::new(runtime),
+        fail_at: usize::MAX,
+    });
+    invalid
+        .scope()
+        .create(Descriptor::new(glory_render::Props::View))
+        .unwrap();
+    assert_eq!(
+        invalid.flush(),
+        Err(Error::Render(RenderError::InvalidResponse(
+            "apply failure outside batch"
+        )))
+    );
+    assert_eq!(invalid.applied(), 0);
+    assert_eq!(invalid.last_apply_error(), None);
+    assert_eq!(invalid.flush(), Err(Error::Faulted));
+
     let app = App::new(|runtime| Partial {
         memory: glory_render::memory::Memory::new(runtime),
         fail_at: 2,
@@ -175,4 +193,20 @@ fn partial_apply_error_advances_session_watermark_and_records_failing_index() {
         ))
     );
     assert_eq!(app.flush(), Err(Error::Faulted));
+}
+
+#[test]
+fn batch_sync_preserves_the_first_failure_and_distinguishes_a_complete_batch() {
+    use glory_render::{ApplyError, Receipt};
+    let receipt = Receipt { applied: 42 };
+    let first = ApplyError::new(RenderError::Unsupported("mutation"), receipt, 1);
+    let sync = RenderError::Unsupported("sync");
+    assert_eq!(
+        ApplyError::finish(Err(first.clone()), Err(sync.clone())),
+        Err(first)
+    );
+    let error = ApplyError::finish(Ok(receipt), Err(sync.clone())).unwrap_err();
+    assert_eq!(error.failed_at, None);
+    assert_eq!(error.applied, receipt);
+    assert_eq!(error.error, sync);
 }

@@ -252,6 +252,10 @@ impl Render for Renderer {
         };
         self.receipt = mapper.receipt();
         plot_pointer::changed(&self.dom);
+        let mutations = match &result {
+            Err(error) => &mutations[..error.failed_at.unwrap_or(mutations.len())],
+            Ok(_) => mutations,
+        };
         let changes = crate::semantic_changes::collect(mapper.tree(), mutations);
         let metadata = &changes.metadata;
         swipe::update(&self.dom, mapper.tree());
@@ -279,15 +283,16 @@ impl Render for Renderer {
         if changes.state.structure || changes.state.file_configuration {
             self.dom.update_files(mapper.tree());
         }
-        let post_index = mutations.len().saturating_sub(1);
-        let wrap_post = |error| glory_render::ApplyError::new(error, self.receipt, post_index);
-        rich::update(&self.dom, mapper.tree(), &changes.state).map_err(wrap_post)?;
+        let sync = rich::update(&self.dom, mapper.tree(), &changes.state);
         drop(mapper);
-        if !self.dom.staging.get() && self.dom.live.get() {
-            sheet::sync_accepted(&self.dom).map_err(wrap_post)?;
-            layers::sync(&self.dom).map_err(wrap_post)?;
-        }
-        result
+        let sync = sync.and_then(|()| {
+            if !self.dom.staging.get() && self.dom.live.get() {
+                sheet::sync_accepted(&self.dom)?;
+                layers::sync(&self.dom)?;
+            }
+            Ok(())
+        });
+        glory_render::ApplyError::finish(result, sync)
     }
     fn listen(&mut self, node: NodeId, kind: EventKind, enabled: bool) -> Result<(), Error> {
         if enabled && kind == EventKind::PlotPointer && !self.supports_plot_pointer {
