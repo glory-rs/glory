@@ -184,7 +184,7 @@ fn both_renderer_outputs_preserve_the_rejected_batch_prefix_and_query_watermarks
                 },
             ])
             .unwrap_err();
-        assert_eq!(error.failed_at, 2);
+        assert_eq!(error.failed_at, Some(2));
         assert_eq!(error.applied.applied, 2);
         renderer.request(Query::Bounds(id), QueryToken(1)).unwrap();
         let mut inputs = Vec::new();

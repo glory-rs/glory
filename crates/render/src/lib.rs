@@ -1949,14 +1949,15 @@ pub struct Receipt {
     pub applied: u64,
 }
 
-/// Error returned by [`Render::apply`] when a mutation fails, carrying the
+/// Error returned by [`Render::apply`] when a mutation or synchronization fails, carrying the
 /// underlying [`Error`], the backend's exact accepted prefix watermark
 /// (`applied`), and the zero-based failing mutation index (`failed_at`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ApplyError {
     pub error: Error,
     pub applied: Receipt,
-    pub failed_at: usize,
+    /// None indicates synchronization failed after the full batch was accepted.
+    pub failed_at: Option<usize>,
 }
 
 impl ApplyError {
@@ -1964,8 +1965,18 @@ impl ApplyError {
         Self {
             error,
             applied,
-            failed_at,
+            failed_at: Some(failed_at),
         }
+    }
+
+    /// Preserve the first failure when synchronizing an accepted prefix.
+    pub fn finish(batch: Result<Receipt, Self>, sync: Result<(), Error>) -> Result<Receipt, Self> {
+        let applied = batch?;
+        sync.map(|()| applied).map_err(|error| Self {
+            error,
+            applied,
+            failed_at: None,
+        })
     }
 
     pub fn into_error(self) -> Error {
@@ -1975,11 +1986,12 @@ impl ApplyError {
 
 impl std::fmt::Display for ApplyError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            f,
-            "{} (failed at mutation {}, applied watermark {})",
-            self.error, self.failed_at, self.applied.applied
-        )
+        write!(f, "{} (failed ", self.error)?;
+        match self.failed_at {
+            Some(index) => write!(f, "at mutation {index}")?,
+            None => f.write_str("during batch synchronization")?,
+        }
+        write!(f, ", applied watermark {})", self.applied.applied)
     }
 }
 
