@@ -15,6 +15,26 @@ struct Declaration {
     sent: bool,
 }
 
+// Reserve the final byte for the shell closing bracket or the edit separator.
+// Reject a large write before it can grow the destination buffer.
+struct LimitedJson<'a> {
+    bytes: &'a mut Vec<u8>,
+    limit: usize,
+}
+
+impl std::io::Write for LimitedJson<'_> {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        if buf.len() >= self.limit.saturating_sub(self.bytes.len()) {
+            return Err(std::io::ErrorKind::WriteZero.into());
+        }
+        self.bytes.extend_from_slice(buf);
+        Ok(buf.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
 pub(crate) struct Edits {
     keys: HashMap<NodeId, u64>,
     encoded: Vec<u8>,
@@ -130,9 +150,11 @@ impl Edits {
                     bytes.push(b',');
                 }
                 let start = bytes.len();
-                serde_json::to_writer(&mut *bytes, &value)?;
-                if bytes.len() >= limit {
-                    return Err(super::Error::Limit("shell bytes"));
+                if let Err(error) = serde_json::to_writer(LimitedJson { bytes, limit }, &value) {
+                    if error.is_io() {
+                        return Err(super::Error::Limit("shell bytes"));
+                    }
+                    return Err(error.into());
                 }
                 Ok(start..bytes.len())
             };
@@ -173,14 +195,17 @@ impl Edits {
         if start != 0 {
             self.encoded.push(b',');
         }
-        if let Err(error) = serde_json::to_writer(&mut self.encoded, &value) {
+        let output = LimitedJson {
+            bytes: &mut self.encoded,
+            limit: self.limit,
+        };
+        if let Err(error) = serde_json::to_writer(output, &value) {
             self.encoded.truncate(start);
-            return Err(Error::Backend(error.to_string()));
-        }
-        // The wire budget charges one separator per operation, including the first.
-        if self.encoded.len() >= self.limit {
-            self.encoded.truncate(start);
-            return Err(Error::InvalidProps("stream edit chunk byte limit"));
+            return Err(if error.is_io() {
+                Error::InvalidProps("stream edit chunk byte limit")
+            } else {
+                Error::Backend(error.to_string())
+            });
         }
         Ok(())
     }
@@ -338,5 +363,37 @@ impl Sink for Edits {
             self.push(value)?;
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod budget_tests {
+    use super::*;
+
+    #[test]
+    fn oversize_writes_preserve_the_prefix_without_buffering_the_rejected_string() {
+        let mut edits = Edits::new(8);
+        edits.push(json!(12)).unwrap();
+        let rejected = Error::InvalidProps("stream edit chunk byte limit");
+        assert_eq!(
+            edits.push(json!("x".repeat(1_000_000))),
+            Err(rejected.clone())
+        );
+        assert!(edits.encoded.capacity() < 1024);
+        // Exactly seven payload bytes leave room for the charged separator.
+        edits.push(json!("ab")).unwrap();
+        assert_eq!(edits.push(json!(0)), Err(rejected));
+        assert_eq!(edits.take(), r#"12,"ab""#);
+    }
+
+    #[test]
+    fn counts_escaped_bytes_and_rejects_an_exactly_full_payload() {
+        let value = json!("\n");
+        let mut edits = Edits::new(4);
+        assert!(edits.push(value.clone()).is_err());
+        assert!(edits.take().is_empty());
+        let mut edits = Edits::new(5);
+        edits.push(value.clone()).unwrap();
+        assert_eq!(edits.take(), value.to_string());
     }
 }
