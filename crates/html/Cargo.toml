@@ -14,6 +14,7 @@ css = ["glory-style/css"]
 stream-script = []
 
 [dependencies]
+glory-href = { workspace = true }
 glory-render = { workspace = true }
 glory-style = { workspace = true }
 

@@ -1,0 +1,12 @@
+[package]
+repository.workspace = true
+name = "glory-href"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Shared link target policy for Glory templates and semantic links"
+
+[lints]
+workspace = true

@@ -14,6 +14,7 @@ conformance = []
 
 [dependencies]
 glory-style = { workspace = true }
+glory-href = { workspace = true }
 
 [[bench]]
 name = "children_order"
