@@ -46,6 +46,17 @@ const fn clear_bit<const N: usize>(mut words: [u64; N], bit: u8) -> [u64; N] {
     words
 }
 
+// Getters borrow the larger declarations. Only owned patches may cross the
+// copy-on-write boundary. Direction has a distinct public patch name.
+macro_rules! declaration_patch {
+    (Direction, $v:expr) => {
+        StylePatch::FlexDirection(Some($v))
+    };
+    ($variant:ident, $v:expr) => {
+        StylePatch::$variant(Some($v.to_owned()))
+    };
+}
+
 macro_rules! properties {
     ($($variant:ident => $getter:ident => $css:literal),+ $(,)?) => {
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -56,10 +67,25 @@ macro_rules! properties {
             pub const fn name(self) -> &'static str { match self { $(Self::$variant => $css),+ } }
         }
         impl Style {
+            /// Overlay explicit declarations onto this style. Omitted properties
+            /// retain their previous values, including across shared style groups.
+            #[must_use]
+            pub fn overlay(mut self, overrides: Self) -> Self {
+                if self.is_empty() {
+                    return overrides;
+                }
+                if !overrides.is_empty() {
+                    $(if let Some(value) = overrides.$getter() {
+                        self.apply_patch(declaration_patch!($variant, value));
+                    })+
+                }
+                self
+            }
+
             /// Explicit declarations only, including an explicitly set default.
             pub fn properties(&self) -> impl Iterator<Item = Property> {
                 let Some(data) = self.data() else {
-                    return [None; 51].into_iter().flatten();
+                    return [None; Property::ALL.len()].into_iter().flatten();
                 };
                 // Exhaustive destructuring: adding any field to StyleData or its
                 // cold groups requires updating the style profile.
@@ -912,6 +938,21 @@ mod tests {
     }
 
     #[test]
+    fn overlay_distinguishes_omission_from_explicit_defaults() {
+        let base = Style::new()
+            .width(Length::Px(12.0))
+            .max_width(Limit::Px(20.0))
+            .font_family([Family::Mono])
+            .grow(3.0);
+        let overrides = Style::new().max_width(Limit::None).grow(0.0);
+        let result = base.clone().overlay(overrides.clone());
+        assert_eq!(result, base.clone().max_width(Limit::None).grow(0.0));
+        assert_eq!(base.get_grow(), Some(3.0));
+        assert_eq!(base.clone().overlay(Style::new()), base);
+        assert_eq!(Style::new().overlay(overrides.clone()), overrides);
+    }
+
+    #[test]
     fn every_declared_property_can_be_queried_and_rejected_independently() {
         let style = Style::new()
             .position(Position::Relative)
@@ -971,6 +1012,9 @@ mod tests {
             .opacity(0.5)
             .box_shadow(crate::BoxShadow::None)
             .caption_side(CaptionSide::Top);
+        // Start nonempty so every generated setter participates.
+        assert_eq!(Style::new().grow(0.0).overlay(style.clone()), style);
+
         style.validate().unwrap();
         assert_eq!(style.properties().collect::<Vec<_>>(), Property::ALL);
         assert_eq!(Support::ALL.check(&style), Ok(()));
