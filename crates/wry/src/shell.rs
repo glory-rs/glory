@@ -468,7 +468,7 @@ impl Shell {
                     let script=match outbound {
                         crate::Outbound::Inline(script)=>script,
                         crate::Outbound::Pull {script,session,sequence,payload}=>{
-                            batch_slot.store(session,sequence,payload);
+                            batch_slot.store(session,sequence,payload).map_err(|message|ShellError(message.into()))?;
                             script
                         }
                     };

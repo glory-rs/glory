@@ -101,7 +101,14 @@ impl BatchSlot {
         Self::default()
     }
 
-    pub fn store(&self, session: String, sequence: u64, payload: Vec<u8>) {
+    /// Stage one pull without evicting a payload that the client can still fetch.
+    /// Starting a new session invalidates the entire previous session.
+    pub fn store(
+        &self,
+        session: String,
+        sequence: u64,
+        payload: Vec<u8>,
+    ) -> Result<(), &'static str> {
         let mut guard = self.0.lock().expect("Wry batch slot");
         if guard
             .front()
@@ -110,21 +117,22 @@ impl BatchSlot {
             guard.clear();
         }
         let sequence_str = sequence.to_string();
-        if let Some(existing) = guard
-            .iter_mut()
-            .find(|staged| staged.sequence == sequence_str)
-        {
-            existing.payload = payload;
-            return;
+        if let Some(existing) = guard.iter().find(|staged| staged.sequence == sequence_str) {
+            return if existing.payload == payload {
+                Ok(())
+            } else {
+                Err("conflicting Wry pull batch")
+            };
         }
         if guard.len() >= MAX_PIPELINE_BATCHES {
-            guard.pop_front();
+            return Err("Wry pull batch window exhausted");
         }
         guard.push_back(StagedBatch {
             session,
             sequence: sequence_str,
             payload,
         });
+        Ok(())
     }
 
     pub fn clear(&self) {

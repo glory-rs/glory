@@ -145,9 +145,12 @@ fn pipelined_batches_stream_within_window_enforce_fifo_acks_and_share_byte_budge
 #[test]
 fn batch_slot_stages_multiple_pipelined_pull_payloads_and_isolates_sessions() {
     let slot = BatchSlot::new();
-    slot.store("wry.1".into(), 1, b"{\"seq\":1}".to_vec());
-    slot.store("wry.1".into(), 2, b"{\"seq\":2}".to_vec());
-    slot.store("wry.1".into(), 3, b"{\"seq\":3}".to_vec());
+    slot.store("wry.1".into(), 1, b"{\"seq\":1}".to_vec())
+        .unwrap();
+    slot.store("wry.1".into(), 2, b"{\"seq\":2}".to_vec())
+        .unwrap();
+    slot.store("wry.1".into(), 3, b"{\"seq\":3}".to_vec())
+        .unwrap();
 
     assert_eq!(slot.take_for_query(Some("session=wry.2&seq=1")), Err(403));
     assert_eq!(slot.take_for_query(Some("session=wry.1&seq=9")), Err(409));
@@ -206,5 +209,31 @@ fn pipelined_in_flight_bytes_count_against_total_pending_command_budget() {
                 }))),
             }])
             .is_err()
+    );
+}
+
+#[test]
+fn a_full_pull_window_preserves_every_advertised_batch() {
+    let slot = BatchSlot::new();
+    let stage = |n: usize| slot.store("wry.1".into(), n as u64, n.to_string().into_bytes());
+    for n in 1..=MAX_PIPELINE_BATCHES {
+        stage(n).unwrap();
+    }
+    stage(1).unwrap();
+    assert!(slot.store("wry.1".into(), 1, b"changed".to_vec()).is_err());
+    assert!(stage(MAX_PIPELINE_BATCHES + 1).is_err());
+    for n in (1..=MAX_PIPELINE_BATCHES).rev() {
+        let query = format!("session=wry.1&seq={n}");
+        assert_eq!(
+            slot.take_for_query(Some(&query)).unwrap(),
+            n.to_string().into_bytes()
+        );
+    }
+    stage(MAX_PIPELINE_BATCHES + 1).unwrap();
+    slot.store("wry.2".into(), 1, vec![42]).unwrap();
+    assert_eq!(slot.take_for_query(Some("session=wry.1&seq=1")), Err(403));
+    assert_eq!(
+        slot.take_for_query(Some("session=wry.2&seq=1")),
+        Ok(vec![42])
     );
 }

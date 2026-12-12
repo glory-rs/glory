@@ -1276,7 +1276,8 @@ fn large_batches_stage_single_use_pull_payloads_and_protect_session_and_sequence
     assert!(renderer.in_flight());
 
     let slot = BatchSlot::new();
-    slot.store(staged_session, sequence, payload.clone());
+    slot.store(staged_session, sequence, payload.clone())
+        .unwrap();
 
     // Malformed queries, wrong session (403) and wrong sequence (409) do not consume the batch.
     assert_eq!(slot.take_for_query(None), Err(400));
