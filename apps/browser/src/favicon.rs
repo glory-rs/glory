@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::io::Cursor;
 use std::sync::{Arc, LazyLock, RwLock};
 
-use apace_traits::net::{Request, Url};
+use apace_traits::net::{AbortSignal, Request, Url};
 
 use crate::StdNetProvider;
 
@@ -26,6 +26,7 @@ pub fn favicon_candidate(base_url: &str, favicon_href: Option<&str>) -> Option<U
 
 pub async fn probe_favicon_cached(
     candidate: Url,
+    signal: AbortSignal,
     net_provider: &Arc<StdNetProvider>,
 ) -> Option<Url> {
     if let Ok(cache) = FAVICON_CACHE.read()
@@ -34,20 +35,27 @@ pub async fn probe_favicon_cached(
         return Some(cached.clone());
     }
 
-    let resolved = probe_favicon(&candidate, net_provider).await?;
+    let resolved = probe_favicon(&candidate, signal.clone(), net_provider).await?;
+    if signal.aborted() {
+        return None;
+    }
     if let Ok(mut cache) = FAVICON_CACHE.write() {
         cache.insert(candidate, resolved.clone());
     }
     Some(resolved)
 }
 
-async fn probe_favicon(url: &Url, net_provider: &Arc<StdNetProvider>) -> Option<Url> {
+async fn probe_favicon(
+    url: &Url,
+    signal: AbortSignal,
+    net_provider: &Arc<StdNetProvider>,
+) -> Option<Url> {
     // The net layer doesn't surface HTTP status or Content-Type, so we infer
     // success by attempting to actually decode the response body. Without
     // this, sites missing /favicon.ico would render a broken <img> in the
     // tab strip.
     let (_, bytes) = net_provider
-        .fetch_async(Request::get(url.clone()))
+        .fetch_async(Request::get(url.clone()).signal(signal))
         .await
         .ok()?;
     if bytes.is_empty() || !is_decodable_image(&bytes) {
