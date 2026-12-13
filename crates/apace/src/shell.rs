@@ -1807,25 +1807,6 @@ pub struct Shell {
     error: Rc<RefCell<Option<ShellError>>>,
 }
 fn prepare(view: &mut apace_shell::View<SelectedRenderer>) {
-    #[cfg(all(feature = "shell-incremental", not(feature = "shell-cpu")))]
-    {
-        // The pinned Apace 0.5 release predates group submission. Its views
-        // keep ordinary replay. The inherent method wins on newer engines.
-        #[allow(dead_code)]
-        trait LegacyView {
-            fn set_group_sink(
-                &mut self,
-                _: fn(
-                    &mut incremental::Recorder<'_>,
-                    &std::sync::Arc<anyrender::Scene>,
-                    kurbo::Vec2,
-                ) -> bool,
-            ) {
-            }
-        }
-        impl LegacyView for apace_shell::View<SelectedRenderer> {}
-        view.set_group_sink(|scene, group, delta| scene.group(group, delta));
-    }
     if let Some(theme) = view.window.theme() {
         queue_color_scheme(
             &mut view.downcast_doc_mut::<WindowApp>().renderer.0.borrow_mut(),
@@ -1928,11 +1909,29 @@ impl Shell {
             app.requested_visible = attributes.visible;
             (app, attributes.with_visible(false))
         };
-        self.inner.add_window(WindowConfig::with_attributes(
-            Box::new(app),
-            SelectedRenderer::new(),
-            attributes,
-        ));
+        let config =
+            WindowConfig::with_attributes(Box::new(app), SelectedRenderer::new(), attributes);
+        #[cfg(all(feature = "shell-incremental", not(feature = "shell-cpu")))]
+        let config = {
+            // Remove this fallback when the pinned Apace supports group sinks.
+            // Its inherent method takes precedence on newer engines.
+            #[allow(dead_code)]
+            trait LegacyConfig: Sized {
+                fn with_group_sink(
+                    self,
+                    _: fn(
+                        &mut incremental::Recorder<'_>,
+                        &std::sync::Arc<anyrender::Scene>,
+                        kurbo::Vec2,
+                    ) -> bool,
+                ) -> Self {
+                    self
+                }
+            }
+            impl LegacyConfig for WindowConfig<SelectedRenderer> {}
+            config.with_group_sink(|scene, group, delta| scene.group(group, delta))
+        };
+        self.inner.add_window(config);
     }
     /// Last incremental renderer counters, independent of OS compositor completion.
     #[cfg(all(feature = "shell-incremental", not(feature = "shell-cpu")))]

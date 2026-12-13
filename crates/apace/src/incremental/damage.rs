@@ -1,9 +1,10 @@
 //! Damage is relative to the last successfully presented command stream.
 //! Structural changes are compared in paint order, never by bounds alone.
-use super::record::Group;
 use anyrender::recording::RenderCommand as Cmd;
 use anyrender::{Paint, Scene};
 use kurbo::{Affine, BezPath, Rect, Shape};
+
+use super::record::Group;
 
 pub(super) const MAX_COMMANDS: usize = 32_768;
 // A single SVG path or glyph run can dominate a short command stream.
@@ -373,8 +374,9 @@ mod tests {
 
     #[test]
     fn compare_groups_against_linear_damage_across_edits_and_moves() {
-        use kurbo::Vec2;
         use std::sync::Arc;
+
+        use kurbo::Vec2;
         let left = Arc::new(frame(&[(1., Color::BLACK), (3., Color::WHITE)]).scene);
         let right = Arc::new(frame(&[(90., Color::BLACK)]).scene);
         let replacement = Arc::new((*right).clone());

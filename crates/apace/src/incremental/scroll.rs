@@ -186,18 +186,19 @@ impl Scroll {
             }
             motion = Some((port, delta));
             let clip = old.enclosing_clip(group.start);
-            group.scroll_bounds = std::mem::take(&mut old.groups[index].scroll_bounds);
-            if group.scroll_bounds.is_empty() {
+            let local_bounds = if prior.scroll_bounds.is_empty() {
                 let source = group.source.upgrade()?;
                 group.scroll_bounds = source
                     .commands
                     .iter()
                     .map(original_bounds)
                     .collect::<Option<Vec<_>>>()?;
-            }
+                &group.scroll_bounds
+            } else {
+                &prior.scroll_bounds
+            };
             bounds.extend_from_slice(&old.bounds[cursor..group.start]);
-            for ((local, before), command) in group
-                .scroll_bounds
+            for ((local, before), command) in local_bounds
                 .iter()
                 .zip(&old.bounds[group.start..group.end])
                 .zip(&input.commands[group.start..group.end])
@@ -235,6 +236,11 @@ impl Scroll {
         let scroll = Self::finish(motion, count, fixed, surface)?;
         bounds.extend_from_slice(&old.bounds[cursor..]);
         // A rejected candidate must leave every visible bound intact.
+        for (prior, group) in old.groups.iter_mut().zip(groups) {
+            if group.scroll_bounds.is_empty() {
+                group.scroll_bounds = std::mem::take(&mut prior.scroll_bounds);
+            }
+        }
         old.bounds = bounds;
         Some((scroll, moved_groups))
     }

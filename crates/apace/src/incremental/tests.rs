@@ -373,9 +373,9 @@ fn native_surface() {
             assert!(v.complete_resume());
             // Drive hidden-window draws synchronously without showing a test window.
             v.is_visible = true;
-            super::super::prepare(v);
-            // Both rotating buffers must see the immutable group before reuse.
-            for _ in 0..3 {
+            // Resume already filled the first buffer. Two more draws must
+            // be enough to reuse it, even before any prepare event.
+            for _ in 0..2 {
                 v.redraw();
             }
             let first = v.renderer.damage_stats().unwrap();
@@ -742,8 +742,9 @@ fn recorder_replaces_mixed_slots_and_truncates_after_reset() {
 #[test]
 #[ignore = "manual Release recording comparison using system fonts and a device context"]
 fn recorder_cost() {
-    use anyrender::recording::RenderCommand as Cmd;
     use std::time::Instant;
+
+    use anyrender::recording::RenderCommand as Cmd;
     let app = super::super::WindowApp::new();
     let renderer = app.renderer();
     renderer.set_viewport(256, 128, 1.).unwrap();
@@ -922,10 +923,12 @@ fn shared_groups_track_identity_position_reset_and_failure() {
 #[test]
 #[ignore = "Release comparison of damage analysis and offscreen presentation with GPU drain"]
 fn gpu_group_damage_cost() {
+    use std::time::Instant;
+
+    use kurbo::{Rect, Vec2};
+
     use super::damage::Frame;
     use super::record::{Group, Recording};
-    use kurbo::{Rect, Vec2};
-    use std::time::Instant;
 
     let d = device();
     let surface = Rect::new(0., 0., 1280., 720.);
@@ -1067,8 +1070,10 @@ fn moving_cards(lists: &[Arc<Scene>], shift: (f64, f64), inset: bool) -> record:
 
 #[test]
 fn grouped_scroll_matches_linear_bounds_and_rejects_ambiguous_motion() {
-    use super::{damage::Frame, scroll::Scroll};
     use kurbo::Rect;
+
+    use super::damage::Frame;
+    use super::scroll::Scroll;
     let surface = Rect::new(0., 0., 256., 128.);
     for inset in [true, false] {
         let lists = scroll_lists(inset);
@@ -1088,6 +1093,12 @@ fn grouped_scroll_matches_linear_bounds_and_rejects_ambiguous_motion() {
             prior.groups = input.groups;
         }
         let original = prior.bounds.clone();
+        let cached: Vec<_> = prior
+            .groups
+            .iter()
+            .map(|g| g.scroll_bounds.clone())
+            .collect();
+        assert!(cached.iter().all(|b| !b.is_empty()));
         for shift in [(1., 0.), (0., 0.5), (0., 80.), (2., 1.), (0., 0.)] {
             let mut input = moving_cards(&lists, shift, inset);
             assert!(
@@ -1118,6 +1129,9 @@ fn grouped_scroll_matches_linear_bounds_and_rejects_ambiguous_motion() {
             );
         }
         assert_eq!(prior.bounds, original);
+        for (group, expected) in prior.groups.iter().zip(cached) {
+            assert_eq!(group.scroll_bounds, expected);
+        }
         let mut old = Frame::new(prior.scene, surface);
         old.groups = prior.groups;
         assert!(Scroll::grouped(&mut old, &overlay.scene, &mut overlay.groups, surface).is_none());

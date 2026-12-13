@@ -3,7 +3,7 @@
 use std::any::Any;
 use std::sync::{Arc, Weak};
 
-use anyrender::recording::RenderCommand as Cmd;
+use anyrender::recording::{ClipCommand, FillCommand, GlyphRunCommand, RenderCommand as Cmd};
 use anyrender::{
     Filter, Glyph, NormalizedCoord, Paint, PaintRef, PaintScene, RegisterResourceError,
     RegisterResourceErrorKind, RenderContext, ResourceId, Scene,
@@ -14,6 +14,10 @@ use rustc_hash::FxHashMap;
 use wgpu_context::DeviceHandle;
 
 use super::wgpu::{Texture, TextureView};
+
+// Matches Apace's MAX_GROUPS. Additional lists still replay normally.
+#[cfg_attr(feature = "shell-cpu", allow(dead_code))]
+const MAX_GROUPS: usize = 64;
 
 pub(super) type Textures = FxHashMap<ResourceId, TextureView>;
 
@@ -140,7 +144,7 @@ impl<'a> Recorder<'a> {
     // marker on misses too so each of the two rotating buffers warms once.
     #[cfg_attr(feature = "shell-cpu", allow(dead_code))]
     pub(crate) fn group(&mut self, source: &Arc<Scene>, delta: Vec2) -> bool {
-        if source.commands.is_empty() || self.groups.len() >= 64 {
+        if source.commands.is_empty() || self.groups.len() >= MAX_GROUPS {
             return false;
         }
         let start = self.cursor;
@@ -244,9 +248,14 @@ impl PaintScene for Recorder<'_> {
     }
     fn push_clip_layer(&mut self, fill: Fill, tx: Affine, clip: &impl Shape) {
         if let Some(Cmd::PushClipLayer(c)) = self.scene.commands.get_mut(self.cursor) {
-            update_path(&mut c.clip, clip, self.scene.tolerance);
-            c.fill = fill;
-            c.transform = tx;
+            let ClipCommand {
+                fill: old_fill,
+                transform,
+                clip: path,
+            } = c;
+            update_path(path, clip, self.scene.tolerance);
+            *old_fill = fill;
+            *transform = tx;
             self.cursor += 1;
         } else {
             self.append(|s| s.push_clip_layer(fill, tx, clip));
@@ -281,11 +290,18 @@ impl PaintScene for Recorder<'_> {
         if let Paint::Solid(color) = brush
             && let Some(Cmd::Fill(f)) = self.scene.commands.get_mut(self.cursor)
         {
-            update_path(&mut f.shape, shape, self.scene.tolerance);
-            f.fill = style;
-            f.transform = tx;
-            f.brush = Paint::Solid(color);
-            f.brush_transform = bt;
+            let FillCommand {
+                shape: path,
+                fill,
+                transform,
+                brush,
+                brush_transform,
+            } = f;
+            update_path(path, shape, self.scene.tolerance);
+            *fill = style;
+            *transform = tx;
+            *brush = Paint::Solid(color);
+            *brush_transform = bt;
             self.cursor += 1;
         } else {
             self.append(|s| s.fill(style, tx, brush, bt, shape));
@@ -310,25 +326,37 @@ impl PaintScene for Recorder<'_> {
         if let Paint::Solid(color) = brush
             && let Some(Cmd::GlyphRun(g)) = self.scene.commands.get_mut(self.cursor)
         {
-            g.font_data.clone_from(font);
-            g.font_size = size;
-            g.hint = hint;
-            g.normalized_coords.clear();
-            g.normalized_coords.extend_from_slice(coords);
-            g.embolden = embolden;
-            g.style = style.to_owned();
-            g.brush = Paint::Solid(color);
-            g.brush_alpha = alpha;
-            g.transform = tx;
-            g.glyph_transform = glyph_tx;
-            g.glyphs.clear();
-            g.glyphs.extend(glyphs);
-            if g.glyphs.capacity() > g.glyphs.len().saturating_mul(4).max(64) {
-                g.glyphs.shrink_to_fit();
+            let GlyphRunCommand {
+                font_data,
+                font_size,
+                hint: old_hint,
+                normalized_coords,
+                embolden: old_embolden,
+                style: old_style,
+                brush,
+                brush_alpha,
+                transform,
+                glyph_transform,
+                glyphs: buffer,
+            } = g;
+            font_data.clone_from(font);
+            *font_size = size;
+            *old_hint = hint;
+            normalized_coords.clear();
+            normalized_coords.extend_from_slice(coords);
+            *old_embolden = embolden;
+            *old_style = style.to_owned();
+            *brush = Paint::Solid(color);
+            *brush_alpha = alpha;
+            *transform = tx;
+            *glyph_transform = glyph_tx;
+            buffer.clear();
+            buffer.extend(glyphs);
+            if buffer.capacity() > buffer.len().saturating_mul(4).max(64) {
+                buffer.shrink_to_fit();
             }
-            if g.normalized_coords.capacity() > g.normalized_coords.len().saturating_mul(4).max(16)
-            {
-                g.normalized_coords.shrink_to_fit();
+            if normalized_coords.capacity() > normalized_coords.len().saturating_mul(4).max(16) {
+                normalized_coords.shrink_to_fit();
             }
             self.cursor += 1;
         } else {
