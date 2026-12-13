@@ -54,8 +54,9 @@ callbacks. No user event or animation is suppressed.
 For a previously admitted frame, compare the whole ordered stream before
 rebuilding path bounds. If commands are identical or only solid fill colors
 change, transfer the validated bounds to the new frame and mark the changed
-fills. Changed clips, geometry, brush types or transforms use the general
-analysis. Shadow mode always runs that general analysis.
+fills. If that fails, try the grouped vertical scroll proof described below.
+Other changes use the general analysis. Shadow mode always runs that
+general analysis.
 
 When proposed damage covers at least 15% of the surface, check the full
 ordered command stream for a common integer translation. Require at least
@@ -190,3 +191,254 @@ difference includes bounds reuse, scroll repair and submission changes,
 so it cannot be attributed to the copy instruction alone. The direct
 Hybrid window remains the default pending measurements on other devices
 and larger application workloads.
+
+## Partial replay with nested clips
+
+When building frame bounds, record each clip's conservative device-space
+coverage, the command after its pop and the next sibling or ancestor's
+successor in preorder. A disjoint region skips the entire balanced span.
+Controls keep their unbounded damage entries so structural changes still
+force full replay. Color-only updates transfer the validated span index
+along with bounds. The cost is one additional entry per clip.
+
+The last mode of this benchmark clears the spare command vector and
+reuses its allocation alone. The native window now also reuses individual
+command slots as described below.
+
+```powershell
+cargo test --release --locked -p glory-apace --no-default-features --features shell-incremental,raster --lib gpu_clip_cost -- --ignored --nocapture
+```
+
+The 1280 × 720 offscreen test changes two distant cards among 360, each
+with two rounded clips. The 1,800-command stream yields two damage regions.
+The linear control disables span jumps. All three modes build the same
+initial index. Modes rotate each iteration with 10 warmups and 100 samples.
+The timer includes scene recording, damage, replay, texture copy and GPU
+drain. It excludes DOM work, screen presentation and the pixel comparisons
+against full redraw on iterations 1, 2 and 109 (zero-based).
+
+Windows, GTX 1060 6 GB. Each timing is the median of the corresponding
+statistic across three Release runs.
+
+| Mode | Commands replayed | Median µs | p95 µs |
+| --- | ---: | ---: | ---: |
+| Linear replay, fresh allocation | 2882 | 1732.1 | 2595.4 |
+| Clip jumps, fresh allocation | 10 | 723.4 | 1216.5 |
+| Clip jumps, recycled allocation | 10 | 678.8 | 1177.9 |
+
+Median time decreased 60.8% overall. Reusing the command vector reduced
+the clip-jump median by another 6.2% relative to fresh allocation.
+The workload favors sparse edits under many clips. A full redraw cannot
+skip those clips, and frequent structural changes rebuild the index.
+
+## Reusing recorded paths and glyph buffers
+
+The native incremental recorder rotates two scenes. The last successful
+frame stays read-only during recording and supplies the damage comparison.
+An older reusable scene supplies mutable command slots in paint order.
+A slot never proves that the element or command is unchanged. Apace
+still calls the painter for each command in a cached display list.
+
+Solid fills and clip pushes reuse equal path slices. Changed shapes can
+reuse path capacity. Solid glyph runs refresh their glyphs, font, variation
+coordinates, brush, style and transforms in place. Other draws go through
+AnyRender and replace the corresponding slot. Reset rewinds the cursor.
+Finishing a shorter stream discards its unused tail.
+
+This keeps up to one extra scene of reusable history, including font
+references. The spare is limited to 32,768 command slots, with the same
+262,144 combined path-element and glyph admission limit as history.
+Invalidation releases both. Direct frames cannot become spares.
+The tradeoff is higher idle memory in exchange for fewer allocations.
+
+```powershell
+cargo test --release --locked -p glory-apace --no-default-features --features shell-incremental,raster --lib recorder_cost -- --ignored --nocapture
+```
+
+The test replays 360 already-recorded rounded cards, each with a clip,
+solid fill, system-font glyph run and pop. Both modes alternate between
+two buffers. The control clears the command vector and keeps its capacity.
+The edit case changes one fill and one glyph position. Scroll changes
+vertical translations. Every resulting command stream is checked against
+the input. Timing covers CPU recording only, including reset and finish.
+It excludes fixture construction, equality checks, DOM work and GPU work.
+Each run alternates mode order with ten warmups and 100 timed samples.
+
+Windows, Core i7-14700KF. Timings are the medians of seven Release runs
+per statistic. The last column is the median of the seven within-run
+reductions in median time. All samples, including the slower first run,
+are included.
+
+| Case | Vector only median / p95 µs | Slot reuse median / p95 µs | Paired reduction |
+| --- | ---: | ---: | ---: |
+| Static | 188.4 / 267.7 | 86.7 / 139.3 | 54.8% |
+| Edit | 183.6 / 289.1 | 81.7 / 136.2 | 54.4% |
+| Scroll | 198.7 / 249.7 | 89.2 / 114.6 | 55.1% |
+
+The benefit depends on stable command order. Insertions, reordered layers
+and changing command kinds can cause replacement. These measurements do
+not predict complete frame time or stack with the GPU percentages above.
+
+## Immutable group submission
+
+With the Apace group sink installed, a window passes immutable display
+lists to the incremental recorder. Both rotating buffers warm separately.
+Each buffer associates up to 64 command ranges with weak references to
+the Apace lists, keyed by start offset. A matching allocation and offset
+can reuse the whole range. A translation change updates transforms from
+the original list. It never accumulates offsets from successive scrolls.
+Replacements and shifted ranges use the existing slot recorder. Reset
+after a partial write drops the previous markers. Failed presentation,
+resize and suspension invalidate the buffers.
+
+The last successful frame reports `group_hits` and `skipped_recordings`.
+These count recorder work avoided. Damage detection separately reports
+`skipped_comparisons`. The GPU still replays damaged regions.
+The pinned Apace 0.5 revision lacks the sink. Its windows keep using
+ordinary paint calls with zero group hits. No dependency pins changed.
+
+On Windows, require actual group reuse in the hidden native window with
+the companion Apace checkout. Omit the environment flag for the pinned
+engine compatibility check.
+
+```powershell
+$env:GLORY_REQUIRE_SHARED_GROUPS = "1"
+cargo test --locked -p glory-apace --no-default-features --features shell-incremental,raster --lib native_surface -- --ignored --nocapture
+```
+
+The recording test above now also models Apace list submission. It
+partitions the 360 cards into 12 groups of at most 32 cards. The edit
+replaces just one full group per frame. The other groups retain their
+original identity. Static and scroll cases skip all 1,440 individual
+paint calls after warmup. Editing skips 1,312. Every output command
+is checked against the original, including translated glyphs and clips.
+
+Five final Release runs on Windows, 10 warmups and 100 timed samples per
+mode in rotating order. The table gives the median of each statistic
+across runs and the median paired reduction relative to slot reuse.
+Other compilation activity overlapped this batch. Use within-run comparisons.
+The fixture models the group boundary and excludes building the groups.
+These are CPU recording measurements, excluding layout, damage, GPU
+submission and presentation.
+
+| Case | Slot median / p95 µs | Group median / p95 µs | Paired reduction |
+| --- | ---: | ---: | ---: |
+| Static | 128.3 / 222.0 | 1.9 / 3.8 | 98.5% |
+| Edit | 139.7 / 208.7 | 16.1 / 23.5 | 88.8% |
+| Scroll | 150.9 / 225.6 | 27.1 / 38.4 | 83.2% |
+
+The hidden Windows surface test separately verified that four boxes
+beside nested text skipped four paint calls in one group on the new
+engine. A color edit invalidated the group and repaired 9,620 pixels
+on both engines. The pinned engine used no shared groups.
+
+
+## Comparing damage by immutable group
+
+The comparison uses the last successfully submitted frame. A match in the
+recorder's older spare buffer alone cannot establish that the visible
+pixels are current. For equal-length streams, merge the ordered markers
+from the two frames. Each matched range has the same start, end, weak
+allocation identity and translation. Compare the intervening commands
+normally, including clip controls outside a matched range.
+
+Both the color-only bounds reuse path and general equal-length difference
+use this check. Changes in command count keep the ordinary common-prefix
+and common-suffix scan. Unsupported operations still force full replay.
+`skipped_comparisons` counts commands skipped in the completed comparison.
+An aborted fast path contributes nothing. A newly warmed window can skip
+comparison on the second frame even before the recorder has a spare.
+
+```powershell
+cargo test --release --locked -p glory-apace --no-default-features --features shell-incremental,raster --lib gpu_group_damage_cost -- --ignored --nocapture
+```
+
+The benchmark compares identical materialized inputs with and without
+group markers. Static and edit workloads use 360 double-clipped cards
+in 12 groups at 1280 × 720. The edit alternates two colors on distant
+cards in different groups. Scroll translates 360 individual rounded
+fills and exercises the no-match path. Every frame checks the damage
+classification, area and replay count. Iterations 10, 11 and 109 also
+compare both GPU outputs byte for byte with full redraw.
+
+The CPU interval isolates the damage decision with precomputed bounds.
+The separate offscreen interval starts with the recorded input and includes
+the actual damage analysis, any bounds rebuild, scroll detection, replay,
+texture copy, queue submission and GPU drain. Both exclude layout,
+recording, display and reference readback. Do not add the two intervals.
+
+Windows, GTX 1060 6 GB, five Release runs. After 10 warmups each run
+alternated the order of the two modes for 100 measured frames per mode.
+Times are medians across runs of each statistic. Percentages are medians
+of the within-run reductions in median time.
+
+| Case | Skipped / total | CPU linear median / p95 µs | CPU grouped median / p95 µs | Offscreen linear median / p95 µs | Offscreen grouped median / p95 µs | Paired offscreen reduction |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Static | 1800 / 1800 | 80.6 / 148.2 | 0.4 / 0.9 | 285.9 / 482.8 | 215.5 / 351.9 | 24.6% |
+| Two edits | 1480 / 1800 | 80.8 / 142.9 | 15.0 / 27.8 | 475.4 / 832.7 | 399.6 / 634.6 | 15.9% |
+| Scroll | 0 / 360 | 9.2 / 17.9 | 9.4 / 17.7 | 366.4 / 593.8 | 375.9 / 580.6 | -0.7% |
+
+Translation changed in every group during scrolling. The paired offscreen
+change ranged from about 0.9% faster to 3.5% slower. There was no
+consistent scroll improvement. These figures predate the grouped scroll proof. The scroll test uses a different command
+mix and is intended for comparing the two modes within that row.
+
+## Grouped vertical scroll detection
+
+An immutable Apace list with the same allocation, start and end as the last
+submitted list can prove that only its placement changed. All moving lists
+must translate by the same nonzero integer vertical distance inside the
+same rectangular scrollport. Verify every gap between moving ranges,
+including stationary backgrounds, overlays and the enclosing clip stack.
+The ordinary minimum coverage, overlap and moving command count still apply.
+
+On the first qualifying move, cache each solid fill's local path bounds.
+Keep fractional curve extrema intact. Each frame translates these local
+bounds, adds the antialiasing margin, rounds out, then intersects with
+the surface and enclosing clip. This preserves geometry entering from
+outside the previous viewport. Glyph runs keep the enclosing clip bound.
+The extra CPU storage scales with the number of moving commands. The new
+path uses the same two retained GPU textures and still projects bounds
+per command. It skips repeated path analysis and command equality checks.
+
+Moving clips, non-translation transforms, unsupported coordinates, shifted
+ranges and replacement lists fall back to the regular analysis. Horizontal
+scrolling retains its existing rectangle-only rule. Check
+`DamageStats::scroll_groups` for the number of moving groups handled by the
+fast path on the last successful handoff. `scroll_frames` counts successful
+scroll copies across both algorithms.
+
+```powershell
+cargo test --release --locked -p glory-apace --no-default-features --features shell-incremental,raster --lib gpu_group_scroll_cost -- --ignored --nocapture
+```
+
+The control disables only grouped scroll detection. Both engines receive
+the same recorded commands and group markers. Each scroll moves by one
+pixel for 17 frames and then reverses by 17 pixels. The larger fixture
+contains 360 rounded cards in 12 groups on a 1280 × 720 target. The
+256 × 128 fixture has 28 cards in four groups inside a 214 × 97 clip,
+a stationary header and a background. Both fixtures model stable lists.
+Real windows can rebuild lists when culling changes membership.
+
+Every frame checks the scroll count, exposed area, copy size and replay
+count. Frames 1, 10, 17, 18 and 109 are compared byte for byte against
+full GPU redraw. The CPU interval covers damage analysis, scroll detection
+and preparation of history. The offscreen interval includes that work,
+GPU replay, texture transfers, submission and queue drain. It excludes
+DOM work, recording, display and verification readback.
+
+Windows, GTX 1060 6 GB. Five Release runs alternating mode order each
+frame. Each mode has 10 warmups and 100 timed samples per run. Each
+timing is the median across runs of that statistic. Reductions use the
+median of within-run changes in median time.
+
+| Target | Interval | Linear median / p95 µs | Grouped median / p95 µs | Paired reduction |
+| --- | --- | ---: | ---: | ---: |
+| Full | CPU planning | 87.6 / 104.5 | 7.2 / 8.4 | 91.8% |
+| Full | Offscreen | 291.7 / 410.3 | 209.3 / 350.0 | 29.4% |
+| Inset | CPU planning | 9.7 / 12.4 | 2.8 / 4.5 | 71.7% |
+| Inset | Offscreen | 161.3 / 272.0 | 154.2 / 271.9 | 4.4% |
+
+The smaller fixture saves little offscreen time and its p95 is essentially
+unchanged. The optimization changes CPU planning. Both paths perform
+the same texture copies and replay the same commands.

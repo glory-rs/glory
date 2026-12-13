@@ -250,6 +250,85 @@ fn gpu_cost() {
     }
 }
 
+fn clipped_cards(scene: &mut impl PaintScene, pass: usize) {
+    for j in 0..360 {
+        let tx = Affine::translate((64. * (j % 20) as f64, 40. * (j / 20) as f64));
+        scene.push_clip_layer(Fill::NonZero, tx, &RoundedRect::new(1., 1., 62., 38., 8.));
+        scene.push_clip_layer(Fill::NonZero, tx, &RoundedRect::new(4., 4., 58., 36., 7.));
+        let color = if (j == 122 || j == 318) && pass % 2 == 1 {
+            Color::BLACK
+        } else {
+            Color::from_rgba8(45, 110, 170, 165)
+        };
+        scene.fill(
+            Fill::NonZero,
+            tx,
+            color,
+            None,
+            &kurbo::Rect::new(0., 0., 64., 40.),
+        );
+        scene.pop_layer();
+        scene.pop_layer();
+    }
+}
+
+#[test]
+#[ignore = "manual release comparison with nested clips and GPU drain"]
+fn gpu_clip_cost() {
+    use std::time::Instant;
+    let d = device();
+    let mut engines = std::array::from_fn::<_, 3, _>(|_| Engine::new(&d, 1280, 720));
+    engines[0].linear_replay = true;
+    let targets = std::array::from_fn::<_, 3, _>(|_| texture(&d, 1280, 720));
+    let mut times = [Vec::new(), Vec::new(), Vec::new()];
+    for i in 0..110 {
+        for j in 0..3 {
+            let mode = (i + j) % 3;
+            let e = &mut engines[mode];
+            let start = Instant::now();
+            let mut scene = if mode == 2 {
+                e.take_recording().scene
+            } else {
+                Scene::new()
+            };
+            scene.commands.clear();
+            if mode == 2 && i >= 2 {
+                assert!(scene.commands.capacity() >= 1800);
+            }
+            clipped_cards(&mut scene, i);
+            let pending = e.present(&d, &targets[mode], scene);
+            e.finish(pending, true);
+            wait(&d);
+            if i >= 10 {
+                times[mode].push(start.elapsed().as_secs_f64() * 1e6);
+            }
+        }
+        if matches!(i, 1 | 2 | 109) {
+            let mut full = Engine::new(&d, 1280, 720);
+            full.shadow = true;
+            let target = texture(&d, 1280, 720);
+            let mut scene = Scene::new();
+            clipped_cards(&mut scene, i);
+            let p = full.present(&d, &target, scene);
+            full.finish(p, true);
+            let reference = read(&d, &target);
+            for t in &targets {
+                assert!(read(&d, t) == reference);
+            }
+        }
+    }
+    for (mode, samples) in times.iter_mut().enumerate() {
+        samples.sort_by(f64::total_cmp);
+        let stats = engines[mode].stats;
+        assert_eq!(stats.regions, 2);
+        assert_eq!(stats.replayed, if mode == 0 { 2882 } else { 10 });
+        eprintln!(
+            "clips mode={mode} median={:.1} p95={:.1} replayed={}",
+            samples[49], samples[94], stats.replayed
+        );
+    }
+}
+
 fn grid(scene: &mut impl PaintScene, case: &str, i: usize) {
     for j in 0..360 {
         let x = 64. * (j % 20) as f64;
@@ -294,10 +373,19 @@ fn native_surface() {
             assert!(v.complete_resume());
             // Drive hidden-window draws synchronously without showing a test window.
             v.is_visible = true;
-            v.redraw();
+            // Resume already filled the first buffer. Two more draws must
+            // be enough to reuse it, even before any prepare event.
+            for _ in 0..2 {
+                v.redraw();
+            }
             let first = v.renderer.damage_stats().unwrap();
             eprintln!("initial {first:?}");
             assert!(first.reused_frames >= 1);
+            // The pinned engine has no group sink yet.
+            if std::env::var_os("GLORY_REQUIRE_SHARED_GROUPS").is_some() {
+                assert!(first.group_hits > 0 && first.skipped_recordings >= 4);
+                assert!(first.skipped_comparisons >= 4);
+            }
             v.downcast_doc_mut::<WindowApp>()
                 .renderer()
                 .set_css(".probe{width:72px;height:32px;background:blue}");
@@ -337,7 +425,8 @@ fn native_surface() {
     let app = WindowApp::new();
     app.renderer()
         .set_css(".probe{width:72px;height:32px;background:red}");
-    app.mount(view().class("probe").fill(text().content("Glory")))
+    let card = || view().class("probe");
+    app.mount(view().fill((card(), card(), card(), card(), text().content("Glory"))))
         .unwrap();
     shell.add_window(
         app,
@@ -594,9 +683,13 @@ fn gpu_document_scroll() {
         app.app().flush().unwrap();
         let mut scene = Scene::new();
         renderer.paint(&mut scene);
-        let p = full.present(&d, &b, scene.clone());
+        let mut recorder = Recorder::new(local.take_recording(), &mut local.textures, &d);
+        renderer.paint(&mut recorder);
+        let recorded = recorder.finish();
+        assert_eq!(scene.commands, recorded.scene.commands, "scroll y={y}");
+        let p = full.present(&d, &b, scene);
         full.finish(p, true);
-        let p = local.present(&d, &a, scene);
+        let p = local.present(&d, &a, recorded);
         local.finish(p, true);
         if y == 1. {
             assert_eq!(local.stats.damage_pixels, 192);
@@ -607,4 +700,535 @@ fn gpu_document_scroll() {
         assert!(read(&d, &a) == read(&d, &b), "scroll y={y}");
     }
     assert_eq!(local.stats.scroll_frames, 7);
+}
+
+#[test]
+#[ignore = "requires a GPU adapter for the recorder context"]
+fn recorder_replaces_mixed_slots_and_truncates_after_reset() {
+    let d = device();
+    let mut textures = record::Textures::default();
+    let mut spare = sample(7., false);
+    for pass in 0..5 {
+        let mut expected = sample(38. + pass as f64, pass == 1);
+        if pass == 2 {
+            expected.commands.remove(1);
+        }
+        if pass == 3 {
+            expected
+                .commands
+                .insert(0, sample(5., false).commands.remove(1));
+            expected.draw_box_shadow(
+                Affine::IDENTITY,
+                kurbo::Rect::new(0., 0., 4., 8.),
+                Color::BLACK,
+                1.,
+                2.,
+            );
+        }
+        if pass == 4 {
+            expected.reset();
+        }
+        let mut r = Recorder::new(spare, &mut textures, &d);
+        r.pop_layer();
+        r.reset();
+        for cmd in &expected.commands {
+            record::replay(&mut r, cmd);
+        }
+        spare = r.finish().scene;
+        assert_eq!(spare, expected);
+    }
+}
+
+#[test]
+#[ignore = "manual Release recording comparison using system fonts and a device context"]
+fn recorder_cost() {
+    use std::time::Instant;
+
+    use anyrender::recording::RenderCommand as Cmd;
+    let app = super::super::WindowApp::new();
+    let renderer = app.renderer();
+    renderer.set_viewport(256, 128, 1.).unwrap();
+    app.mount(glory_ui::view().fill(glory_ui::text().content("Glory")))
+        .unwrap();
+    let mut source = Scene::new();
+    renderer.paint(&mut source);
+    let mut text = source
+        .commands
+        .into_iter()
+        .find(|c| matches!(c, Cmd::GlyphRun(_)))
+        .unwrap();
+    let d = device();
+    let mut textures = record::Textures::default();
+    for case in ["static", "edit", "scroll"] {
+        let mut times = [Vec::new(), Vec::new(), Vec::new()];
+        let mut slots: [[record::Recording; 2]; 3] = Default::default();
+        let mut groups: Vec<Arc<Scene>> = Vec::new();
+        for i in 0..110 {
+            // The input represents already-recorded display lists. Keep fixture
+            // construction, full equality checks and device creation outside timing.
+            let mut input = Scene::new();
+            for j in 0..360 {
+                let offset = if case == "scroll" {
+                    (i % 18) as f64
+                } else {
+                    0.
+                };
+                let tx = Affine::translate((64. * (j % 20) as f64, 40. * (j / 20) as f64 - offset));
+                let rect = RoundedRect::new(1., 1., 62., 38., 8.);
+                input.push_clip_layer(Fill::NonZero, tx, &rect);
+                let changed = case == "edit" && j == 122;
+                input.fill(
+                    Fill::NonZero,
+                    tx,
+                    if changed {
+                        Color::from_rgb8(i as u8, 80, 90)
+                    } else {
+                        Color::WHITE
+                    },
+                    None,
+                    &rect,
+                );
+                if let Cmd::GlyphRun(g) = &mut text {
+                    g.transform = tx;
+                    g.glyphs[0].x = if changed { (i % 7) as f32 } else { 0. };
+                }
+                record::replay(&mut input, &text);
+                input.pop_layer();
+            }
+            // Simulate Apace's 32-root groups, replacing one list on edit.
+            const CHUNK: usize = 32 * 4;
+            for (n, commands) in input.commands.chunks(CHUNK).enumerate() {
+                if i == 0 || (case == "edit" && n == 122 / 32) {
+                    let mut group = Scene::new();
+                    group.commands.extend_from_slice(commands);
+                    if i == 0 {
+                        groups.push(Arc::new(group));
+                    } else {
+                        groups[n] = Arc::new(group);
+                    }
+                }
+            }
+            let delta = kurbo::Vec2::new(
+                0.,
+                if case == "scroll" {
+                    -((i % 18) as f64)
+                } else {
+                    0.
+                },
+            );
+            for j in 0..3 {
+                let mode = (i + j) % 3;
+                let slot = &mut slots[mode][i % 2];
+                let start = Instant::now();
+                if mode == 0 {
+                    slot.scene.reset();
+                    for c in &input.commands {
+                        record::replay(&mut slot.scene, c);
+                    }
+                } else {
+                    let mut recorder = Recorder::new(std::mem::take(slot), &mut textures, &d);
+                    for (group, commands) in groups.iter().zip(input.commands.chunks(CHUNK)) {
+                        if mode == 2 && recorder.group(group, delta) {
+                            continue;
+                        }
+                        for c in commands {
+                            record::replay(&mut recorder, c);
+                        }
+                    }
+                    *slot = recorder.finish();
+                }
+                let elapsed = start.elapsed();
+                assert!(slot.scene.commands == input.commands);
+                if mode == 2 && i >= 2 {
+                    assert_eq!(slot.hits, groups.len() - usize::from(case == "edit"));
+                    assert_eq!(
+                        slot.skipped,
+                        input.commands.len() - CHUNK * usize::from(case == "edit")
+                    );
+                }
+                if i >= 10 {
+                    times[mode].push(elapsed.as_secs_f64() * 1e6);
+                }
+            }
+        }
+        for (mode, samples) in times.iter_mut().enumerate() {
+            samples.sort_by(f64::total_cmp);
+            eprintln!(
+                "record {case} mode={mode} median={:.1} p95={:.1}",
+                samples[49], samples[94]
+            );
+        }
+    }
+}
+
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn shared_groups_track_identity_position_reset_and_failure() {
+    let d = device();
+    let mut engine = Engine::new(&d, 256, 128);
+    let target = texture(&d, 256, 128);
+    let mut full = Engine::new(&d, 256, 128);
+    full.shadow = true;
+    let reference = texture(&d, 256, 128);
+    let mut source = Arc::new(sample(10., false));
+    for i in 0..10 {
+        let mut recorder = Recorder::new(engine.take_recording(), &mut engine.textures, &d);
+        let mut expected = Scene::new();
+        if i == 3 {
+            source = Arc::new(sample(55., false));
+        }
+        if i == 6 {
+            recorder.pop_layer();
+            recorder.reset();
+        }
+        if i == 5 {
+            for c in &sample(11., false).commands {
+                record::replay(&mut expected, c);
+                record::replay(&mut recorder, c);
+            }
+        }
+        let hit = recorder.group(&source, kurbo::Vec2::ZERO);
+        for cmd in &source.commands {
+            record::replay(&mut expected, cmd);
+            if !hit {
+                record::replay(&mut recorder, cmd);
+            }
+        }
+        assert_eq!(hit, matches!(i, 2 | 9), "frame {i}");
+        let recorded = recorder.finish();
+        assert_eq!(recorded.scene.commands, expected.commands);
+        let p = engine.present(&d, &target, recorded);
+        engine.finish(p, i != 6);
+        if i == 6 {
+            continue;
+        }
+        assert_eq!(engine.stats.group_hits, usize::from(hit));
+        // The second submitted frame can skip comparison even before
+        // the spare recording has warmed up. A failed frame resets both.
+        let expected_skips = if matches!(i, 1 | 2 | 4 | 8 | 9) {
+            source.commands.len()
+        } else {
+            0
+        };
+        assert_eq!(
+            engine.stats.skipped_comparisons, expected_skips,
+            "frame {i}"
+        );
+        let p = full.present(&d, &reference, expected);
+        full.finish(p, true);
+        assert!(read(&d, &target) == read(&d, &reference));
+    }
+}
+
+#[test]
+#[ignore = "Release comparison of damage analysis and offscreen presentation with GPU drain"]
+fn gpu_group_damage_cost() {
+    use std::time::Instant;
+
+    use kurbo::{Rect, Vec2};
+
+    use super::damage::Frame;
+    use super::record::{Group, Recording};
+
+    let d = device();
+    let surface = Rect::new(0., 0., 1280., 720.);
+    let targets = [texture(&d, 1280, 720), texture(&d, 1280, 720)];
+    let reference = texture(&d, 1280, 720);
+    let mut full = Engine::new(&d, 1280, 720);
+    full.shadow = true;
+    for case in ["static", "edit", "scroll"] {
+        let mut engines = [Engine::new(&d, 1280, 720), Engine::new(&d, 1280, 720)];
+        let mut cpu = [Vec::new(), Vec::new()];
+        let mut gpu = [Vec::new(), Vec::new()];
+        let mut lists: Vec<Arc<Scene>> = Vec::new();
+        let mut history: Option<Frame> = None;
+        for i in 0..110 {
+            let mut scene = Scene::new();
+            let (chunk, delta) = if case == "scroll" {
+                grid(&mut scene, case, i);
+                (32, Vec2::new(0., -((i % 18) as f64)))
+            } else {
+                clipped_cards(&mut scene, if case == "edit" { i } else { 0 });
+                (32 * 5, Vec2::ZERO)
+            };
+            for (index, commands) in scene.commands.chunks(chunk).enumerate() {
+                if i == 0 || (case == "edit" && (index == 122 / 32 || index == 318 / 32)) {
+                    let mut source = Scene::new();
+                    source.commands.extend_from_slice(commands);
+                    if i == 0 {
+                        lists.push(Arc::new(source));
+                    } else {
+                        lists[index] = Arc::new(source);
+                    }
+                }
+            }
+            let markers = || {
+                lists
+                    .iter()
+                    .enumerate()
+                    .map(|(n, list)| Group::new(n * chunk, list, delta))
+                    .collect()
+            };
+            let mut current = Frame::new(scene.clone(), surface);
+            let mut result = None;
+            for j in 0..2 {
+                let mode = (i + j) % 2;
+                let input = Recording {
+                    scene: scene.clone(),
+                    groups: if mode == 1 { markers() } else { Vec::new() },
+                    ..Default::default()
+                };
+                if let Some(old) = &history {
+                    // Isolate comparison from bounds construction. The timed
+                    // presentation below includes the real fallback costs.
+                    current.groups = if mode == 1 { markers() } else { Vec::new() };
+                    let start = Instant::now();
+                    let (damage, count) = old
+                        .recolor(&current.scene, &current.groups, surface)
+                        .unwrap_or_else(|| current.damage_with_stats(Some(old), surface));
+                    let elapsed = start.elapsed();
+                    if let Some(expected) = &result {
+                        assert_eq!(&damage, expected);
+                    }
+                    result = Some(damage);
+                    if i >= 10 {
+                        cpu[mode].push(elapsed.as_secs_f64() * 1e6);
+                        let skipped = match case {
+                            "static" => 1800,
+                            "edit" => 1480,
+                            _ => 0,
+                        };
+                        assert_eq!(count, mode * skipped);
+                    }
+                }
+                let start = Instant::now();
+                let engine = &mut engines[mode];
+                let pending = engine.present(&d, &targets[mode], input);
+                engine.finish(pending, true);
+                wait(&d);
+                if i >= 10 {
+                    gpu[mode].push(start.elapsed().as_secs_f64() * 1e6);
+                }
+            }
+            current.groups = markers();
+            history = Some(current);
+            assert_eq!(
+                engines[0].stats.damage_pixels,
+                engines[1].stats.damage_pixels
+            );
+            assert_eq!(engines[0].stats.replayed, engines[1].stats.replayed);
+            if matches!(i, 10 | 11 | 109) {
+                let pending = full.present(&d, &reference, scene);
+                full.finish(pending, true);
+                let pixels = read(&d, &reference);
+                for target in &targets {
+                    assert!(read(&d, target) == pixels, "{case} frame {i}");
+                }
+            }
+        }
+        for mode in 0..2 {
+            cpu[mode].sort_by(f64::total_cmp);
+            gpu[mode].sort_by(f64::total_cmp);
+            eprintln!(
+                "damage {case} mode={mode} cpu={:.3} p95={:.3} gpu={:.1} p95={:.1} skipped={}",
+                cpu[mode][49],
+                cpu[mode][94],
+                gpu[mode][49],
+                gpu[mode][94],
+                engines[mode].stats.skipped_comparisons
+            );
+        }
+    }
+}
+
+// Independent reference inputs use the same absolute command positions as
+// the ordinary scrolling fixture. Only the markers come from the shared lists.
+fn scroll_lists(inset: bool) -> Vec<Arc<Scene>> {
+    let start = if inset { 3 } else { 1 };
+    scrolling((0., 0.), inset).commands[start..start + 28]
+        .chunks(7)
+        .map(|commands| {
+            let mut list = Scene::new();
+            list.commands.extend_from_slice(commands);
+            Arc::new(list)
+        })
+        .collect()
+}
+
+fn moving_cards(lists: &[Arc<Scene>], shift: (f64, f64), inset: bool) -> record::Recording {
+    let start = if inset { 3 } else { 1 };
+    record::Recording {
+        scene: scrolling(shift, inset),
+        groups: lists
+            .iter()
+            .enumerate()
+            .map(|(n, list)| record::Group::new(start + 7 * n, list, shift.into()))
+            .collect(),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn grouped_scroll_matches_linear_bounds_and_rejects_ambiguous_motion() {
+    use kurbo::Rect;
+
+    use super::damage::Frame;
+    use super::scroll::Scroll;
+    let surface = Rect::new(0., 0., 256., 128.);
+    for inset in [true, false] {
+        let lists = scroll_lists(inset);
+        let initial = moving_cards(&lists, (0., 0.), inset);
+        let mut prior = Frame::new(initial.scene, surface);
+        prior.groups = initial.groups;
+        for y in [-1., -12., -27., 1., 18., 0.] {
+            let mut input = moving_cards(&lists, (0., y), inset);
+            let mut linear = Frame::new(input.scene.clone(), surface);
+            let reference = Scroll::detect(&prior, &mut linear, surface).unwrap();
+            let (scroll, n) =
+                Scroll::grouped(&mut prior, &input.scene, &mut input.groups, surface).unwrap();
+            assert_eq!(n, 4);
+            assert_eq!(reference.exposed, scroll.exposed);
+            assert_eq!(prior.bounds, linear.bounds);
+            prior.scene = input.scene;
+            prior.groups = input.groups;
+        }
+        let original = prior.bounds.clone();
+        let cached: Vec<_> = prior
+            .groups
+            .iter()
+            .map(|g| g.scroll_bounds.clone())
+            .collect();
+        assert!(cached.iter().all(|b| !b.is_empty()));
+        for shift in [(1., 0.), (0., 0.5), (0., 80.), (2., 1.), (0., 0.)] {
+            let mut input = moving_cards(&lists, shift, inset);
+            assert!(
+                Scroll::grouped(&mut prior, &input.scene, &mut input.groups, surface).is_none()
+            );
+        }
+        let mut mixed = moving_cards(&lists, (0., -2.), inset);
+        let from = if inset { 3 } else { 1 };
+        let other = moving_cards(&lists, (0., -3.), inset);
+        mixed.scene.commands[from + 7..from + 14]
+            .clone_from_slice(&other.scene.commands[from + 7..from + 14]);
+        mixed.groups[1] = record::Group::new(from + 7, &lists[1], (0., -3.).into());
+        assert!(Scroll::grouped(&mut prior, &mixed.scene, &mut mixed.groups, surface).is_none());
+        let mut replaced = moving_cards(&lists, (0., -2.), inset);
+        let copy = Arc::new((*lists[0]).clone());
+        replaced.groups[0] = record::Group::new(from, &copy, (0., -2.).into());
+        assert!(
+            Scroll::grouped(&mut prior, &replaced.scene, &mut replaced.groups, surface).is_none()
+        );
+        let mut overlay = moving_cards(&lists, (0., -2.), inset);
+        for s in [&mut prior.scene, &mut overlay.scene] {
+            s.fill(
+                Fill::NonZero,
+                Affine::IDENTITY,
+                Color::BLACK,
+                None,
+                &Rect::new(90., 50., 110., 75.),
+            );
+        }
+        assert_eq!(prior.bounds, original);
+        for (group, expected) in prior.groups.iter().zip(cached) {
+            assert_eq!(group.scroll_bounds, expected);
+        }
+        let mut old = Frame::new(prior.scene, surface);
+        old.groups = prior.groups;
+        assert!(Scroll::grouped(&mut old, &overlay.scene, &mut overlay.groups, surface).is_none());
+    }
+}
+
+#[test]
+#[ignore = "Release comparison of grouped and linear scrolling with GPU drain"]
+fn gpu_group_scroll_cost() {
+    use std::time::Instant;
+    let d = device();
+    for inset in [false, true] {
+        let (width, height) = if inset { (256, 128) } else { (1280, 720) };
+        let mut engines = [
+            Engine::new(&d, width, height),
+            Engine::new(&d, width, height),
+        ];
+        engines[0].linear_scroll = true;
+        let targets = [texture(&d, width, height), texture(&d, width, height)];
+        let mut full = Engine::new(&d, width, height);
+        full.shadow = true;
+        let reference = texture(&d, width, height);
+        let lists = if inset {
+            scroll_lists(true)
+        } else {
+            let mut source = Scene::new();
+            grid(&mut source, "scroll", 0);
+            source
+                .commands
+                .chunks(32)
+                .map(|commands| {
+                    let mut list = Scene::new();
+                    list.commands.extend_from_slice(commands);
+                    Arc::new(list)
+                })
+                .collect()
+        };
+        let mut cpu = [Vec::new(), Vec::new()];
+        let mut gpu = [Vec::new(), Vec::new()];
+        for i in 0..110 {
+            let y = -((i % 18) as f64);
+            let make_input = || {
+                if inset {
+                    return moving_cards(&lists, (0., y), true);
+                }
+                let mut scene = Scene::new();
+                grid(&mut scene, "scroll", i);
+                record::Recording {
+                    scene,
+                    groups: lists
+                        .iter()
+                        .enumerate()
+                        .map(|(n, list)| record::Group::new(32 * n, list, (0., y).into()))
+                        .collect(),
+                    ..Default::default()
+                }
+            };
+            for j in 0..2 {
+                let mode = (i + j) % 2;
+                let input = make_input();
+                let e = &mut engines[mode];
+                drop(e.take_recording());
+                let start = Instant::now();
+                let p = e.present(&d, &targets[mode], input);
+                e.finish(p, true);
+                wait(&d);
+                let elapsed = start.elapsed();
+                if i > 0 {
+                    assert_eq!(e.stats.scroll_groups, mode * lists.len());
+                    assert_eq!(e.stats.scroll_frames, i as u64);
+                }
+                if i >= 10 {
+                    cpu[mode].push(e.planning_time.as_secs_f64() * 1e6);
+                    gpu[mode].push(elapsed.as_secs_f64() * 1e6);
+                }
+            }
+            let [a, b] = engines.each_ref().map(|e| e.stats);
+            assert_eq!(
+                (a.damage_pixels, a.replayed, a.history_copy_pixels),
+                (b.damage_pixels, b.replayed, b.history_copy_pixels)
+            );
+            if matches!(i, 1 | 10 | 17 | 18 | 109) {
+                let p = full.present(&d, &reference, make_input().scene);
+                full.finish(p, true);
+                let pixels = read(&d, &reference);
+                for t in &targets {
+                    assert!(read(&d, t) == pixels, "inset={inset} frame {i}");
+                }
+            }
+        }
+        for m in 0..2 {
+            cpu[m].sort_by(f64::total_cmp);
+            gpu[m].sort_by(f64::total_cmp);
+            eprintln!(
+                "scroll inset={inset} mode={m} cpu={:.3} p95={:.3} gpu={:.1} p95={:.1}",
+                cpu[m][49], cpu[m][94], gpu[m][49], gpu[m][94]
+            );
+        }
+    }
 }

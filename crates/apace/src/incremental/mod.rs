@@ -29,6 +29,8 @@ pub struct DamageStats {
     pub failed_frames: u64,
     /// Partial frames repaired from a translated previous frame.
     pub scroll_frames: u64,
+    /// Moving groups proven by immutable identity on the last submitted frame.
+    pub scroll_groups: usize,
     /// Pixels transferred between history textures, including stationary surroundings.
     pub history_copy_pixels: u64,
     /// Successful frames rendered straight into the acquired surface.
@@ -41,6 +43,12 @@ pub struct DamageStats {
     pub blit_pixels: u64,
     pub regions: usize,
     pub commands: usize,
+    /// Immutable Apace groups reused by the recorder on this frame.
+    pub group_hits: usize,
+    /// Per-command PaintScene calls avoided by those group hits.
+    pub skipped_recordings: usize,
+    /// Commands skipped by the completed damage comparison with submitted history.
+    pub skipped_comparisons: usize,
     /// Commands issued across all damage clips, excluding the base and repair clips.
     pub replayed: usize,
 }
@@ -166,13 +174,9 @@ impl WindowRenderer for RetainedWindow {
         }
         let target = surface.target_texture_view().expect("acquired surface");
         let device = &surface.device_handle;
-        let mut recorder = Recorder {
-            scene: anyrender::Scene::new(),
-            textures: &mut engine.textures,
-            device,
-        };
+        let mut recorder = Recorder::new(engine.take_recording(), &mut engine.textures, device);
         draw(&mut recorder);
-        let scene = recorder.scene;
+        let scene = recorder.finish();
         let pending = engine.present(device, &target, scene);
         engine.finish(pending, surface.maybe_blit_and_present().is_ok());
     }
