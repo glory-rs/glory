@@ -1,10 +1,11 @@
 //! Prove that the pixels in a rectangular scrollport translate together.
 //! Never infer a scroll from a few matching bounds.
-use anyrender::Paint;
 use anyrender::recording::RenderCommand as Cmd;
+use anyrender::{Paint, Scene};
 use kurbo::{Affine, Rect, Shape, Vec2};
 
-use super::damage::Frame;
+use super::damage::{Frame, merge};
+use super::record::Group;
 use super::wgpu;
 
 #[derive(Debug, Clone, Copy)]
@@ -56,7 +57,192 @@ fn moved(before: &Cmd, after: &mut Cmd) -> Option<Vec2> {
     equal.then_some(delta)
 }
 
+fn stationary(
+    command: &Cmd,
+    bound: Option<Rect>,
+    clips: &mut Vec<Rect>,
+    fixed: &mut Vec<(Rect, bool)>,
+) -> Option<()> {
+    let port = *clips.last()?;
+    match command {
+        Cmd::PushClipLayer(c) => clips.push(port.intersect(rectangle(&c.clip, c.transform)?)),
+        Cmd::PopLayer => {
+            clips.pop()?;
+        }
+        Cmd::Fill(f)
+            if matches!(f.brush, Paint::Solid(_))
+                && rectangle(&f.shape, f.transform).is_some_and(|r| r.intersect(port) == port) =>
+        {
+            // A uniform backdrop is invariant only within its clip.
+            fixed.push((port, true));
+        }
+        _ => fixed.push((bound?, false)),
+    }
+
+    Some(())
+}
+
+// Restrict cached translations to exact fixed-point coordinates. Together
+// with the limit on group offsets this keeps additions and pixel rounding
+// exact, and stays inside the regular coverage coordinate guard.
+fn exact(x: f64) -> bool {
+    x.abs() <= 250_000. && (x * 65536.).fract() == 0.
+}
+
+fn original_bounds(command: &Cmd) -> Option<Option<Rect>> {
+    let tx = match command {
+        Cmd::Fill(f) if matches!(f.brush, Paint::Solid(_)) => f.transform,
+        Cmd::GlyphRun(g) if matches!(g.brush, Paint::Solid(_)) => g.transform,
+        _ => return None,
+    };
+    let t = tx.translation();
+    if tx != Affine::translate(t) || !exact(t.x) || !exact(t.y) {
+        return None;
+    }
+    let Cmd::Fill(fill) = command else {
+        return Some(None);
+    };
+    let r = fill.shape.bounding_box();
+    if ![r.x0, r.y0, r.x1, r.y1]
+        .into_iter()
+        .all(|v| v.abs() <= 250_000.)
+    {
+        return None;
+    }
+    // Curves can have fractional extrema very close to an integer.
+    // Preserve the original local box and round only after translation.
+    Some(Some(r))
+}
+
 impl Scroll {
+    // Try this after recolor fails. Only an unchanged command topology can
+    // reuse span indices and element budgets. All stationary gaps (including
+    // enclosing clips) are checked against the last submitted frame.
+    pub fn grouped(
+        old: &mut Frame,
+        input: &Scene,
+        groups: &mut [Group],
+        surface: Rect,
+    ) -> Option<(Self, usize)> {
+        if !old.reusable
+            || groups.is_empty()
+            || groups.len() != old.groups.len()
+            || old.scene.commands.len() != input.commands.len()
+        {
+            return None;
+        }
+        // Reject replacements, reordering and stationary-only input before
+        // allocating scratch bounds or checking any paths.
+        let mut moved_groups = 0;
+        for (prior, group) in old.groups.iter().zip(groups.iter()) {
+            if prior.start != group.start
+                || prior.end != group.end
+                || !prior.source.ptr_eq(&group.source)
+            {
+                return None;
+            }
+            if prior.delta != group.delta {
+                moved_groups += 1;
+            }
+        }
+        if moved_groups == 0 {
+            return None;
+        }
+        let mut cursor = 0;
+        let mut clips = vec![surface];
+        let mut fixed = Vec::new();
+        let mut motion = None;
+        let mut count = 0;
+        let mut regions = Vec::new();
+        let mut enough_damage = false;
+        let mut bounds = Vec::with_capacity(old.bounds.len());
+        let mut gap = |range: std::ops::Range<usize>, clips: &mut Vec<Rect>| {
+            for i in range {
+                let cmd = &input.commands[i];
+                if *cmd != old.scene.commands[i] {
+                    return None;
+                }
+                stationary(cmd, old.bounds[i], clips, &mut fixed)?;
+            }
+            Some(())
+        };
+        for (index, group) in groups.iter_mut().enumerate() {
+            let prior = &old.groups[index];
+            let delta = group.delta - prior.delta;
+            if delta == Vec2::ZERO {
+                continue;
+            }
+            if delta.x != 0.
+                || ![prior.delta, group.delta]
+                    .into_iter()
+                    .all(|v| v.round() == v && exact(v.x) && exact(v.y))
+            {
+                return None;
+            }
+            gap(cursor..group.start, &mut clips)?;
+            let port = *clips.last()?;
+            if motion.is_some_and(|m| m != (port, delta)) {
+                return None;
+            }
+            motion = Some((port, delta));
+            let clip = old.enclosing_clip(group.start);
+            group.scroll_bounds = std::mem::take(&mut old.groups[index].scroll_bounds);
+            if group.scroll_bounds.is_empty() {
+                let source = group.source.upgrade()?;
+                group.scroll_bounds = source
+                    .commands
+                    .iter()
+                    .map(original_bounds)
+                    .collect::<Option<Vec<_>>>()?;
+            }
+            bounds.extend_from_slice(&old.bounds[cursor..group.start]);
+            for ((local, before), command) in group
+                .scroll_bounds
+                .iter()
+                .zip(&old.bounds[group.start..group.end])
+                .zip(&input.commands[group.start..group.end])
+            {
+                let after = match local {
+                    Some(rect) => {
+                        let Cmd::Fill(f) = command else { return None };
+                        let r = super::damage::pixel_bounds(*rect + f.transform.translation())
+                            .intersect(surface);
+                        Some(clip.map_or(r, |c| r.intersect(c)))
+                    }
+                    None => clip,
+                };
+                if !enough_damage {
+                    if let (Some(a), Some(b)) = (*before, after) {
+                        merge(&mut regions, a);
+                        merge(&mut regions, b);
+                    } else {
+                        enough_damage = true;
+                    }
+                }
+                bounds.push(after);
+            }
+            cursor = group.end;
+            count += group.end - group.start;
+            // Merging cannot reduce coverage. Once the normal scroll
+            // threshold is met, only project the remaining bounds.
+            enough_damage |= Self::worth_copying(regions.iter().map(Rect::area).sum(), surface);
+        }
+        let motion = motion?;
+        gap(cursor..input.commands.len(), &mut clips)?;
+        if !enough_damage {
+            return None;
+        }
+        let scroll = Self::finish(motion, count, fixed, surface)?;
+        bounds.extend_from_slice(&old.bounds[cursor..]);
+        // A rejected candidate must leave every visible bound intact.
+        old.bounds = bounds;
+        Some((scroll, moved_groups))
+    }
+
+    pub fn worth_copying(area: f64, surface: Rect) -> bool {
+        area >= surface.area() * 0.15
+    }
+
     pub fn detect(old: &Frame, new: &mut Frame, surface: Rect) -> Option<Self> {
         if !old.reusable || !new.reusable || old.scene.commands.len() != new.scene.commands.len() {
             return None;
@@ -74,23 +260,7 @@ impl Scroll {
         {
             let port = *clips.last()?;
             if a == b {
-                match a {
-                    Cmd::PushClipLayer(c) => {
-                        clips.push(port.intersect(rectangle(&c.clip, c.transform)?))
-                    }
-                    Cmd::PopLayer => {
-                        clips.pop()?;
-                    }
-                    Cmd::Fill(f)
-                        if matches!(f.brush, Paint::Solid(_))
-                            && rectangle(&f.shape, f.transform)
-                                .is_some_and(|r| r.intersect(port) == port) =>
-                    {
-                        // A uniform backdrop is invariant only within its clip.
-                        fixed.push((port, true));
-                    }
-                    _ => fixed.push((new.bounds[i]?, false)),
-                }
+                stationary(a, new.bounds[i], &mut clips, &mut fixed)?;
             } else {
                 let delta = moved(a, b)?;
                 // Horizontal shifts can change the rasterizer's row coverage
@@ -107,9 +277,17 @@ impl Scroll {
                 count += 1;
             }
         }
-        let (port, delta) = motion?;
+        Self::finish(motion?, count, fixed, surface)
+    }
+
+    fn finish(
+        (port, delta): (Rect, Vec2),
+        count: usize,
+        fixed: Vec<(Rect, bool)>,
+        surface: Rect,
+    ) -> Option<Self> {
         if count < 4
-            || port.area() < surface.area() * 0.15
+            || !Self::worth_copying(port.area(), surface)
             || fixed.iter().any(|(r, uniform)| {
                 let hit = r.intersect(port);
                 !hit.is_zero_area() && !(*uniform && hit == port)

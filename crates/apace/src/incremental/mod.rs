@@ -29,6 +29,8 @@ pub struct DamageStats {
     pub failed_frames: u64,
     /// Partial frames repaired from a translated previous frame.
     pub scroll_frames: u64,
+    /// Moving groups proven by immutable identity on the last submitted frame.
+    pub scroll_groups: usize,
     /// Pixels transferred between history textures, including stationary surroundings.
     pub history_copy_pixels: u64,
     /// Successful frames rendered straight into the acquired surface.

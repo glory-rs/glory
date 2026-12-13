@@ -1037,3 +1037,184 @@ fn gpu_group_damage_cost() {
         }
     }
 }
+
+// Independent reference inputs use the same absolute command positions as
+// the ordinary scrolling fixture. Only the markers come from the shared lists.
+fn scroll_lists(inset: bool) -> Vec<Arc<Scene>> {
+    let start = if inset { 3 } else { 1 };
+    scrolling((0., 0.), inset).commands[start..start + 28]
+        .chunks(7)
+        .map(|commands| {
+            let mut list = Scene::new();
+            list.commands.extend_from_slice(commands);
+            Arc::new(list)
+        })
+        .collect()
+}
+
+fn moving_cards(lists: &[Arc<Scene>], shift: (f64, f64), inset: bool) -> record::Recording {
+    let start = if inset { 3 } else { 1 };
+    record::Recording {
+        scene: scrolling(shift, inset),
+        groups: lists
+            .iter()
+            .enumerate()
+            .map(|(n, list)| record::Group::new(start + 7 * n, list, shift.into()))
+            .collect(),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn grouped_scroll_matches_linear_bounds_and_rejects_ambiguous_motion() {
+    use super::{damage::Frame, scroll::Scroll};
+    use kurbo::Rect;
+    let surface = Rect::new(0., 0., 256., 128.);
+    for inset in [true, false] {
+        let lists = scroll_lists(inset);
+        let initial = moving_cards(&lists, (0., 0.), inset);
+        let mut prior = Frame::new(initial.scene, surface);
+        prior.groups = initial.groups;
+        for y in [-1., -12., -27., 1., 18., 0.] {
+            let mut input = moving_cards(&lists, (0., y), inset);
+            let mut linear = Frame::new(input.scene.clone(), surface);
+            let reference = Scroll::detect(&prior, &mut linear, surface).unwrap();
+            let (scroll, n) =
+                Scroll::grouped(&mut prior, &input.scene, &mut input.groups, surface).unwrap();
+            assert_eq!(n, 4);
+            assert_eq!(reference.exposed, scroll.exposed);
+            assert_eq!(prior.bounds, linear.bounds);
+            prior.scene = input.scene;
+            prior.groups = input.groups;
+        }
+        let original = prior.bounds.clone();
+        for shift in [(1., 0.), (0., 0.5), (0., 80.), (2., 1.), (0., 0.)] {
+            let mut input = moving_cards(&lists, shift, inset);
+            assert!(
+                Scroll::grouped(&mut prior, &input.scene, &mut input.groups, surface).is_none()
+            );
+        }
+        let mut mixed = moving_cards(&lists, (0., -2.), inset);
+        let from = if inset { 3 } else { 1 };
+        let other = moving_cards(&lists, (0., -3.), inset);
+        mixed.scene.commands[from + 7..from + 14]
+            .clone_from_slice(&other.scene.commands[from + 7..from + 14]);
+        mixed.groups[1] = record::Group::new(from + 7, &lists[1], (0., -3.).into());
+        assert!(Scroll::grouped(&mut prior, &mixed.scene, &mut mixed.groups, surface).is_none());
+        let mut replaced = moving_cards(&lists, (0., -2.), inset);
+        let copy = Arc::new((*lists[0]).clone());
+        replaced.groups[0] = record::Group::new(from, &copy, (0., -2.).into());
+        assert!(
+            Scroll::grouped(&mut prior, &replaced.scene, &mut replaced.groups, surface).is_none()
+        );
+        let mut overlay = moving_cards(&lists, (0., -2.), inset);
+        for s in [&mut prior.scene, &mut overlay.scene] {
+            s.fill(
+                Fill::NonZero,
+                Affine::IDENTITY,
+                Color::BLACK,
+                None,
+                &Rect::new(90., 50., 110., 75.),
+            );
+        }
+        assert_eq!(prior.bounds, original);
+        let mut old = Frame::new(prior.scene, surface);
+        old.groups = prior.groups;
+        assert!(Scroll::grouped(&mut old, &overlay.scene, &mut overlay.groups, surface).is_none());
+    }
+}
+
+#[test]
+#[ignore = "Release comparison of grouped and linear scrolling with GPU drain"]
+fn gpu_group_scroll_cost() {
+    use std::time::Instant;
+    let d = device();
+    for inset in [false, true] {
+        let (width, height) = if inset { (256, 128) } else { (1280, 720) };
+        let mut engines = [
+            Engine::new(&d, width, height),
+            Engine::new(&d, width, height),
+        ];
+        engines[0].linear_scroll = true;
+        let targets = [texture(&d, width, height), texture(&d, width, height)];
+        let mut full = Engine::new(&d, width, height);
+        full.shadow = true;
+        let reference = texture(&d, width, height);
+        let lists = if inset {
+            scroll_lists(true)
+        } else {
+            let mut source = Scene::new();
+            grid(&mut source, "scroll", 0);
+            source
+                .commands
+                .chunks(32)
+                .map(|commands| {
+                    let mut list = Scene::new();
+                    list.commands.extend_from_slice(commands);
+                    Arc::new(list)
+                })
+                .collect()
+        };
+        let mut cpu = [Vec::new(), Vec::new()];
+        let mut gpu = [Vec::new(), Vec::new()];
+        for i in 0..110 {
+            let y = -((i % 18) as f64);
+            let make_input = || {
+                if inset {
+                    return moving_cards(&lists, (0., y), true);
+                }
+                let mut scene = Scene::new();
+                grid(&mut scene, "scroll", i);
+                record::Recording {
+                    scene,
+                    groups: lists
+                        .iter()
+                        .enumerate()
+                        .map(|(n, list)| record::Group::new(32 * n, list, (0., y).into()))
+                        .collect(),
+                    ..Default::default()
+                }
+            };
+            for j in 0..2 {
+                let mode = (i + j) % 2;
+                let input = make_input();
+                let e = &mut engines[mode];
+                drop(e.take_recording());
+                let start = Instant::now();
+                let p = e.present(&d, &targets[mode], input);
+                e.finish(p, true);
+                wait(&d);
+                let elapsed = start.elapsed();
+                if i > 0 {
+                    assert_eq!(e.stats.scroll_groups, mode * lists.len());
+                    assert_eq!(e.stats.scroll_frames, i as u64);
+                }
+                if i >= 10 {
+                    cpu[mode].push(e.planning_time.as_secs_f64() * 1e6);
+                    gpu[mode].push(elapsed.as_secs_f64() * 1e6);
+                }
+            }
+            let [a, b] = engines.each_ref().map(|e| e.stats);
+            assert_eq!(
+                (a.damage_pixels, a.replayed, a.history_copy_pixels),
+                (b.damage_pixels, b.replayed, b.history_copy_pixels)
+            );
+            if matches!(i, 1 | 10 | 17 | 18 | 109) {
+                let p = full.present(&d, &reference, make_input().scene);
+                full.finish(p, true);
+                let pixels = read(&d, &reference);
+                for t in &targets {
+                    assert!(read(&d, t) == pixels, "inset={inset} frame {i}");
+                }
+            }
+        }
+        for m in 0..2 {
+            cpu[m].sort_by(f64::total_cmp);
+            gpu[m].sort_by(f64::total_cmp);
+            eprintln!(
+                "scroll inset={inset} mode={m} cpu={:.3} p95={:.3} gpu={:.1} p95={:.1}",
+                cpu[m][49], cpu[m][94], gpu[m][49], gpu[m][94]
+            );
+        }
+    }
+}

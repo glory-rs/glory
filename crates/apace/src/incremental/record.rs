@@ -35,10 +35,12 @@ pub(super) fn register(
 // Weak identity cannot alias a later allocation while the marker exists.
 // Keep the source immutable and let Apace retire it independently.
 pub(super) struct Group {
-    start: usize,
-    end: usize,
-    source: Weak<Scene>,
-    delta: Vec2,
+    pub(super) start: usize,
+    pub(super) end: usize,
+    pub(super) source: Weak<Scene>,
+    pub(super) delta: Vec2,
+    // Lazily derived from the immutable list on its first vertical scroll.
+    pub(super) scroll_bounds: Vec<Option<Rect>>,
 }
 
 impl Group {
@@ -48,6 +50,7 @@ impl Group {
             start,
             end: start + source.commands.len(),
             source: Arc::downgrade(source),
+            scroll_bounds: Vec::new(),
             delta,
         }
     }

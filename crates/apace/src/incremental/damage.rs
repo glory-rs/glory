@@ -44,6 +44,10 @@ pub(super) struct Frame {
     pub reusable: bool,
 }
 
+pub(super) fn pixel_bounds(rect: Rect) -> Rect {
+    rect.inflate(MARGIN, MARGIN).expand()
+}
+
 fn coverage(path: &BezPath, tx: Affine, surface: Rect) -> Option<Rect> {
     if !tx.is_finite() || !path.is_finite() {
         return None;
@@ -64,7 +68,7 @@ fn coverage(path: &BezPath, tx: Affine, surface: Rect) -> Option<Rect> {
     if !r.is_finite() {
         return None;
     }
-    Some(r.inflate(MARGIN, MARGIN).expand().intersect(surface))
+    Some(pixel_bounds(r).intersect(surface))
 }
 
 impl Frame {
@@ -140,6 +144,16 @@ impl Frame {
             bounds,
             reusable: reusable && clips.is_empty(),
         }
+    }
+
+    // The innermost enclosing span already includes ancestor clipping
+    // and the antialiasing margin. None means an unbounded glyph run.
+    pub(super) fn enclosing_clip(&self, index: usize) -> Option<Rect> {
+        self.spans
+            .iter()
+            .rev()
+            .find(|s| s.start < index && index < s.end)
+            .map(|s| s.coverage)
     }
 
     #[cfg(test)]
@@ -281,7 +295,7 @@ fn classify(regions: Vec<Rect>, surface: Rect) -> Damage {
 
 // Keep regions disjoint. Repeated source-over on an overlapping pixel would
 // otherwise be wrong. Beyond the small cap use one conservative envelope.
-fn merge(regions: &mut Vec<Rect>, mut r: Rect) {
+pub(super) fn merge(regions: &mut Vec<Rect>, mut r: Rect) {
     if r.is_zero_area() {
         return;
     }

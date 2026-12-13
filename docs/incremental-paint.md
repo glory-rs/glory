@@ -54,8 +54,9 @@ callbacks. No user event or animation is suppressed.
 For a previously admitted frame, compare the whole ordered stream before
 rebuilding path bounds. If commands are identical or only solid fill colors
 change, transfer the validated bounds to the new frame and mark the changed
-fills. Changed clips, geometry, brush types or transforms use the general
-analysis. Shadow mode always runs that general analysis.
+fills. If that fails, try the grouped vertical scroll proof described below.
+Other changes use the general analysis. Shadow mode always runs that
+general analysis.
 
 When proposed damage covers at least 15% of the surface, check the full
 ordered command stream for a common integer translation. Require at least
@@ -379,5 +380,65 @@ of the within-run reductions in median time.
 
 Translation changed in every group during scrolling. The paired offscreen
 change ranged from about 0.9% faster to 3.5% slower. There was no
-consistent scroll improvement. The scroll test uses a different command
+consistent scroll improvement. These figures predate the grouped scroll proof. The scroll test uses a different command
 mix and is intended for comparing the two modes within that row.
+
+## Grouped vertical scroll detection
+
+An immutable Apace list with the same allocation, start and end as the last
+submitted list can prove that only its placement changed. All moving lists
+must translate by the same nonzero integer vertical distance inside the
+same rectangular scrollport. Verify every gap between moving ranges,
+including stationary backgrounds, overlays and the enclosing clip stack.
+The ordinary minimum coverage, overlap and moving command count still apply.
+
+On the first qualifying move, cache each solid fill's local path bounds.
+Keep fractional curve extrema intact. Each frame translates these local
+bounds, adds the antialiasing margin, rounds out, then intersects with
+the surface and enclosing clip. This preserves geometry entering from
+outside the previous viewport. Glyph runs keep the enclosing clip bound.
+The extra CPU storage scales with the number of moving commands. The new
+path uses the same two retained GPU textures and still projects bounds
+per command. It skips repeated path analysis and command equality checks.
+
+Moving clips, non-translation transforms, unsupported coordinates, shifted
+ranges and replacement lists fall back to the regular analysis. Horizontal
+scrolling retains its existing rectangle-only rule. Check
+`DamageStats::scroll_groups` for the number of moving groups handled by the
+fast path on the last successful handoff. `scroll_frames` counts successful
+scroll copies across both algorithms.
+
+```powershell
+cargo test --release --locked -p glory-apace --no-default-features --features shell-incremental,raster --lib gpu_group_scroll_cost -- --ignored --nocapture
+```
+
+The control disables only grouped scroll detection. Both engines receive
+the same recorded commands and group markers. Each scroll moves by one
+pixel for 17 frames and then reverses by 17 pixels. The larger fixture
+contains 360 rounded cards in 12 groups on a 1280 × 720 target. The
+256 × 128 fixture has 28 cards in four groups inside a 214 × 97 clip,
+a stationary header and a background. Both fixtures model stable lists.
+Real windows can rebuild lists when culling changes membership.
+
+Every frame checks the scroll count, exposed area, copy size and replay
+count. Frames 1, 10, 17, 18 and 109 are compared byte for byte against
+full GPU redraw. The CPU interval covers damage analysis, scroll detection
+and preparation of history. The offscreen interval includes that work,
+GPU replay, texture transfers, submission and queue drain. It excludes
+DOM work, recording, display and verification readback.
+
+Windows, GTX 1060 6 GB. Five Release runs alternating mode order each
+frame. Each mode has 10 warmups and 100 timed samples per run. Each
+timing is the median across runs of that statistic. Reductions use the
+median of within-run changes in median time.
+
+| Target | Interval | Linear median / p95 µs | Grouped median / p95 µs | Paired reduction |
+| --- | --- | ---: | ---: | ---: |
+| Full | CPU planning | 87.6 / 104.5 | 7.2 / 8.4 | 91.8% |
+| Full | Offscreen | 291.7 / 410.3 | 209.3 / 350.0 | 29.4% |
+| Inset | CPU planning | 9.7 / 12.4 | 2.8 / 4.5 | 71.7% |
+| Inset | Offscreen | 161.3 / 272.0 | 154.2 / 271.9 | 4.4% |
+
+The smaller fixture saves little offscreen time and its p95 is essentially
+unchanged. The optimization changes CPU planning. Both paths perform
+the same texture copies and replay the same commands.
