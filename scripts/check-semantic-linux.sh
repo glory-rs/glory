@@ -26,6 +26,8 @@ python3 scripts/check-engine-forks.py --test
 cargo fmt --all -- --check
 cargo test --locked --workspace --all-features
 cargo clippy --locked --workspace --all-features --all-targets -- -D warnings
+cargo test --locked -p glory-apace --no-default-features --features shell-incremental,raster --lib
+cargo clippy --locked -p glory-apace --no-default-features --features shell-incremental,raster --all-targets -- -D warnings
 cargo clippy --locked -p glory-apace --no-default-features --all-targets -- -D warnings
 cargo clippy --locked -p glory-apace --no-default-features --features paint --all-targets -- -D warnings
 cargo test --locked -p glory-apace --no-default-features --features shell --lib

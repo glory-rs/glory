@@ -12,6 +12,8 @@ PY
 cargo fmt --all -- --check
 cargo test --locked --workspace --all-features
 cargo clippy --locked --workspace --all-features --all-targets -- -D warnings
+cargo test --locked -p glory-apace --no-default-features --features shell-incremental,raster --lib
+cargo clippy --locked -p glory-apace --no-default-features --features shell-incremental,raster --all-targets -- -D warnings
 cargo fmt --manifest-path tools/cli/Cargo.toml --all -- --check
 cargo test --locked --manifest-path tools/cli/Cargo.toml
 cargo clippy --locked --manifest-path tools/cli/Cargo.toml --all-targets -- -D warnings

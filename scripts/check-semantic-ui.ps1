@@ -80,6 +80,10 @@ try {
     # --all-features selects CPU windows. Check the default GPU host separately.
     cargo test --locked -p glory-apace --no-default-features --features shell --lib
     if ($LASTEXITCODE -ne 0) { throw 'Hybrid host tests failed' }
+    cargo test --locked -p glory-apace --no-default-features --features shell-incremental,raster --lib
+    if ($LASTEXITCODE -ne 0) { throw 'Incremental host tests failed' }
+    cargo clippy --locked -p glory-apace --no-default-features --features shell-incremental,raster --all-targets -- -D warnings
+    if ($LASTEXITCODE -ne 0) { throw 'Incremental host clippy failed' }
     cargo clippy --locked -p glory-apace --no-default-features --features accesskit --all-targets -- -D warnings
     if ($LASTEXITCODE -ne 0) { throw 'Hybrid host clippy failed' }
     cargo clippy --locked -p glory-apace --no-default-features --features accesskit-cpu --all-targets -- -D warnings

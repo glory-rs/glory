@@ -1,5 +1,10 @@
 # Incremental native painting
 
+From the repository root, run `python scripts/ci/library_lockfiles.py --manifest-path Cargo.toml`
+to create a missing workspace lock before using `--locked`. If a local lock
+predates dependency changes, run `cargo metadata --format-version 1` once
+without `--locked` to refresh it.
+
 The regular `shell` feature uses the upstream Vello Hybrid window. Use the
 opt-in `shell-incremental` feature (facade `apace-shell-incremental`) for
 windows with frequent small changes. CPU window selection still takes

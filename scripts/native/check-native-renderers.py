@@ -13,6 +13,7 @@ PROFILES = (
     ("apace", {"glory-apace"}, GPU | CPU | {"wingy"}),
     ("apace-raster", {"anyrender_vello_cpu"}, GPU | {"wingy", "softbuffer_window_renderer"}),
     ("apace-shell", GPU, CPU),
+    ("apace-shell-incremental", GPU | {"wgpu_context", "pollster"}, CPU),
     ("apace-shell,apace-raster", GPU | {"anyrender_vello_cpu"}, {"softbuffer_window_renderer"}),
     ("apace-shell-cpu", CPU, GPU),
     ("apace-accesskit", GPU | {"apace-accesskit-adapter"}, CPU),
