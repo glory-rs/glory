@@ -1232,3 +1232,330 @@ fn gpu_group_scroll_cost() {
         }
     }
 }
+
+// Rows touching either edge are still in the display list. Exactly on a
+// boundary this adds one list, then removes one at the other end.
+fn repair_rows() -> Vec<Arc<Scene>> {
+    (0..7)
+        .map(|row| {
+            let mut s = Scene::new();
+            for col in 0..8 {
+                s.fill(
+                    Fill::NonZero,
+                    Affine::translate((32. + 24. * col as f64, 16. + 32. * row as f64)),
+                    Color::from_rgba8(30 * row, 25 * col, 190, 168),
+                    None,
+                    &RoundedRect::new(-1., 0., 25., 32., 4.),
+                );
+            }
+            Arc::new(s)
+        })
+        .collect()
+}
+
+fn repair_input(rows: &[Arc<Scene>], y: usize) -> record::Recording {
+    let mut input = record::Recording::default();
+    let s = &mut input.scene;
+    s.fill(
+        Fill::NonZero,
+        Affine::IDENTITY,
+        Color::BLACK,
+        None,
+        &kurbo::Rect::new(0., 0., 256., 128.),
+    );
+    s.push_clip_layer(
+        Fill::NonZero,
+        Affine::IDENTITY,
+        &kurbo::Rect::new(32., 16., 224., 112.),
+    );
+    let delta = kurbo::Vec2::new(0., -(y as f64));
+    for (i, row) in rows.iter().enumerate() {
+        if i * 32 + 32 < y || i * 32 > y + 96 {
+            continue;
+        }
+        input
+            .groups
+            .push(record::Group::new(s.commands.len(), row, delta));
+        for mut cmd in row.commands.iter().cloned() {
+            let anyrender::recording::RenderCommand::Fill(f) = &mut cmd else {
+                unreachable!()
+            };
+            f.transform = f.transform.then_translate(delta);
+            s.commands.push(cmd);
+        }
+    }
+    s.pop_layer();
+    input
+}
+
+#[test]
+fn repair_requires_ordered_motion_and_an_unchanged_clip_and_backdrop() {
+    use anyrender::recording::RenderCommand as Cmd;
+
+    use super::damage::Frame;
+    use super::scroll::Scroll;
+    let surface = kurbo::Rect::new(0., 0., 256., 128.);
+    let frame = |input: record::Recording| {
+        let mut f = Frame::new(input.scene, surface);
+        f.groups = input.groups;
+        f
+    };
+    let rows = repair_rows();
+    let old = frame(repair_input(&rows, 24));
+    let repair = |input| Scroll::repair(&old, &mut frame(input), surface, 32768);
+    let (_, matched, regions) = repair(repair_input(&rows, 32)).unwrap();
+    assert_eq!(matched, 4);
+    assert_eq!(regions, [kurbo::Rect::new(32., 104., 224., 112.)]);
+    let mut invalid = repair_input(&rows, 32);
+    invalid.groups[1].delta.y += 1.;
+    assert!(repair(invalid).is_none());
+    let mut invalid = repair_input(&rows, 32);
+    let Cmd::PushClipLayer(c) = &mut invalid.scene.commands[1] else {
+        panic!()
+    };
+    c.transform = Affine::translate((0., 1.));
+    assert!(repair(invalid).is_none());
+    let mut invalid = repair_input(&rows, 32);
+    let Cmd::Fill(f) = &mut invalid.scene.commands[0] else {
+        panic!()
+    };
+    f.brush = Color::WHITE.into();
+    assert!(repair(invalid).is_none());
+    let mut invalid = repair_input(&rows, 32);
+    invalid.scene.commands.swap(2, 3);
+    assert!(repair(invalid).is_none());
+    assert!(repair(repair_input(&repair_rows(), 32)).is_none());
+    let mut many = repair_rows();
+    many[0] = rows[0].clone();
+    for row in &mut many[1..] {
+        for cmd in &mut Arc::make_mut(row).commands {
+            let Cmd::Fill(f) = cmd else { panic!() };
+            f.brush = Color::WHITE.into();
+        }
+    }
+    assert!(repair(repair_input(&many, 32)).is_none());
+}
+
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn gpu_scroll_repair_matches_full_across_rows_replacements_and_deletions() {
+    use anyrender::recording::RenderCommand as Cmd;
+    let d = device();
+    let mut local = Engine::new(&d, 256, 128);
+    let mut full = Engine::new(&d, 256, 128);
+    full.shadow = true;
+    let a = texture(&d, 256, 128);
+    let b = texture(&d, 256, 128);
+    let rows = repair_rows();
+    for mixed in [false, true] {
+        local.invalidate();
+        for (i, y) in [16, 24, 32, 40, 48, 56, 64, 72, 64, 56, 48, 40, 32, 24, 16]
+            .into_iter()
+            .enumerate()
+        {
+            let mut lists = rows.clone();
+            if mixed && i % 2 == 1 {
+                let list = Arc::make_mut(&mut lists[2]);
+                if i == 5 || i == 9 {
+                    list.commands.pop();
+                } else {
+                    let Cmd::Fill(f) = &mut list.commands[3] else {
+                        panic!()
+                    };
+                    f.brush = Color::from_rgba8(220, 30, 45, 137).into();
+                    f.transform = f.transform.then_translate((7., -3.).into());
+                }
+            }
+            let input = repair_input(&lists, y);
+            let pending = full.present(&d, &b, input.scene.clone());
+            full.finish(pending, true);
+            let before = local.stats.scroll_frames;
+            let pending = local.present(&d, &a, input);
+            local.finish(pending, true);
+            if i > 0 {
+                assert_eq!(
+                    local.stats.scroll_frames,
+                    before + 1,
+                    "mixed {mixed} frame {i} {:?}",
+                    local.stats
+                );
+                assert!(local.stats.scroll_groups > 0);
+                if !mixed {
+                    assert_eq!(local.stats.damage_pixels, 192 * 8);
+                } else {
+                    assert!(local.stats.damage_pixels < 192 * 40);
+                }
+            }
+            let left = read(&d, &a);
+            let right = read(&d, &b);
+            if let Some(j) = left.iter().zip(&right).position(|(x, y)| x != y) {
+                panic!(
+                    "mixed {mixed} frame {i} pixel {},{} {:?}",
+                    j / 4 % 256,
+                    j / 4 / 256,
+                    local.stats
+                );
+            }
+        }
+    }
+}
+
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn gpu_opaque_patches_match_hybrid_and_discard_partial_plans() {
+    let device = device();
+    let mut engine = Engine::new(&device, 256, 128);
+    let mut full = Engine::new(&device, 256, 128);
+    full.shadow = true;
+    let a = texture(&device, 256, 128);
+    let b = texture(&device, 256, 128);
+
+    for (i, y) in [16, 24, 32, 40, 48, 56, 64, 72, 64, 56, 48, 40, 32, 24, 16]
+        .into_iter()
+        .enumerate()
+    {
+        let mut s = Scene::new();
+        s.push_clip_layer(
+            Fill::NonZero,
+            Affine::IDENTITY,
+            &kurbo::Rect::new(12., 8., 244., 120.),
+        );
+        s.push_clip_layer(
+            Fill::NonZero,
+            Affine::IDENTITY,
+            &kurbo::Rect::new(16., 12., 240., 116.),
+        );
+        for j in 0..64 {
+            s.fill(
+                Fill::NonZero,
+                Affine::translate((32. * (j % 8) as f64, 18. * (j / 8) as f64 - y as f64)),
+                Color::from_rgb8(3 * j, 255 - j, 2 * j),
+                None,
+                &kurbo::Rect::new(-1., 0., 33., 18.),
+            );
+        }
+        s.pop_layer();
+        s.pop_layer();
+        let p = full.present(&device, &b, s.clone());
+        full.finish(p, true);
+        let p = engine.present(&device, &a, s);
+        engine.finish(p, true);
+        assert_eq!(engine.stats.patch_bytes > 0, i > 0);
+        assert!(read(&device, &a) == read(&device, &b), "scroll step {i}");
+    }
+    engine.invalidate();
+    for i in 0..15 {
+        let mut s = Scene::new();
+        // Exercise a second, distant patch with a nontrivial row pitch.
+        for (x, y) in [(1., 1.), (176., 77.)] {
+            let c = Color::from_rgb8(i * 17, 111, 223);
+            s.fill(
+                Fill::NonZero,
+                Affine::translate((x, y)),
+                c,
+                None,
+                &kurbo::Rect::new(0., 0., 69., 40.),
+            );
+        }
+        if (3..=6).contains(&i) {
+            let tx = Affine::translate((190., 90.));
+            let rect = kurbo::Rect::new(0., 0., 16., 16.);
+            match i {
+                3 => s.fill(
+                    Fill::NonZero,
+                    tx,
+                    Color::from_rgba8(1, 9, 97, 121),
+                    None,
+                    &rect,
+                ),
+                4 => s.fill(
+                    Fill::NonZero,
+                    tx,
+                    Color::WHITE,
+                    None,
+                    &RoundedRect::from_rect(rect, 3.),
+                ),
+                5 => s.fill(
+                    Fill::NonZero,
+                    tx.then_translate((0.5, 0.).into()),
+                    Color::BLACK,
+                    None,
+                    &rect,
+                ),
+                _ => {
+                    s.push_clip_layer(Fill::NonZero, tx, &RoundedRect::from_rect(rect, 4.));
+                    s.fill(Fill::NonZero, tx, Color::BLACK, None, &rect);
+                    s.pop_layer();
+                }
+            }
+        }
+        let p = full.present(&device, &b, s.clone());
+        full.finish(p, true);
+        let p = engine.present(&device, &a, s);
+        engine.finish(p, i != 11);
+        if i != 11 {
+            assert_eq!(
+                engine.stats.patch_bytes > 0,
+                matches!(i, 1 | 2 | 8..=10 | 13 | 14),
+                "step {i} {:?}",
+                engine.stats
+            );
+            assert!(read(&device, &a) == read(&device, &b), "edit step {i}");
+        }
+    }
+}
+
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn gpu_patch_upload_follows_scroll_copy_and_rejects_oversize_damage() {
+    use anyrender::recording::RenderCommand as Cmd;
+    use kurbo::Shape;
+    let d = device();
+    let mut engine = Engine::new(&d, 256, 128);
+    let mut full = Engine::new(&d, 256, 128);
+    full.shadow = true;
+    let a = texture(&d, 256, 128);
+    let b = texture(&d, 256, 128);
+    let mut rows = repair_rows();
+    for (i, row) in rows.iter_mut().enumerate() {
+        for (j, cmd) in Arc::make_mut(row).commands.iter_mut().enumerate() {
+            let Cmd::Fill(f) = cmd else { unreachable!() };
+            f.shape = kurbo::Rect::new(0., 0., 24., 32.).to_path(0.1);
+            f.brush = Color::from_rgb8(32 * i as u8, 31 * j as u8, 0).into();
+        }
+    }
+    for (i, y) in [16, 24, 32, 40, 48, 40, 32, 24, 16].into_iter().enumerate() {
+        let mut lists = rows.clone();
+        if i % 2 == 1 {
+            let Cmd::Fill(f) = &mut Arc::make_mut(&mut lists[2]).commands[3] else {
+                unreachable!()
+            };
+            f.brush = Color::WHITE.into();
+        }
+        let input = repair_input(&lists, y);
+        let p = full.present(&d, &b, input.scene.clone());
+        full.finish(p, true);
+        let p = engine.present(&d, &a, input);
+        engine.finish(p, true);
+        if i > 0 {
+            assert_eq!(engine.stats.regions, 2);
+            assert_eq!(engine.stats.scroll_frames, i as u64);
+            assert!(engine.stats.patch_bytes > 0);
+        }
+        assert!(read(&d, &a) == read(&d, &b), "mixed frame {i}");
+    }
+    for c in [Color::BLACK, Color::WHITE] {
+        let mut s = Scene::new();
+        s.fill(
+            Fill::NonZero,
+            Affine::IDENTITY,
+            c,
+            None,
+            &kurbo::Rect::new(0., 0., 256., 66.),
+        );
+        let p = engine.present(&d, &a, s);
+        engine.finish(p, true);
+    }
+    assert_eq!(engine.stats.regions, 1);
+    assert_eq!(engine.stats.patch_bytes, 0);
+}

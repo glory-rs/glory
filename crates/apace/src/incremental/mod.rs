@@ -1,6 +1,7 @@
 //! Opt-in retained Hybrid surface. Only a successful queue handoff commits history.
 mod damage;
 mod gpu;
+mod patch;
 mod record;
 mod scroll;
 use std::any::Any;
@@ -51,6 +52,8 @@ pub struct DamageStats {
     pub skipped_comparisons: usize,
     /// Commands issued across all damage clips, excluding the base and repair clips.
     pub replayed: usize,
+    /// Padded bytes uploaded for small opaque damage on this frame.
+    pub patch_bytes: usize,
 }
 
 struct Active {

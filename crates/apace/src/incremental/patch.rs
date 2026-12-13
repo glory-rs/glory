@@ -1,0 +1,200 @@
+//! Bounded replacement of small opaque, pixel-aligned patches. Complex
+//! content always goes through Hybrid, including when only one patch fails.
+use anyrender::Paint;
+use anyrender::recording::RenderCommand as Cmd;
+use kurbo::{Affine, BezPath, Rect, Shape};
+use wgpu_context::DeviceHandle;
+
+use super::damage::Frame;
+use super::{FORMAT, scroll, wgpu};
+
+const CAP: usize = 64 * 1024;
+
+#[derive(Default)]
+pub(super) struct Patches {
+    bytes: Vec<u8>,
+    buffer: Option<wgpu::Buffer>,
+}
+
+fn rect(path: &BezPath, tx: Affine) -> Option<Rect> {
+    // Both local vertices and placement must be exactly representable on
+    // the GPU. Do not rely on cancellation of fractional translations.
+    let t = tx.translation();
+    if t.round() != t || t.x.abs().max(t.y.abs()) > 65536. || path.elements().len() > 5 {
+        return None;
+    }
+    let local = path.bounding_box();
+    if local != local.expand() {
+        return None;
+    }
+    let r = scroll::rectangle(path, tx)?;
+    (r.is_finite() && !r.is_zero_area()).then_some(r)
+}
+
+struct Patch {
+    region: Rect,
+    offset: usize,
+    stride: usize,
+}
+
+impl Patch {
+    fn draw(&self, frame: &Frame, pixels: &mut [u8], budget: &mut usize) -> Option<usize> {
+        let mut clips = vec![self.region];
+        let mut count = 0;
+        let draw = |cmd: &Cmd| {
+            count += 1;
+            let clip = *clips.last()?;
+            match cmd {
+                Cmd::PushClipLayer(c) if clips.len() < 16 => {
+                    clips.push(clip.intersect(rect(&c.clip, c.transform)?));
+                }
+                Cmd::PopLayer => {
+                    clips.pop()?;
+                }
+                Cmd::Fill(f) => {
+                    let Paint::Solid(c) = &f.brush else {
+                        return None;
+                    };
+                    if c.components[3] != 1.
+                        || !c.components.iter().all(|v| (0.0..=1.0).contains(v))
+                    {
+                        return None;
+                    }
+                    let r = clip.intersect(rect(&f.shape, f.transform)?);
+                    if r.is_zero_area() {
+                        return Some(());
+                    }
+                    *budget = budget.checked_sub(r.area() as usize)?;
+                    let c = c.to_rgba8();
+                    let color = match FORMAT {
+                        wgpu::TextureFormat::Bgra8Unorm => [c.b, c.g, c.r, 255],
+                        wgpu::TextureFormat::Rgba8Unorm => [c.r, c.g, c.b, 255],
+                        _ => return None,
+                    };
+                    let x = (r.x0 - self.region.x0) as usize * 4;
+                    let y = (r.y0 - self.region.y0) as usize;
+                    for row in y..y + r.height() as usize {
+                        let start = self.offset + row * self.stride + x;
+                        pixels[start..start + 4 * r.width() as usize]
+                            .as_chunks_mut::<4>()
+                            .0
+                            .fill(color);
+                    }
+                }
+                _ => return None,
+            }
+            Some(())
+        };
+        frame.try_visit_region(self.region, draw)?;
+        (clips.len() == 1).then_some(count)
+    }
+}
+
+impl Patches {
+    pub fn encode(
+        &mut self,
+        handle: &DeviceHandle,
+        encoder: &mut wgpu::CommandEncoder,
+        target: &wgpu::Texture,
+        frame: &Frame,
+        regions: &[Rect],
+    ) -> Option<(usize, usize)> {
+        let mut patches = Vec::with_capacity(regions.len());
+        let mut len = 0usize;
+        for &region in regions {
+            let stride = (4 * region.width() as usize)
+                .next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT as usize);
+            patches.push(Patch {
+                region,
+                offset: len,
+                stride,
+            });
+            len = len.checked_add(stride.checked_mul(region.height() as usize)?)?;
+            if len > CAP {
+                return None;
+            }
+        }
+        if len == 0 {
+            return None;
+        }
+        self.bytes.clear();
+        self.bytes.resize(len, 255); // Same opaque white base as Hybrid.
+        // Bound overdraw independently of the padded byte count.
+        let mut budget = 65_536;
+        let mut count = 0;
+        for patch in &patches {
+            count += patch.draw(frame, &mut self.bytes, &mut budget)?;
+        }
+        // Queue writes precede the entire encoder. Stage bytes separately so
+        // the texture updates execute AFTER any scroll copy in that encoder.
+        let buffer = self.buffer.get_or_insert_with(|| {
+            handle.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("Glory opaque patch upload"),
+                size: CAP as u64,
+                usage: wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            })
+        });
+        handle.queue.write_buffer(buffer, 0, &self.bytes);
+        for Patch {
+            region,
+            offset,
+            stride,
+        } in patches
+        {
+            encoder.copy_buffer_to_texture(
+                wgpu::TexelCopyBufferInfo {
+                    buffer,
+                    layout: wgpu::TexelCopyBufferLayout {
+                        offset: offset as u64,
+                        bytes_per_row: Some(stride as u32),
+                        rows_per_image: None,
+                    },
+                },
+                wgpu::TexelCopyTextureInfo {
+                    origin: wgpu::Origin3d {
+                        x: region.x0 as u32,
+                        y: region.y0 as u32,
+                        z: 0,
+                    },
+                    ..target.as_image_copy()
+                },
+                wgpu::Extent3d {
+                    width: region.width() as u32,
+                    height: region.height() as u32,
+                    depth_or_array_layers: 1,
+                },
+            );
+        }
+        Some((count, len))
+    }
+}
+
+#[test]
+fn patch_limits_overdraw_and_preserves_row_padding() {
+    use anyrender::{PaintScene, Scene};
+    use peniko::{Color, Fill};
+
+    let region = Rect::new(2., 1., 5., 3.);
+    let mut scene = Scene::new();
+    for color in [Color::WHITE, Color::BLACK] {
+        scene.fill(Fill::NonZero, Affine::IDENTITY, color, None, &region);
+    }
+    let frame = Frame::new(scene, Rect::new(0., 0., 32., 32.));
+    let patch = Patch {
+        region,
+        offset: 4,
+        stride: 256,
+    };
+    let mut bytes = [17; 516];
+    let mut budget = 11;
+    assert_eq!(patch.draw(&frame, &mut bytes, &mut budget), None);
+    let mut budget = 12;
+    assert_eq!(patch.draw(&frame, &mut bytes, &mut budget), Some(2));
+    assert_eq!(budget, 0);
+    assert_eq!(bytes[..4], [17; 4]);
+    for row in bytes[4..].as_chunks::<256>().0 {
+        assert_eq!(row[..12], [0, 0, 0, 255].repeat(3));
+        assert_eq!(row[12..], [17; 244]);
+    }
+}

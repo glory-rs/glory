@@ -164,6 +164,17 @@ impl Frame {
 
     // Partial replay is only used after validating a balanced command stream.
     pub fn visit_region(&self, region: Rect, mut draw: impl FnMut(&Cmd)) {
+        self.try_visit_region(region, |cmd| {
+            draw(cmd);
+            Some(())
+        });
+    }
+
+    pub(super) fn try_visit_region(
+        &self,
+        region: Rect,
+        mut draw: impl FnMut(&Cmd) -> Option<()>,
+    ) -> Option<()> {
         debug_assert!(self.reusable);
         let mut i = 0;
         let mut clip = 0;
@@ -179,10 +190,11 @@ impl Frame {
                 clip += 1;
             }
             if self.bounds[i].is_none_or(|r| !r.intersect(region).is_zero_area()) {
-                draw(&self.scene.commands[i]);
+                draw(&self.scene.commands[i])?;
             }
             i += 1;
         }
+        Some(())
     }
 
     // The recorder's spare scene can be two frames old. Compare markers

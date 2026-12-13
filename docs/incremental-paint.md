@@ -49,6 +49,23 @@ callbacks. No user event or animation is suppressed.
    error path. Recovery tests recreate a device and simulate a rejected
    handoff. They do not induce a physical GPU reset.
 
+## Small opaque repairs
+
+On a retained partial frame, try to build all dirty regions in CPU memory
+before scheduling any upload. Start with the same opaque white base and
+visit the same intersecting commands in paint order. Accept only opaque
+solid rectangles and rectangular clips with integer coordinates and
+integer translation. Stop at the first unsupported operation. Any failure
+discards the entire plan and sends the damage through Hybrid.
+
+Limit the combined upload to 64 KiB including 256-byte row alignment,
+the clip stack to 15 nested clips, and overdraw to 65,536 filled pixels
+per frame. The CPU scratch bytes and a lazily allocated 64 KiB GPU buffer
+can be reused across frames. Queue writes populate the buffer. Encode
+buffer-to-texture copies after any history movement and before final
+output so that scrolling cannot overwrite repairs. Full redraws and
+shadow verification still use Hybrid.
+
 ## Scrolling and output
 
 For a previously admitted frame, compare the whole ordered stream before
@@ -98,6 +115,8 @@ reused and failed frames. Other fields describe the last successful frame.
 `history_copy_pixels` measures transfers between retained textures on the
 last frame. `scroll_frames`, `texture_copies` and `direct_frames` count
 successful scroll reuse, native final copies and direct draws respectively.
+`patch_bytes` counts padded upload bytes for small opaque repairs on the
+last successful frame. Zero means no such upload.
 `commands` measures input length.
 `replayed` can exceed it when several disjoint clips touch the same draw.
 `Shell::set_damage_shadow(id, true)` keeps computing damage while forcing
@@ -401,14 +420,33 @@ The extra CPU storage scales with the number of moving commands. The new
 path uses the same two retained GPU textures and still projects bounds
 per command. It skips repeated path analysis and command equality checks.
 
-Moving clips, non-translation transforms, unsupported coordinates, shifted
-ranges and replacement lists fall back to the regular analysis. Horizontal
-scrolling retains its existing rectangle-only rule. Check
-`DamageStats::scroll_groups` for the number of moving groups handled by the
-fast path on the last successful handoff. `scroll_frames` counts successful
-scroll copies across both algorithms.
+When rows enter or leave the viewport or a list is rebuilt, construct a
+fresh frame with its own validated clip spans and bounds. For damage covering
+at least 15% of the surface, try to align the old and new lists in paint
+order by their weak identities. Each retained list must pass a command by
+command translation check. The unchanged prefix and suffix must still
+prove a single rectangular port with no interfering overlay. The moving
+run cannot contain clip commands.
+
+Between retained lists, compare solid fills in order. For each unmatched
+draw, repair both the old pixels at their translated destination and the
+current coverage, clipped to the port. Include the exposed strip and
+merge overlapping regions before replaying the complete stack. The copy
+still omits only the exposed strip. Reject a repair that would repaint
+more than 40% of the port or save no redraw area. The existing linear
+detector and ordinary damage path remain available on rejection.
+Horizontal scrolling retains its rectangle-only rule.
+
+`DamageStats::scroll_groups` counts moving lists verified by either grouped
+path on the last successful handoff. `scroll_frames` counts successful
+scroll copies, including linear detection.
+
+Check against full redraws in both directions with overlapping translucent
+cards, row churn, edits and deletions. The second command measures the
+unchanged-topology fast path.
 
 ```powershell
+cargo test --release --locked -p glory-apace --no-default-features --features shell-incremental,raster --lib gpu_scroll_repair -- --ignored --nocapture
 cargo test --release --locked -p glory-apace --no-default-features --features shell-incremental,raster --lib gpu_group_scroll_cost -- --ignored --nocapture
 ```
 
