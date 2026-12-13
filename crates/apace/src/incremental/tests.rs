@@ -291,7 +291,7 @@ fn gpu_clip_cost() {
             } else {
                 Scene::new()
             };
-            assert!(scene.commands.is_empty());
+            scene.commands.clear();
             if mode == 2 && i >= 2 {
                 assert!(scene.commands.capacity() >= 1800);
             }
@@ -673,9 +673,13 @@ fn gpu_document_scroll() {
         app.app().flush().unwrap();
         let mut scene = Scene::new();
         renderer.paint(&mut scene);
-        let p = full.present(&d, &b, scene.clone());
+        let mut recorder = Recorder::new(local.take_recording(), &mut local.textures, &d);
+        renderer.paint(&mut recorder);
+        let recorded = recorder.finish();
+        assert_eq!(scene.commands, recorded.commands, "scroll y={y}");
+        let p = full.present(&d, &b, scene);
         full.finish(p, true);
-        let p = local.present(&d, &a, scene);
+        let p = local.present(&d, &a, recorded);
         local.finish(p, true);
         if y == 1. {
             assert_eq!(local.stats.damage_pixels, 192);
@@ -686,4 +690,128 @@ fn gpu_document_scroll() {
         assert!(read(&d, &a) == read(&d, &b), "scroll y={y}");
     }
     assert_eq!(local.stats.scroll_frames, 7);
+}
+
+#[test]
+#[ignore = "requires a GPU adapter for the recorder context"]
+fn recorder_replaces_mixed_slots_and_truncates_after_reset() {
+    let d = device();
+    let mut textures = record::Textures::default();
+    let mut spare = sample(7., false);
+    for pass in 0..5 {
+        let mut expected = sample(38. + pass as f64, pass == 1);
+        if pass == 2 {
+            expected.commands.remove(1);
+        }
+        if pass == 3 {
+            expected
+                .commands
+                .insert(0, sample(5., false).commands.remove(1));
+            expected.draw_box_shadow(
+                Affine::IDENTITY,
+                kurbo::Rect::new(0., 0., 4., 8.),
+                Color::BLACK,
+                1.,
+                2.,
+            );
+        }
+        if pass == 4 {
+            expected.reset();
+        }
+        let mut r = Recorder::new(spare, &mut textures, &d);
+        r.pop_layer();
+        r.reset();
+        for cmd in &expected.commands {
+            record::replay(&mut r, cmd);
+        }
+        spare = r.finish();
+        assert_eq!(spare, expected);
+    }
+}
+
+#[test]
+#[ignore = "manual Release recording comparison using system fonts and a device context"]
+fn recorder_cost() {
+    use anyrender::recording::RenderCommand as Cmd;
+    use std::time::Instant;
+    let app = super::super::WindowApp::new();
+    let renderer = app.renderer();
+    renderer.set_viewport(256, 128, 1.).unwrap();
+    app.mount(glory_ui::view().fill(glory_ui::text().content("Glory")))
+        .unwrap();
+    let mut source = Scene::new();
+    renderer.paint(&mut source);
+    let mut text = source
+        .commands
+        .into_iter()
+        .find(|c| matches!(c, Cmd::GlyphRun(_)))
+        .unwrap();
+    let d = device();
+    let mut textures = record::Textures::default();
+    for case in ["static", "edit", "scroll"] {
+        let mut times = [Vec::new(), Vec::new()];
+        let mut slots = [[Scene::new(), Scene::new()], [Scene::new(), Scene::new()]];
+        for i in 0..110 {
+            // The input represents already-recorded display lists. Keep fixture
+            // construction, full equality checks and device creation outside timing.
+            let mut input = Scene::new();
+            for j in 0..360 {
+                let offset = if case == "scroll" {
+                    (i % 18) as f64
+                } else {
+                    0.
+                };
+                let tx = Affine::translate((64. * (j % 20) as f64, 40. * (j / 20) as f64 - offset));
+                let rect = RoundedRect::new(1., 1., 62., 38., 8.);
+                input.push_clip_layer(Fill::NonZero, tx, &rect);
+                let changed = case == "edit" && j == 122;
+                input.fill(
+                    Fill::NonZero,
+                    tx,
+                    if changed {
+                        Color::from_rgb8(i as u8, 80, 90)
+                    } else {
+                        Color::WHITE
+                    },
+                    None,
+                    &rect,
+                );
+                if let Cmd::GlyphRun(g) = &mut text {
+                    g.transform = tx;
+                    g.glyphs[0].x = if changed { (i % 7) as f32 } else { 0. };
+                }
+                record::replay(&mut input, &text);
+                input.pop_layer();
+            }
+            for j in 0..2 {
+                let mode = (i + j) % 2;
+                let slot = &mut slots[mode][i % 2];
+                let start = Instant::now();
+                if mode == 0 {
+                    slot.reset();
+                    for c in &input.commands {
+                        record::replay(slot, c);
+                    }
+                } else {
+                    let mut recorder = Recorder::new(std::mem::take(slot), &mut textures, &d);
+                    for c in &input.commands {
+                        record::replay(&mut recorder, c);
+                    }
+                    *slot = recorder.finish();
+                }
+                let elapsed = start.elapsed();
+                assert_eq!(slot.commands, input.commands);
+                if i >= 10 {
+                    times[mode].push(elapsed.as_secs_f64() * 1e6);
+                }
+            }
+        }
+        for (mode, samples) in times.iter_mut().enumerate() {
+            samples.sort_by(f64::total_cmp);
+            eprintln!(
+                "record {case} mode={mode} median={:.1} p95={:.1}",
+                samples[49], samples[94]
+            );
+        }
+    }
 }

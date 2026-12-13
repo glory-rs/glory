@@ -166,13 +166,9 @@ impl WindowRenderer for RetainedWindow {
         }
         let target = surface.target_texture_view().expect("acquired surface");
         let device = &surface.device_handle;
-        let mut recorder = Recorder {
-            scene: engine.take_recording(),
-            textures: &mut engine.textures,
-            device,
-        };
+        let mut recorder = Recorder::new(engine.take_recording(), &mut engine.textures, device);
         draw(&mut recorder);
-        let scene = recorder.scene;
+        let scene = recorder.finish();
         let pending = engine.present(device, &target, scene);
         engine.finish(pending, surface.maybe_blit_and_present().is_ok());
     }

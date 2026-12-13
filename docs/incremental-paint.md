@@ -200,10 +200,9 @@ Controls keep their unbounded damage entries so structural changes still
 force full replay. Color-only updates transfer the validated span index
 along with bounds. The cost is one additional entry per clip.
 
-The recorder also recycles one cleared command vector from the previous
-history after comparison. Capacity is capped at 32,768 commands and
-invalidation drops the spare. Every frame still records all commands.
-Paths, glyph buffers and resource handles are released when clearing.
+The last mode of this benchmark clears the spare command vector and
+reuses its allocation alone. The native window now also reuses individual
+command slots as described below.
 
 ```powershell
 cargo test --release --locked -p glory-apace --no-default-features --features shell-incremental,raster --lib gpu_clip_cost -- --ignored --nocapture
@@ -230,3 +229,51 @@ Median time decreased 60.8% overall. Reusing the command vector reduced
 the clip-jump median by another 6.2% relative to fresh allocation.
 The workload favors sparse edits under many clips. A full redraw cannot
 skip those clips, and frequent structural changes rebuild the index.
+
+## Reusing recorded paths and glyph buffers
+
+The native incremental recorder rotates two scenes. The last successful
+frame stays read-only during recording and supplies the damage comparison.
+An older reusable scene supplies mutable command slots in paint order.
+A slot never proves that the element or command is unchanged. Apace
+still calls the painter for each command in a cached display list.
+
+Solid fills and clip pushes reuse equal path slices. Changed shapes can
+reuse path capacity. Solid glyph runs refresh their glyphs, font, variation
+coordinates, brush, style and transforms in place. Other draws go through
+AnyRender and replace the corresponding slot. Reset rewinds the cursor.
+Finishing a shorter stream discards its unused tail.
+
+This keeps up to one extra scene of reusable history, including font
+references. The spare is limited to 32,768 command slots, with the same
+262,144 combined path-element and glyph admission limit as history.
+Invalidation releases both. Direct frames cannot become spares.
+The tradeoff is higher idle memory in exchange for fewer allocations.
+
+```powershell
+cargo test --release --locked -p glory-apace --no-default-features --features shell-incremental,raster --lib recorder_cost -- --ignored --nocapture
+```
+
+The test replays 360 already-recorded rounded cards, each with a clip,
+solid fill, system-font glyph run and pop. Both modes alternate between
+two buffers. The control clears the command vector and keeps its capacity.
+The edit case changes one fill and one glyph position. Scroll changes
+vertical translations. Every resulting command stream is checked against
+the input. Timing covers CPU recording only, including reset and finish.
+It excludes fixture construction, equality checks, DOM work and GPU work.
+Each run alternates mode order with ten warmups and 100 timed samples.
+
+Windows, Core i7-14700KF. Timings are the medians of seven Release runs
+per statistic. The last column is the median of the seven within-run
+reductions in median time. All samples, including the slower first run,
+are included.
+
+| Case | Vector only median / p95 µs | Slot reuse median / p95 µs | Paired reduction |
+| --- | ---: | ---: | ---: |
+| Static | 188.4 / 267.7 | 86.7 / 139.3 | 54.8% |
+| Edit | 183.6 / 289.1 | 81.7 / 136.2 | 54.4% |
+| Scroll | 198.7 / 249.7 | 89.2 / 114.6 | 55.1% |
+
+The benefit depends on stable command order. Insertions, reordered layers
+and changing command kinds can cause replacement. These measurements do
+not predict complete frame time or stack with the GPU percentages above.

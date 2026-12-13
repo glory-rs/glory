@@ -5,10 +5,10 @@ use std::sync::Arc;
 
 use anyrender::recording::RenderCommand as Cmd;
 use anyrender::{
-    Filter, Glyph, NormalizedCoord, PaintRef, PaintScene, RegisterResourceError,
+    Filter, Glyph, NormalizedCoord, Paint, PaintRef, PaintScene, RegisterResourceError,
     RegisterResourceErrorKind, RenderContext, ResourceId, Scene,
 };
-use kurbo::{Affine, Rect, Shape, Stroke, Vec2};
+use kurbo::{Affine, BezPath, Rect, Shape, Stroke, Vec2};
 use peniko::{BlendMode, Color, Fill, FontData, StyleRef};
 use rustc_hash::FxHashMap;
 use wgpu_context::DeviceHandle;
@@ -34,9 +34,55 @@ pub(super) fn register(
 
 /// The scene painter used by the optional retained window.
 pub struct Recorder<'a> {
-    pub(super) scene: Scene,
+    scene: Scene,
+    cursor: usize,
     pub(super) textures: &'a mut Textures,
     pub(super) device: &'a DeviceHandle,
+}
+
+// The working scene is two submissions old. Position is only a storage
+// hint: every draw supplies all its current attributes, and damage is still
+// computed against the independent last successful frame.
+impl<'a> Recorder<'a> {
+    pub(super) fn new(scene: Scene, textures: &'a mut Textures, device: &'a DeviceHandle) -> Self {
+        Self {
+            scene,
+            cursor: 0,
+            textures,
+            device,
+        }
+    }
+
+    pub(super) fn finish(mut self) -> Scene {
+        self.scene.commands.truncate(self.cursor);
+        self.scene
+    }
+
+    // Delegate nonmatching commands to AnyRender. Move its single appended
+    // command into the current slot without disturbing subsequent slots.
+    fn append(&mut self, emit: impl FnOnce(&mut Scene)) {
+        let len = self.scene.commands.len();
+        emit(&mut self.scene);
+        debug_assert_eq!(self.scene.commands.len(), len + 1);
+        if self.cursor < len {
+            self.scene.commands.swap_remove(self.cursor);
+        }
+        self.cursor += 1;
+    }
+}
+
+fn update_path(path: &mut BezPath, input: &impl Shape, tolerance: f64) {
+    if input.as_path_slice() == Some(path.elements()) {
+        return;
+    }
+    // A large path migrating between slots must not leave a large buffer
+    // in every slot. Replace it outright when its contents change.
+    if path.elements().len() > 128 {
+        *path = input.into_path(tolerance);
+        return;
+    }
+    path.truncate(0);
+    path.extend(input.path_elements(tolerance));
 }
 
 impl RenderContext for Recorder<'_> {
@@ -56,7 +102,7 @@ impl RenderContext for Recorder<'_> {
 
 impl PaintScene for Recorder<'_> {
     fn reset(&mut self) {
-        self.scene.reset();
+        self.cursor = 0;
     }
     fn push_layer(
         &mut self,
@@ -68,14 +114,24 @@ impl PaintScene for Recorder<'_> {
         filter: Option<Arc<Filter>>,
         backdrop: Option<Arc<Filter>>,
     ) {
-        self.scene
-            .push_layer(fill, blend, alpha, tx, clip, filter, backdrop);
+        self.append(|s| s.push_layer(fill, blend, alpha, tx, clip, filter, backdrop));
     }
     fn push_clip_layer(&mut self, fill: Fill, tx: Affine, clip: &impl Shape) {
-        self.scene.push_clip_layer(fill, tx, clip);
+        if let Some(Cmd::PushClipLayer(c)) = self.scene.commands.get_mut(self.cursor) {
+            update_path(&mut c.clip, clip, self.scene.tolerance);
+            c.fill = fill;
+            c.transform = tx;
+            self.cursor += 1;
+        } else {
+            self.append(|s| s.push_clip_layer(fill, tx, clip));
+        }
     }
     fn pop_layer(&mut self) {
-        self.scene.pop_layer();
+        if matches!(self.scene.commands.get(self.cursor), Some(Cmd::PopLayer)) {
+            self.cursor += 1;
+        } else {
+            self.append(|s| s.pop_layer());
+        }
     }
     fn stroke<'a>(
         &mut self,
@@ -85,7 +141,7 @@ impl PaintScene for Recorder<'_> {
         bt: Option<Affine>,
         shape: &impl Shape,
     ) {
-        self.scene.stroke(style, tx, brush, bt, shape);
+        self.append(|s| s.stroke(style, tx, brush, bt, shape));
     }
     fn fill<'a>(
         &mut self,
@@ -95,7 +151,19 @@ impl PaintScene for Recorder<'_> {
         bt: Option<Affine>,
         shape: &impl Shape,
     ) {
-        self.scene.fill(style, tx, brush, bt, shape);
+        let brush = brush.into();
+        if let Paint::Solid(color) = brush
+            && let Some(Cmd::Fill(f)) = self.scene.commands.get_mut(self.cursor)
+        {
+            update_path(&mut f.shape, shape, self.scene.tolerance);
+            f.fill = style;
+            f.transform = tx;
+            f.brush = Paint::Solid(color);
+            f.brush_transform = bt;
+            self.cursor += 1;
+        } else {
+            self.append(|s| s.fill(style, tx, brush, bt, shape));
+        }
     }
     fn draw_glyphs<'a, 's: 'a>(
         &'s mut self,
@@ -111,12 +179,42 @@ impl PaintScene for Recorder<'_> {
         glyph_tx: Option<Affine>,
         glyphs: impl Iterator<Item = Glyph> + Clone,
     ) {
-        self.scene.draw_glyphs(
-            font, size, hint, coords, embolden, style, brush, alpha, tx, glyph_tx, glyphs,
-        );
+        let style = style.into();
+        let brush = brush.into();
+        if let Paint::Solid(color) = brush
+            && let Some(Cmd::GlyphRun(g)) = self.scene.commands.get_mut(self.cursor)
+        {
+            g.font_data.clone_from(font);
+            g.font_size = size;
+            g.hint = hint;
+            g.normalized_coords.clear();
+            g.normalized_coords.extend_from_slice(coords);
+            g.embolden = embolden;
+            g.style = style.to_owned();
+            g.brush = Paint::Solid(color);
+            g.brush_alpha = alpha;
+            g.transform = tx;
+            g.glyph_transform = glyph_tx;
+            g.glyphs.clear();
+            g.glyphs.extend(glyphs);
+            if g.glyphs.capacity() > g.glyphs.len().saturating_mul(4).max(64) {
+                g.glyphs.shrink_to_fit();
+            }
+            if g.normalized_coords.capacity() > g.normalized_coords.len().saturating_mul(4).max(16)
+            {
+                g.normalized_coords.shrink_to_fit();
+            }
+            self.cursor += 1;
+        } else {
+            self.append(|s| {
+                s.draw_glyphs(
+                    font, size, hint, coords, embolden, style, brush, alpha, tx, glyph_tx, glyphs,
+                )
+            });
+        }
     }
     fn draw_box_shadow(&mut self, tx: Affine, r: Rect, color: Color, radius: f64, dev: f64) {
-        self.scene.draw_box_shadow(tx, r, color, radius, dev);
+        self.append(|s| s.draw_box_shadow(tx, r, color, radius, dev));
     }
 }
 

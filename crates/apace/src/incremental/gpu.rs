@@ -86,11 +86,12 @@ impl Engine {
         std::mem::take(&mut self.recording)
     }
 
-    fn recycle(&mut self, mut scene: Scene) {
-        // Keep only the command allocation. Drop resources and avoid pinning
-        // unusually large buffers after a transient increase in scene size.
-        if scene.commands.capacity() <= super::damage::MAX_COMMANDS {
-            scene.commands.clear();
+    fn recycle(&mut self, scene: Scene) {
+        // Only bounded, reusable history reaches here. Never retain a direct
+        // frame's dynamic resources, or keep a large mostly empty allocation.
+        if scene.commands.capacity() <= super::damage::MAX_COMMANDS
+            && scene.commands.capacity() <= scene.commands.len().saturating_mul(4).max(64)
+        {
             self.recording = scene;
         }
     }
@@ -182,7 +183,7 @@ impl Engine {
             } else {
                 None
             };
-        if let Some(old) = previous {
+        if let Some(old) = previous.filter(|_| frame.reusable) {
             self.recycle(old.scene);
         }
         if let Some(s) = scroll {
