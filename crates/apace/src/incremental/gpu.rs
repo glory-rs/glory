@@ -19,7 +19,7 @@ pub(super) struct Engine {
     images: FxHashMap<u64, vello_common::paint::ImageId>,
     pub textures: record::Textures,
     history: Option<Frame>,
-    recording: Scene,
+    recording: record::Recording,
     retained: Option<wgpu::TextureView>,
     spare: Option<wgpu::TextureView>,
     blitter: Option<wgpu::util::TextureBlitter>,
@@ -56,7 +56,7 @@ impl Engine {
             images: Default::default(),
             textures: Default::default(),
             history: None,
-            recording: Scene::new(),
+            recording: Default::default(),
             retained: None,
             spare: None,
             blitter: None,
@@ -80,19 +80,23 @@ impl Engine {
     }
     pub fn invalidate(&mut self) {
         self.history = None;
-        self.recording = Scene::new();
+        self.recording = Default::default();
     }
-    pub fn take_recording(&mut self) -> Scene {
+    pub fn take_recording(&mut self) -> record::Recording {
         std::mem::take(&mut self.recording)
     }
 
-    fn recycle(&mut self, scene: Scene) {
+    fn recycle(&mut self, scene: Scene, groups: Vec<record::Group>) {
         // Only bounded, reusable history reaches here. Never retain a direct
         // frame's dynamic resources, or keep a large mostly empty allocation.
         if scene.commands.capacity() <= super::damage::MAX_COMMANDS
             && scene.commands.capacity() <= scene.commands.len().saturating_mul(4).max(64)
         {
-            self.recording = scene;
+            self.recording = record::Recording {
+                scene,
+                groups,
+                ..Default::default()
+            };
         }
     }
 
@@ -138,25 +142,31 @@ impl Engine {
         target: &wgpu::TextureView,
         input: Scene,
     ) -> Pending {
-        self.draw_inner(handle, target, input, false)
+        self.draw_inner(handle, target, input.into(), false)
     }
 
     pub fn present(
         &mut self,
         handle: &DeviceHandle,
         target: &wgpu::TextureView,
-        input: Scene,
+        input: impl Into<record::Recording>,
     ) -> Pending {
-        self.draw_inner(handle, target, input, true)
+        self.draw_inner(handle, target, input.into(), true)
     }
 
     fn draw_inner(
         &mut self,
         handle: &DeviceHandle,
         target: &wgpu::TextureView,
-        input: Scene,
+        recording: record::Recording,
         present: bool,
     ) -> Pending {
+        let record::Recording {
+            scene: input,
+            groups,
+            hits,
+            skipped,
+        } = recording;
         let surface = Rect::new(0., 0., self.size.width.into(), self.size.height.into());
         let mut previous = self.history.take();
         let reused = if present && !self.shadow {
@@ -168,7 +178,10 @@ impl Engine {
         };
         let (mut frame, mut damage) = if let Some(damage) = reused {
             let mut frame = previous.take().expect("validated history");
-            self.recycle(std::mem::replace(&mut frame.scene, input));
+            self.recycle(
+                std::mem::replace(&mut frame.scene, input),
+                std::mem::take(&mut frame.groups),
+            );
             (frame, damage)
         } else {
             let frame = Frame::new(input, surface);
@@ -184,13 +197,16 @@ impl Engine {
                 None
             };
         if let Some(old) = previous.filter(|_| frame.reusable) {
-            self.recycle(old.scene);
+            self.recycle(old.scene, old.groups);
         }
+        frame.groups = groups;
         if let Some(s) = scroll {
             damage = Damage::Regions(vec![s.exposed]);
         }
         let direct = present && !frame.reusable;
         let mut stats = DamageStats {
+            group_hits: hits,
+            skipped_recordings: skipped,
             commands: frame.scene.commands.len(),
             replayed: 0,
             damage_pixels: damage.pixels(surface),

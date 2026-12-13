@@ -37,6 +37,7 @@ struct ClipSpan {
 pub(super) struct Frame {
     spans: Vec<ClipSpan>,
     pub scene: Scene,
+    pub groups: Vec<super::record::Group>,
     // None means a control command or unbounded draw. Never cull it.
     pub bounds: Vec<Option<Rect>>,
     pub reusable: bool,
@@ -133,6 +134,7 @@ impl Frame {
         }
         Self {
             scene,
+            groups: Vec::new(),
             spans,
             bounds,
             reusable: reusable && clips.is_empty(),

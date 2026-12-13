@@ -1,7 +1,7 @@
 //! Record AnyRender commands while keeping custom widgets on the window's
 //! real device and resource table. The built-in Scene alone has no context.
 use std::any::Any;
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 use anyrender::recording::RenderCommand as Cmd;
 use anyrender::{
@@ -32,10 +32,40 @@ pub(super) fn register(
     Ok(id)
 }
 
+// Weak identity cannot alias a later allocation while the marker exists.
+// Keep the source immutable and let Apace retire it independently.
+#[cfg_attr(feature = "shell-cpu", allow(dead_code))]
+pub(super) struct Group {
+    start: usize,
+    source: Weak<Scene>,
+    delta: Vec2,
+}
+
+#[derive(Default)]
+pub(super) struct Recording {
+    pub scene: Scene,
+    pub groups: Vec<Group>,
+    pub hits: usize,
+    pub skipped: usize,
+}
+
+impl From<Scene> for Recording {
+    fn from(scene: Scene) -> Self {
+        Self {
+            scene,
+            ..Self::default()
+        }
+    }
+}
+
 /// The scene painter used by the optional retained window.
 pub struct Recorder<'a> {
     scene: Scene,
     cursor: usize,
+    previous: Vec<Group>,
+    groups: Vec<Group>,
+    hits: usize,
+    skipped: usize,
     pub(super) textures: &'a mut Textures,
     pub(super) device: &'a DeviceHandle,
 }
@@ -44,18 +74,78 @@ pub struct Recorder<'a> {
 // hint: every draw supplies all its current attributes, and damage is still
 // computed against the independent last successful frame.
 impl<'a> Recorder<'a> {
-    pub(super) fn new(scene: Scene, textures: &'a mut Textures, device: &'a DeviceHandle) -> Self {
+    pub(super) fn new(
+        input: impl Into<Recording>,
+        textures: &'a mut Textures,
+        device: &'a DeviceHandle,
+    ) -> Self {
+        let input = input.into();
         Self {
-            scene,
+            scene: input.scene,
             cursor: 0,
+            previous: input.groups,
+            groups: Vec::new(),
+            hits: 0,
+            skipped: 0,
             textures,
             device,
         }
     }
 
-    pub(super) fn finish(mut self) -> Scene {
+    pub(super) fn finish(mut self) -> Recording {
         self.scene.commands.truncate(self.cursor);
-        self.scene
+        Recording {
+            scene: self.scene,
+            groups: self.groups,
+            hits: self.hits,
+            skipped: self.skipped,
+        }
+    }
+
+    // Apace replays this exact group immediately if we decline. Record the
+    // marker on misses too so each of the two rotating buffers warms once.
+    #[cfg_attr(feature = "shell-cpu", allow(dead_code))]
+    pub(crate) fn group(&mut self, source: &Arc<Scene>, delta: Vec2) -> bool {
+        if source.commands.is_empty() || self.groups.len() >= 64 {
+            return false;
+        }
+        let start = self.cursor;
+        let end = start + source.commands.len();
+        self.groups.push(Group {
+            start,
+            source: Arc::downgrade(source),
+            delta,
+        });
+        let Ok(index) = self.previous.binary_search_by_key(&start, |g| g.start) else {
+            return false;
+        };
+        let old = &self.previous[index];
+        if old.source.as_ptr() != Arc::as_ptr(source) || end > self.scene.commands.len() {
+            return false;
+        }
+        if old.delta != delta {
+            // Always translate the original transforms, never accumulate drift.
+            for (slot, cmd) in self.scene.commands[start..end]
+                .iter_mut()
+                .zip(&source.commands)
+            {
+                match (slot, cmd) {
+                    (Cmd::Fill(a), Cmd::Fill(b)) => a.transform = b.transform.then_translate(delta),
+                    (Cmd::GlyphRun(a), Cmd::GlyphRun(b)) => {
+                        a.transform = b.transform.then_translate(delta)
+                    }
+                    (Cmd::PushClipLayer(a), Cmd::PushClipLayer(b)) => {
+                        a.transform = b.transform.then_translate(delta)
+                    }
+                    (Cmd::PopLayer, Cmd::PopLayer) => (),
+                    _ => return false,
+                }
+            }
+        }
+        self.cursor = end;
+        self.hits += 1;
+        self.skipped += source.commands.len();
+        true
     }
 
     // Delegate nonmatching commands to AnyRender. Move its single appended
@@ -102,6 +192,12 @@ impl RenderContext for Recorder<'_> {
 
 impl PaintScene for Recorder<'_> {
     fn reset(&mut self) {
+        if self.cursor != 0 {
+            self.previous.clear();
+        }
+        self.groups.clear();
+        self.hits = 0;
+        self.skipped = 0;
         self.cursor = 0;
     }
     fn push_layer(

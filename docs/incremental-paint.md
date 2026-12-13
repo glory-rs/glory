@@ -277,3 +277,56 @@ are included.
 The benefit depends on stable command order. Insertions, reordered layers
 and changing command kinds can cause replacement. These measurements do
 not predict complete frame time or stack with the GPU percentages above.
+
+## Immutable group submission
+
+With the Apace group sink installed, a window passes immutable display
+lists to the incremental recorder. Both rotating buffers warm separately.
+Each buffer associates up to 64 command ranges with weak references to
+the Apace lists, keyed by start offset. A matching allocation and offset
+can reuse the whole range. A translation change updates transforms from
+the original list. It never accumulates offsets from successive scrolls.
+Replacements and shifted ranges use the existing slot recorder. Reset
+after a partial write drops the previous markers. Failed presentation,
+resize and suspension invalidate the buffers.
+
+The last successful frame reports `group_hits` and `skipped_recordings`.
+These count recorder work avoided. Damage detection still compares
+materialized commands and the GPU still replays damaged regions.
+The pinned Apace 0.5 revision lacks the sink. Its windows keep using
+ordinary paint calls with zero group hits. No dependency pins changed.
+
+On Windows, require actual group reuse in the hidden native window with
+the companion Apace checkout. Omit the environment flag for the pinned
+engine compatibility check.
+
+```powershell
+$env:GLORY_REQUIRE_SHARED_GROUPS = "1"
+cargo test --locked -p glory-apace --no-default-features --features shell-incremental,raster --lib native_surface -- --ignored --nocapture
+```
+
+The recording test above now also models Apace list submission. It
+partitions the 360 cards into 12 groups of at most 32 cards. The edit
+replaces just one full group per frame. The other groups retain their
+original identity. Static and scroll cases skip all 1,440 individual
+paint calls after warmup. Editing skips 1,312. Every output command
+is checked against the original, including translated glyphs and clips.
+
+Five final Release runs on Windows, 10 warmups and 100 timed samples per
+mode in rotating order. The table gives the median of each statistic
+across runs and the median paired reduction relative to slot reuse.
+Other compilation activity overlapped this batch. Use within-run comparisons.
+The fixture models the group boundary and excludes building the groups.
+These are CPU recording measurements, excluding layout, damage, GPU
+submission and presentation.
+
+| Case | Slot median / p95 µs | Group median / p95 µs | Paired reduction |
+| --- | ---: | ---: | ---: |
+| Static | 128.3 / 222.0 | 1.9 / 3.8 | 98.5% |
+| Edit | 139.7 / 208.7 | 16.1 / 23.5 | 88.8% |
+| Scroll | 150.9 / 225.6 | 27.1 / 38.4 | 83.2% |
+
+The hidden Windows surface test separately verified that four boxes
+beside nested text skipped four paint calls in one group on the new
+engine. A color edit invalidated the group and repaired 9,620 pixels
+on both engines. The pinned engine used no shared groups.

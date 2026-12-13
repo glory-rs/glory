@@ -1807,6 +1807,25 @@ pub struct Shell {
     error: Rc<RefCell<Option<ShellError>>>,
 }
 fn prepare(view: &mut apace_shell::View<SelectedRenderer>) {
+    #[cfg(all(feature = "shell-incremental", not(feature = "shell-cpu")))]
+    {
+        // The pinned Apace 0.5 release predates group submission. Its views
+        // keep ordinary replay. The inherent method wins on newer engines.
+        #[allow(dead_code)]
+        trait LegacyView {
+            fn set_group_sink(
+                &mut self,
+                _: fn(
+                    &mut incremental::Recorder<'_>,
+                    &std::sync::Arc<anyrender::Scene>,
+                    kurbo::Vec2,
+                ) -> bool,
+            ) {
+            }
+        }
+        impl LegacyView for apace_shell::View<SelectedRenderer> {}
+        view.set_group_sink(|scene, group, delta| scene.group(group, delta));
+    }
     if let Some(theme) = view.window.theme() {
         queue_color_scheme(
             &mut view.downcast_doc_mut::<WindowApp>().renderer.0.borrow_mut(),

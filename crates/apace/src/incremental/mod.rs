@@ -41,6 +41,10 @@ pub struct DamageStats {
     pub blit_pixels: u64,
     pub regions: usize,
     pub commands: usize,
+    /// Immutable Apace groups reused by the recorder on this frame.
+    pub group_hits: usize,
+    /// Per-command PaintScene calls avoided by those group hits.
+    pub skipped_recordings: usize,
     /// Commands issued across all damage clips, excluding the base and repair clips.
     pub replayed: usize,
 }

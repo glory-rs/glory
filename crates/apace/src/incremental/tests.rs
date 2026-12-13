@@ -287,7 +287,7 @@ fn gpu_clip_cost() {
             let e = &mut engines[mode];
             let start = Instant::now();
             let mut scene = if mode == 2 {
-                e.take_recording()
+                e.take_recording().scene
             } else {
                 Scene::new()
             };
@@ -373,10 +373,18 @@ fn native_surface() {
             assert!(v.complete_resume());
             // Drive hidden-window draws synchronously without showing a test window.
             v.is_visible = true;
-            v.redraw();
+            super::super::prepare(v);
+            // Both rotating buffers must see the immutable group before reuse.
+            for _ in 0..3 {
+                v.redraw();
+            }
             let first = v.renderer.damage_stats().unwrap();
             eprintln!("initial {first:?}");
             assert!(first.reused_frames >= 1);
+            // The pinned engine has no group sink yet.
+            if std::env::var_os("GLORY_REQUIRE_SHARED_GROUPS").is_some() {
+                assert!(first.group_hits > 0 && first.skipped_recordings >= 4);
+            }
             v.downcast_doc_mut::<WindowApp>()
                 .renderer()
                 .set_css(".probe{width:72px;height:32px;background:blue}");
@@ -416,7 +424,8 @@ fn native_surface() {
     let app = WindowApp::new();
     app.renderer()
         .set_css(".probe{width:72px;height:32px;background:red}");
-    app.mount(view().class("probe").fill(text().content("Glory")))
+    let card = || view().class("probe");
+    app.mount(view().fill((card(), card(), card(), card(), text().content("Glory"))))
         .unwrap();
     shell.add_window(
         app,
@@ -676,7 +685,7 @@ fn gpu_document_scroll() {
         let mut recorder = Recorder::new(local.take_recording(), &mut local.textures, &d);
         renderer.paint(&mut recorder);
         let recorded = recorder.finish();
-        assert_eq!(scene.commands, recorded.commands, "scroll y={y}");
+        assert_eq!(scene.commands, recorded.scene.commands, "scroll y={y}");
         let p = full.present(&d, &b, scene);
         full.finish(p, true);
         let p = local.present(&d, &a, recorded);
@@ -724,7 +733,7 @@ fn recorder_replaces_mixed_slots_and_truncates_after_reset() {
         for cmd in &expected.commands {
             record::replay(&mut r, cmd);
         }
-        spare = r.finish();
+        spare = r.finish().scene;
         assert_eq!(spare, expected);
     }
 }
@@ -749,8 +758,9 @@ fn recorder_cost() {
     let d = device();
     let mut textures = record::Textures::default();
     for case in ["static", "edit", "scroll"] {
-        let mut times = [Vec::new(), Vec::new()];
-        let mut slots = [[Scene::new(), Scene::new()], [Scene::new(), Scene::new()]];
+        let mut times = [Vec::new(), Vec::new(), Vec::new()];
+        let mut slots: [[record::Recording; 2]; 3] = Default::default();
+        let mut groups: Vec<Arc<Scene>> = Vec::new();
         for i in 0..110 {
             // The input represents already-recorded display lists. Keep fixture
             // construction, full equality checks and device creation outside timing.
@@ -783,24 +793,57 @@ fn recorder_cost() {
                 record::replay(&mut input, &text);
                 input.pop_layer();
             }
-            for j in 0..2 {
-                let mode = (i + j) % 2;
+            // Simulate Apace's 32-root groups, replacing one list on edit.
+            const CHUNK: usize = 32 * 4;
+            for (n, commands) in input.commands.chunks(CHUNK).enumerate() {
+                if i == 0 || (case == "edit" && n == 122 / 32) {
+                    let mut group = Scene::new();
+                    group.commands.extend_from_slice(commands);
+                    if i == 0 {
+                        groups.push(Arc::new(group));
+                    } else {
+                        groups[n] = Arc::new(group);
+                    }
+                }
+            }
+            let delta = kurbo::Vec2::new(
+                0.,
+                if case == "scroll" {
+                    -((i % 18) as f64)
+                } else {
+                    0.
+                },
+            );
+            for j in 0..3 {
+                let mode = (i + j) % 3;
                 let slot = &mut slots[mode][i % 2];
                 let start = Instant::now();
                 if mode == 0 {
-                    slot.reset();
+                    slot.scene.reset();
                     for c in &input.commands {
-                        record::replay(slot, c);
+                        record::replay(&mut slot.scene, c);
                     }
                 } else {
                     let mut recorder = Recorder::new(std::mem::take(slot), &mut textures, &d);
-                    for c in &input.commands {
-                        record::replay(&mut recorder, c);
+                    for (group, commands) in groups.iter().zip(input.commands.chunks(CHUNK)) {
+                        if mode == 2 && recorder.group(group, delta) {
+                            continue;
+                        }
+                        for c in commands {
+                            record::replay(&mut recorder, c);
+                        }
                     }
                     *slot = recorder.finish();
                 }
                 let elapsed = start.elapsed();
-                assert_eq!(slot.commands, input.commands);
+                assert!(slot.scene.commands == input.commands);
+                if mode == 2 && i >= 2 {
+                    assert_eq!(slot.hits, groups.len() - usize::from(case == "edit"));
+                    assert_eq!(
+                        slot.skipped,
+                        input.commands.len() - CHUNK * usize::from(case == "edit")
+                    );
+                }
                 if i >= 10 {
                     times[mode].push(elapsed.as_secs_f64() * 1e6);
                 }
@@ -813,5 +856,53 @@ fn recorder_cost() {
                 samples[49], samples[94]
             );
         }
+    }
+}
+
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn shared_groups_track_identity_position_reset_and_failure() {
+    let d = device();
+    let mut engine = Engine::new(&d, 256, 128);
+    let target = texture(&d, 256, 128);
+    let mut full = Engine::new(&d, 256, 128);
+    full.shadow = true;
+    let reference = texture(&d, 256, 128);
+    let mut source = Arc::new(sample(10., false));
+    for i in 0..10 {
+        let mut recorder = Recorder::new(engine.take_recording(), &mut engine.textures, &d);
+        let mut expected = Scene::new();
+        if i == 3 {
+            source = Arc::new(sample(55., false));
+        }
+        if i == 6 {
+            recorder.pop_layer();
+            recorder.reset();
+        }
+        if i == 5 {
+            for c in &sample(11., false).commands {
+                record::replay(&mut expected, c);
+                record::replay(&mut recorder, c);
+            }
+        }
+        let hit = recorder.group(&source, kurbo::Vec2::ZERO);
+        for cmd in &source.commands {
+            record::replay(&mut expected, cmd);
+            if !hit {
+                record::replay(&mut recorder, cmd);
+            }
+        }
+        assert_eq!(hit, matches!(i, 2 | 9), "frame {i}");
+        let recorded = recorder.finish();
+        assert_eq!(recorded.scene.commands, expected.commands);
+        let p = engine.present(&d, &target, recorded);
+        engine.finish(p, i != 6);
+        if i == 6 {
+            continue;
+        }
+        assert_eq!(engine.stats.group_hits, usize::from(hit));
+        let p = full.present(&d, &reference, expected);
+        full.finish(p, true);
+        assert!(read(&d, &target) == read(&d, &reference));
     }
 }
