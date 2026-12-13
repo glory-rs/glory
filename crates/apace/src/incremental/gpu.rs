@@ -1,0 +1,333 @@
+use anyrender::{PaintScene, Scene};
+use anyrender_vello_hybrid::{ImageManager, VelloHybridScenePainter};
+use kurbo::{Affine, Rect};
+use peniko::{Color, Fill};
+use rustc_hash::FxHashMap;
+use vello_gpu::{RenderSize, Renderer, Resources, TargetInit};
+use wgpu_context::DeviceHandle;
+
+use super::damage::{Damage, Frame};
+use super::scroll::Scroll;
+use super::{DamageStats, FORMAT, record, wgpu};
+
+pub(super) struct Engine {
+    renderer: Renderer,
+    resources: Resources,
+    size: RenderSize,
+    depth: wgpu::TextureView,
+    scene: vello_gpu::Scene,
+    images: FxHashMap<u64, vello_common::paint::ImageId>,
+    pub textures: record::Textures,
+    history: Option<Frame>,
+    retained: Option<wgpu::TextureView>,
+    spare: Option<wgpu::TextureView>,
+    blitter: Option<wgpu::util::TextureBlitter>,
+    pub stats: DamageStats,
+    pub shadow: bool,
+}
+
+pub(super) struct Pending(Frame, DamageStats);
+
+impl Engine {
+    pub fn new(handle: &DeviceHandle, width: u32, height: u32) -> Self {
+        let size = RenderSize {
+            width: width as u16,
+            height: height as u16,
+        };
+        let (renderer, resources) = Renderer::new(
+            &handle.device,
+            &vello_gpu::RenderTargetConfig {
+                format: FORMAT,
+                width: size.width,
+                height: size.height,
+            },
+        );
+        let depth = Renderer::create_depth_texture_view(&handle.device, &size);
+        let scene = vello_gpu::Scene::new(size.width, size.height);
+        Self {
+            renderer,
+            resources,
+            depth,
+            size,
+            scene,
+            images: Default::default(),
+            textures: Default::default(),
+            history: None,
+            retained: None,
+            spare: None,
+            blitter: None,
+            stats: Default::default(),
+            shadow: false,
+        }
+    }
+    pub fn resize(&mut self, handle: &DeviceHandle, width: u32, height: u32) {
+        self.invalidate();
+        self.retained = None;
+        self.spare = None;
+        self.size = RenderSize {
+            width: width as u16,
+            height: height as u16,
+        };
+        self.depth = Renderer::create_depth_texture_view(&handle.device, &self.size);
+        self.scene
+            .reset_and_resize(self.size.width, self.size.height);
+    }
+    pub fn invalidate(&mut self) {
+        self.history = None;
+    }
+    pub fn failed(&mut self) {
+        self.invalidate();
+        self.stats.failed_frames += 1;
+    }
+    pub fn finish(&mut self, Pending(frame, stats): Pending, success: bool) {
+        if success {
+            self.history = frame.reusable.then_some(frame);
+            self.stats = stats;
+        } else {
+            self.failed();
+        }
+    }
+    fn new_target(&self, d: &DeviceHandle) -> wgpu::TextureView {
+        d.device
+            .create_texture(&wgpu::TextureDescriptor {
+                label: Some("Glory retained color"),
+                size: wgpu::Extent3d {
+                    width: self.size.width.into(),
+                    height: self.size.height.into(),
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: FORMAT,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                    | wgpu::TextureUsages::TEXTURE_BINDING
+                    | wgpu::TextureUsages::COPY_SRC
+                    | wgpu::TextureUsages::COPY_DST,
+                view_formats: &[],
+            })
+            .create_view(&Default::default())
+    }
+
+    /// Previous two-submission path, kept for interleaved reference tests.
+    #[cfg(test)]
+    pub fn draw(
+        &mut self,
+        handle: &DeviceHandle,
+        target: &wgpu::TextureView,
+        input: Scene,
+    ) -> Pending {
+        self.draw_inner(handle, target, input, false)
+    }
+
+    pub fn present(
+        &mut self,
+        handle: &DeviceHandle,
+        target: &wgpu::TextureView,
+        input: Scene,
+    ) -> Pending {
+        self.draw_inner(handle, target, input, true)
+    }
+
+    fn draw_inner(
+        &mut self,
+        handle: &DeviceHandle,
+        target: &wgpu::TextureView,
+        input: Scene,
+        present: bool,
+    ) -> Pending {
+        let surface = Rect::new(0., 0., self.size.width.into(), self.size.height.into());
+        let mut previous = self.history.take();
+        let reused = if present && !self.shadow {
+            previous
+                .as_ref()
+                .and_then(|old| old.recolor(&input, surface))
+        } else {
+            None
+        };
+        let (mut frame, mut damage) = if let Some(damage) = reused {
+            let mut frame = previous.take().expect("validated history");
+            frame.scene = input;
+            (frame, damage)
+        } else {
+            let frame = Frame::new(input, surface);
+            let damage = frame.damage(previous.as_ref(), surface);
+            (frame, damage)
+        };
+        let scroll =
+            if present && !self.shadow && damage.pixels(surface) as f64 >= surface.area() * 0.15 {
+                previous
+                    .as_ref()
+                    .and_then(|old| Scroll::detect(old, &mut frame, surface))
+            } else {
+                None
+            };
+        drop(previous);
+        if let Some(s) = scroll {
+            damage = Damage::Regions(vec![s.exposed]);
+        }
+        let direct = present && !frame.reusable;
+        let mut stats = DamageStats {
+            commands: frame.scene.commands.len(),
+            replayed: 0,
+            damage_pixels: damage.pixels(surface),
+            regions: match &damage {
+                Damage::Full => 1,
+                Damage::Regions(r) => r.len(),
+            },
+            blit_pixels: if direct { 0 } else { surface.area() as u64 },
+            scroll_frames: self.stats.scroll_frames + u64::from(scroll.is_some()),
+            history_copy_pixels: scroll.map_or(0, |s| (surface.area() - s.exposed.area()) as u64),
+            direct_frames: self.stats.direct_frames + u64::from(direct),
+            ..self.stats
+        };
+        let regions = match &damage {
+            Damage::Regions(r) if !self.shadow => {
+                if r.is_empty() {
+                    stats.reused_frames += 1;
+                } else {
+                    stats.partial_frames += 1;
+                }
+                Some(r.as_slice())
+            }
+            _ => {
+                stats.full_frames += 1;
+                None
+            }
+        };
+        if !present && regions.is_some_and(|r| r.is_empty()) {
+            return Pending(frame, stats);
+        }
+        let mut encoder = handle.device.create_command_encoder(&Default::default());
+        let mut retained = if present && !direct {
+            Some(
+                self.retained
+                    .take()
+                    .unwrap_or_else(|| self.new_target(handle)),
+            )
+        } else {
+            None
+        };
+        if let Some(s) = scroll {
+            let current = retained.as_mut().expect("scroll requires history");
+            let next = self.spare.take().unwrap_or_else(|| self.new_target(handle));
+            s.copy(&mut encoder, current.texture(), next.texture());
+            self.spare = Some(std::mem::replace(current, next));
+        }
+        let color = retained.as_ref().unwrap_or(target);
+        if regions.is_none_or(|r| !r.is_empty()) {
+            self.encode(handle, color, &mut encoder, regions.is_some(), |painter| {
+                for region in regions.unwrap_or(std::slice::from_ref(&surface)) {
+                    if regions.is_some() {
+                        painter.push_clip_layer(Fill::NonZero, Affine::IDENTITY, region);
+                    }
+                    // Match Hybrid's opaque window base, including after a deletion.
+                    painter.fill(
+                        Fill::NonZero,
+                        Affine::IDENTITY,
+                        Color::WHITE,
+                        None,
+                        &surface,
+                    );
+                    for (i, command) in frame.scene.commands.iter().enumerate() {
+                        if regions.is_some()
+                            && frame.bounds[i].is_some_and(|r| r.intersect(*region).is_zero_area())
+                        {
+                            continue;
+                        }
+                        record::replay(painter, command);
+                        stats.replayed += 1;
+                    }
+                    if regions.is_some() {
+                        painter.pop_layer();
+                    }
+                }
+            });
+        }
+        if let Some(view) = retained {
+            let dest = target.texture();
+            if dest.usage().contains(wgpu::TextureUsages::COPY_DST) {
+                encoder.copy_texture_to_texture(
+                    view.texture().as_image_copy(),
+                    dest.as_image_copy(),
+                    dest.size(),
+                );
+                stats.texture_copies += 1;
+            } else {
+                let blitter = self
+                    .blitter
+                    .get_or_insert_with(|| wgpu::util::TextureBlitter::new(&handle.device, FORMAT));
+                blitter.copy(&handle.device, &mut encoder, &view, target);
+            }
+            self.retained = Some(view);
+        }
+        handle.queue.submit([encoder.finish()]);
+        Pending(frame, stats)
+    }
+
+    #[cfg(test)]
+    pub(super) fn render(
+        &mut self,
+        handle: &DeviceHandle,
+        target: &wgpu::TextureView,
+        partial: bool,
+        paint: impl FnOnce(&mut VelloHybridScenePainter<'_>),
+    ) {
+        let mut encoder = handle.device.create_command_encoder(&Default::default());
+        self.encode(handle, target, &mut encoder, partial, paint);
+        handle.queue.submit([encoder.finish()]);
+    }
+
+    fn encode(
+        &mut self,
+        handle: &DeviceHandle,
+        target: &wgpu::TextureView,
+        encoder: &mut wgpu::CommandEncoder,
+        partial: bool,
+        paint: impl FnOnce(&mut VelloHybridScenePainter<'_>),
+    ) {
+        let manager = ImageManager::new(
+            &mut self.renderer,
+            &mut self.resources,
+            &handle.device,
+            &handle.queue,
+            encoder,
+            &mut self.images,
+        );
+        let mut painter =
+            VelloHybridScenePainter::new(&mut self.scene, manager, &mut self.textures, handle);
+        paint(&mut painter);
+        drop(painter);
+        let mut bindings = vello_gpu::TextureBindings::new();
+        for (id, view) in &self.textures {
+            bindings.insert(vello_common::TextureId(id.into_ffi()), view.clone());
+        }
+        let init = if partial {
+            TargetInit::SrcOver
+        } else {
+            TargetInit::Clear(Default::default())
+        };
+        self.renderer
+            .render(
+                &self.scene,
+                &mut self.resources,
+                &handle.device,
+                &handle.queue,
+                encoder,
+                &self.size,
+                target,
+                Some(&self.depth),
+                &bindings,
+                init,
+            )
+            .expect("render retained Hybrid scene");
+        // Keep transient image streams from growing the atlas indefinitely.
+        if self.images.len() > 256 {
+            for (_, id) in self.images.drain() {
+                self.renderer
+                    .destroy_image(&mut self.resources, encoder, id);
+            }
+        }
+        self.scene.reset();
+    }
+}

@@ -1,0 +1,610 @@
+use anyrender::{PaintScene, Scene};
+use kurbo::{Affine, RoundedRect};
+use peniko::{Color, Fill};
+use wgpu::util::TextureBlitter;
+
+use super::*;
+
+fn device() -> DeviceHandle {
+    let ctx = WGPUContext::new();
+    let handle = pollster::block_on(DeviceHandle::new_from_compatible_surface(
+        ctx.instance.clone(),
+        None,
+        None,
+        None,
+    ))
+    .unwrap();
+    eprintln!("adapter {:?}", handle.adapter.get_info().name);
+    handle
+}
+
+fn texture(d: &DeviceHandle, width: u32, height: u32) -> wgpu::TextureView {
+    output_texture(d, width, height, wgpu::TextureUsages::COPY_DST)
+}
+fn output_texture(
+    d: &DeviceHandle,
+    width: u32,
+    height: u32,
+    extra: wgpu::TextureUsages,
+) -> wgpu::TextureView {
+    d.device
+        .create_texture(&wgpu::TextureDescriptor {
+            label: None,
+            size: wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: FORMAT,
+            usage: extra
+                | wgpu::TextureUsages::RENDER_ATTACHMENT
+                | wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        })
+        .create_view(&Default::default())
+}
+fn wait(d: &DeviceHandle) {
+    d.device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+}
+fn read(d: &DeviceHandle, t: &wgpu::TextureView) -> Vec<u8> {
+    let size = t.texture().size();
+    let stride = size.width * 4;
+    assert_eq!(stride % 256, 0);
+    let buf = d.device.create_buffer(&wgpu::BufferDescriptor {
+        label: None,
+        size: u64::from(stride * size.height),
+        usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    });
+    let mut e = d.device.create_command_encoder(&Default::default());
+    e.copy_texture_to_buffer(
+        t.texture().as_image_copy(),
+        wgpu::TexelCopyBufferInfo {
+            buffer: &buf,
+            layout: wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(stride),
+                rows_per_image: None,
+            },
+        },
+        size,
+    );
+    d.queue.submit([e.finish()]);
+    buf.slice(..).map_async(wgpu::MapMode::Read, |r| r.unwrap());
+    wait(d);
+    buf.slice(..).get_mapped_range().unwrap().to_vec()
+}
+
+fn sample(x: f64, layer: bool) -> Scene {
+    let mut s = Scene::new();
+    let mask = RoundedRect::new(4., 3., 241., 109., 16.);
+    if layer {
+        s.push_layer(
+            Fill::NonZero,
+            peniko::BlendMode::default(),
+            0.65,
+            Affine::IDENTITY,
+            &mask,
+            None,
+            None,
+        );
+    } else {
+        s.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &mask);
+    }
+    for (left, color) in [
+        (16., Color::BLACK),
+        (x, Color::from_rgba8(220, 40, 30, 150)),
+        (142., Color::from_rgba8(44, 88, 195, 100)),
+    ] {
+        s.fill(
+            Fill::NonZero,
+            Affine::translate((left, 6.5)),
+            color,
+            None,
+            &RoundedRect::new(0., 0., 51.25, 46.5, 11.),
+        );
+    }
+    s.pop_layer();
+    s
+}
+
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn gpu_pixels_and_history() {
+    let d = device();
+    let mut local = Engine::new(&d, 256, 128);
+    let mut full = Engine::new(&d, 256, 128);
+    full.shadow = true;
+    let a = texture(&d, 256, 128);
+    let b = texture(&d, 256, 128);
+    let mut scenes = vec![
+        sample(3., false),
+        sample(3., false),
+        sample(148.75, false),
+        sample(155., false),
+        sample(9., false),
+        sample(9., true),
+        sample(9., false),
+    ];
+    let mut deletion = sample(9., false);
+    deletion.commands.remove(2);
+    scenes.push(deletion);
+    scenes.push(sample(65., false));
+    for (i, s) in scenes.into_iter().enumerate() {
+        let reference = full.present(&d, &b, s.clone());
+        full.finish(reference, true);
+        let pending = local.present(&d, &a, s);
+        local.finish(pending, true);
+        let left = read(&d, &a);
+        let right = read(&d, &b);
+        assert!(right.iter().any(|v| *v != 255));
+        if let Some(j) = left.iter().zip(&right).position(|(l, r)| l != r) {
+            panic!(
+                "frame {i} pixel {},{} differs {} vs {} {:?}",
+                j / 4 % 256,
+                j / 4 / 256,
+                left[j],
+                right[j],
+                local.stats
+            );
+        }
+        if i == 2 {
+            assert_eq!(local.stats.regions, 2);
+        }
+    }
+    assert_eq!(local.stats.reused_frames, 1);
+    assert_eq!(local.stats.full_frames, 3);
+    assert_eq!(local.stats.partial_frames, 5);
+    let lost = local.present(&d, &a, sample(22., false));
+    local.finish(lost, false);
+    assert_eq!(local.stats.failed_frames, 1);
+    let retry = local.present(&d, &a, sample(65., false));
+    local.finish(retry, true);
+    assert_eq!(local.stats.full_frames, 4);
+    assert!(read(&d, &a) == read(&d, &b));
+    local.resize(&d, 320, 160);
+    let resized = texture(&d, 320, 160);
+    let pending = local.present(&d, &resized, sample(65., false));
+    local.finish(pending, true);
+    assert_eq!(local.stats.full_frames, 5);
+    let d2 = device();
+    let mut fresh = Engine::new(&d2, 320, 160);
+    let target = texture(&d2, 320, 160);
+    let pending = fresh.present(&d2, &target, sample(65., false));
+    fresh.finish(pending, true);
+    assert!(read(&d, &resized) == read(&d2, &target));
+}
+
+#[test]
+#[ignore = "manual release benchmark with GPU drain and full-size blit"]
+fn gpu_cost() {
+    use std::time::Instant;
+    let d = device();
+    // 0 fused shader fallback, 1 previous incremental, 2 direct, 3 native copy.
+    let mut engines = std::array::from_fn::<_, 4, _>(|_| Engine::new(&d, 1280, 720));
+    let targets = std::array::from_fn::<_, 4, _>(|i| {
+        if i == 0 {
+            output_texture(&d, 1280, 720, wgpu::TextureUsages::empty())
+        } else {
+            texture(&d, 1280, 720)
+        }
+    });
+    let output = texture(&d, 1280, 720);
+    let blit = TextureBlitter::new(&d.device, FORMAT);
+    for case in ["static", "hover", "scroll"] {
+        let mut samples = std::array::from_fn::<_, 4, _>(|_| Vec::new());
+        for i in 0..110 {
+            for j in 0..4 {
+                let mode = (i + j) % 4;
+                let start = Instant::now();
+                let engine = &mut engines[mode];
+                if mode == 2 {
+                    engine.render(&d, &targets[mode], false, |p| {
+                        p.fill(
+                            Fill::NonZero,
+                            Affine::IDENTITY,
+                            Color::WHITE,
+                            None,
+                            &kurbo::Rect::new(0., 0., 1280., 720.),
+                        );
+                        grid(p, case, i);
+                    });
+                } else {
+                    let mut scene = Scene::new();
+                    grid(&mut scene, case, i);
+                    let pending = if mode == 1 {
+                        let pending = engine.draw(&d, &targets[mode], scene);
+                        let mut e = d.device.create_command_encoder(&Default::default());
+                        blit.copy(&d.device, &mut e, &targets[mode], &output);
+                        d.queue.submit([e.finish()]);
+                        pending
+                    } else {
+                        engine.present(&d, &targets[mode], scene)
+                    };
+                    engine.finish(pending, true);
+                }
+                wait(&d);
+                if i >= 10 {
+                    samples[mode].push(start.elapsed().as_secs_f64() * 1e6);
+                }
+            }
+        }
+        assert!(read(&d, &targets[2]) == read(&d, &targets[1]));
+        assert!(read(&d, &output) == read(&d, &targets[1]));
+        assert!(read(&d, &targets[0]) == read(&d, &targets[1]));
+        assert!(read(&d, &targets[3]) == read(&d, &targets[2]));
+        if case == "scroll" {
+            assert!(engines[3].stats.scroll_frames >= 109);
+        }
+        for (i, mut times) in samples.into_iter().enumerate() {
+            times.sort_by(f64::total_cmp);
+            eprintln!(
+                "{case} mode={i} median={:.1}us p95={:.1}us {:?}",
+                times[49], times[94], engines[i].stats
+            );
+        }
+    }
+}
+
+fn grid(scene: &mut impl PaintScene, case: &str, i: usize) {
+    for j in 0..360 {
+        let x = 64. * (j % 20) as f64;
+        let y = 40. * (j / 20) as f64
+            - if case == "scroll" {
+                (i % 18) as f64
+            } else {
+                0.
+            };
+        let c = if case == "hover" && j == 122 && i % 2 == 1 {
+            Color::BLACK
+        } else {
+            Color::from_rgba8(45, 110, 170, 165)
+        };
+        scene.fill(
+            Fill::NonZero,
+            Affine::translate((x, y)),
+            c,
+            None,
+            &RoundedRect::new(1., 1., 62., 38., 8.),
+        );
+    }
+}
+
+#[cfg(all(windows, not(feature = "shell-cpu")))]
+#[test]
+#[ignore = "requires a Windows desktop and GPU"]
+fn native_surface() {
+    use glory_ui::{text, view};
+    use wingy::application::ApplicationHandler;
+    use wingy::event::WindowEvent;
+    use wingy::event_loop::{ActiveEventLoop, EventLoop};
+    use wingy::platform::windows::EventLoopBuilderExtWindows;
+    use wingy::window::WindowId;
+
+    use super::super::{Shell, WindowApp, WindowAttributes};
+    struct Driver(Shell);
+    impl ApplicationHandler for Driver {
+        fn can_create_surfaces(&mut self, el: &dyn ActiveEventLoop) {
+            self.0.can_create_surfaces(el);
+            let (&id, v) = self.0.inner.windows.iter_mut().next().unwrap();
+            assert!(v.complete_resume());
+            // Drive hidden-window draws synchronously without showing a test window.
+            v.is_visible = true;
+            v.redraw();
+            let first = v.renderer.damage_stats().unwrap();
+            eprintln!("initial {first:?}");
+            assert!(first.reused_frames >= 1);
+            v.downcast_doc_mut::<WindowApp>()
+                .renderer()
+                .set_css(".probe{width:72px;height:32px;background:blue}");
+            v.poll();
+            v.redraw();
+            let changed = v.renderer.damage_stats().unwrap();
+            eprintln!("updated {changed:?}");
+            assert!(changed.partial_frames > 0 && changed.damage_pixels < changed.blit_pixels);
+            assert!(self.0.set_damage_shadow(id, true));
+            let v = self.0.inner.windows.get_mut(&id).unwrap();
+            v.redraw();
+            let shadow = v.renderer.damage_stats().unwrap();
+            assert_eq!(shadow.full_frames, changed.full_frames + 1);
+            assert_eq!(shadow.damage_pixels, 0);
+            assert_eq!(shadow.commands, shadow.replayed);
+            v.renderer.set_damage_shadow(false);
+            v.renderer.invalidate_history();
+            v.redraw();
+            assert_eq!(
+                v.renderer.damage_stats().unwrap().full_frames,
+                shadow.full_frames + 1
+            );
+            v.suspend();
+            assert!(v.renderer.damage_stats().is_none());
+            v.resume();
+            assert!(v.complete_resume());
+            assert_eq!(self.0.damage_stats(id).unwrap().full_frames, 1);
+            assert_eq!(self.0.window_stats(id).unwrap().presented_frames, None);
+            self.0.window_event(el, id, WindowEvent::CloseRequested);
+            el.exit();
+        }
+        fn window_event(&mut self, _: &dyn ActiveEventLoop, _: WindowId, _: WindowEvent) {}
+    }
+    let events = EventLoop::builder().with_any_thread(true).build().unwrap();
+    let mut shell = Shell::from_event_loop(events);
+    let events = shell.take_event_loop().unwrap();
+    let app = WindowApp::new();
+    app.renderer()
+        .set_css(".probe{width:72px;height:32px;background:red}");
+    app.mount(view().class("probe").fill(text().content("Glory")))
+        .unwrap();
+    shell.add_window(
+        app,
+        WindowAttributes::default()
+            .with_visible(false)
+            .with_surface_size(wingy::dpi::PhysicalSize::new(640, 480)),
+    );
+    events.run_app(Driver(shell)).unwrap();
+}
+
+#[test]
+#[ignore = "requires a GPU adapter and system fonts"]
+fn document_text_and_dynamic_texture() {
+    use anyrender::recording::RenderCommand;
+    let d = device();
+    let mut local = Engine::new(&d, 256, 128);
+    let mut direct = Engine::new(&d, 256, 128);
+    let a = texture(&d, 256, 128);
+    let b = texture(&d, 256, 128);
+    let app = super::super::WindowApp::new();
+    let renderer = app.renderer();
+    renderer.set_viewport(256, 128, 1.).unwrap();
+    app.mount(
+        glory_ui::view()
+            .class("probe")
+            .fill(glory_ui::text().content("Glory 0123")),
+    )
+    .unwrap();
+    for color in ["red", "blue", "green"] {
+        renderer.set_css(&format!("html{{background:white}}.probe{{background:{color};width:100px;height:30px;border-radius:7px;overflow:hidden}}"));
+        let mut s = Scene::new();
+        renderer.paint(&mut s);
+        assert!(
+            s.commands
+                .iter()
+                .any(|c| matches!(c, RenderCommand::GlyphRun(_)))
+        );
+        let pending = local.present(&d, &a, s);
+        local.finish(pending, true);
+        direct.render(&d, &b, false, |p| {
+            renderer.paint(p);
+        });
+        assert!(read(&d, &a) == read(&d, &b), "text on {color}");
+    }
+    assert_eq!(local.stats.partial_frames, 2);
+
+    // Reuse the same resource ID while modifying its pixels on the device.
+    let id = record::register(&mut local.textures, Box::new(b.clone())).unwrap();
+    let mut previous = Vec::new();
+    for color in [Color::BLACK, Color::WHITE] {
+        let rect = kurbo::Rect::new(0., 0., 256., 128.);
+        direct.render(&d, &b, false, |p| {
+            p.fill(Fill::NonZero, Affine::IDENTITY, color, None, &rect)
+        });
+        let mut s = Scene::new();
+        let brush = anyrender::PaintRef::Resource(peniko::ImageBrush {
+            image: id,
+            sampler: Default::default(),
+        });
+        s.fill(Fill::NonZero, Affine::IDENTITY, brush, None, &rect);
+        let pending = local.present(&d, &a, s);
+        local.finish(pending, true);
+        let current = read(&d, &a);
+        assert!(current == read(&d, &b) && current != previous);
+        previous = current;
+    }
+    assert_eq!(local.stats.full_frames, 3);
+    assert_eq!(local.stats.direct_frames, 2);
+    assert_eq!(local.stats.blit_pixels, 0);
+}
+
+fn scrolling(offset: (f64, f64), inset: bool) -> Scene {
+    let mut s = Scene::new();
+    s.fill(
+        Fill::NonZero,
+        Affine::IDENTITY,
+        Color::from_rgb8(170, 218, 232),
+        None,
+        &kurbo::Rect::new(0., 0., 256., 128.),
+    );
+    if inset {
+        s.fill(
+            Fill::NonZero,
+            Affine::IDENTITY,
+            Color::BLACK,
+            None,
+            &kurbo::Rect::new(0., 0., 256., 10.),
+        );
+        s.push_clip_layer(
+            Fill::NonZero,
+            Affine::IDENTITY,
+            &kurbo::Rect::new(14., 18., 228., 115.),
+        );
+    }
+    for j in 0..28 {
+        let x = 40. * (j % 7) as f64 - 12. + offset.0;
+        let y = 35. * (j / 7) as f64 - 6. + offset.1;
+        s.fill(
+            Fill::NonZero,
+            Affine::translate((x, y)),
+            Color::from_rgba8(110, 65, 170, 146),
+            None,
+            &RoundedRect::new(0., 0., 42.5, 38.5, 6.),
+        );
+    }
+    if inset {
+        s.pop_layer();
+    }
+    s
+}
+
+#[test]
+fn reject_inconsistent_scroll() {
+    use super::damage::Frame;
+    use super::scroll::Scroll;
+    let r = kurbo::Rect::new(0., 0., 256., 128.);
+    let base = Frame::new(scrolling((0., 0.), true), r);
+    for shift in [(0., 0.5), (0., 90.), (2., 1.)] {
+        assert!(Scroll::detect(&base, &mut Frame::new(scrolling(shift, true), r), r).is_none());
+    }
+    let mut changed = scrolling((0., -4.), true);
+    changed.commands[6] = base.scene.commands[6].clone();
+    assert!(Scroll::detect(&base, &mut Frame::new(changed, r), r).is_none());
+    let mut changed = scrolling((0., -4.), true);
+    changed.commands.swap(5, 6);
+    assert!(Scroll::detect(&base, &mut Frame::new(changed, r), r).is_none());
+    let mut with_overlay = scrolling((0., -4.), true);
+    let mut old = scrolling((0., 0.), true);
+    for s in [&mut old, &mut with_overlay] {
+        s.fill(
+            Fill::NonZero,
+            Affine::IDENTITY,
+            Color::BLACK,
+            None,
+            &kurbo::Rect::new(85., 70., 92., 78.),
+        );
+    }
+    assert!(Scroll::detect(&Frame::new(old, r), &mut Frame::new(with_overlay, r), r).is_none());
+}
+
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn gpu_scroll() {
+    let d = device();
+    let mut local = Engine::new(&d, 256, 128);
+    let mut full = Engine::new(&d, 256, 128);
+    full.shadow = true;
+    let a = texture(&d, 256, 128);
+    let b = output_texture(&d, 256, 128, wgpu::TextureUsages::empty());
+    for inset in [false, true] {
+        local.invalidate();
+        for (i, shift) in [
+            (0., 0.),
+            (0., -1.),
+            (0., 5.),
+            (7., 5.),
+            (-3., 5.),
+            (-3., 5.),
+            (-3., 5.5),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let s = scrolling(shift, inset);
+            let reference = full.present(&d, &b, s.clone());
+            full.finish(reference, true);
+            let before = local.stats.scroll_frames;
+            let pending = local.present(&d, &a, s);
+            local.finish(pending, true);
+            assert_eq!(
+                local.stats.scroll_frames - before,
+                u64::from((1..=2).contains(&i))
+            );
+            let left = read(&d, &a);
+            let right = read(&d, &b);
+            if let Some(j) = left.iter().zip(&right).position(|(l, r)| l != r) {
+                panic!(
+                    "inset {inset} shift {shift:?} pixel {},{} differs {} vs {} {:?}",
+                    j / 4 % 256,
+                    j / 4 / 256,
+                    left[j],
+                    right[j],
+                    local.stats
+                );
+            }
+        }
+        let pending = local.present(&d, &a, scrolling((-3., 6.5), inset));
+        local.finish(pending, false);
+        let pending = local.present(&d, &a, scrolling((-3., 5.5), inset));
+        local.finish(pending, true);
+        assert_eq!(local.stats.damage_pixels, 256 * 128);
+        assert!(read(&d, &a) == read(&d, &b));
+    }
+    assert_eq!(local.stats.texture_copies, 16);
+    assert_eq!(full.stats.texture_copies, 0);
+    local.invalidate();
+    for dx in [0., -3., 4.] {
+        let mut scene = Scene::new();
+        for j in 0..8 {
+            scene.fill(
+                Fill::NonZero,
+                Affine::translate((dx + 32. * j as f64, 0.)),
+                Color::BLACK,
+                None,
+                &kurbo::Rect::new(0., 0., 28., 120.),
+            );
+        }
+        let p = local.present(&d, &a, scene.clone());
+        local.finish(p, true);
+        let p = full.present(&d, &b, scene);
+        full.finish(p, true);
+        assert!(read(&d, &a) == read(&d, &b));
+        if dx != 0. {
+            assert!(local.stats.history_copy_pixels > 0);
+        }
+    }
+}
+
+#[test]
+#[ignore = "requires a GPU adapter and system fonts"]
+fn gpu_document_scroll() {
+    use glory_render::Action;
+    use glory_ui::{text, view};
+    let app = super::super::WindowApp::new();
+    let renderer = app.renderer();
+    renderer.set_viewport(256, 128, 1.).unwrap();
+    renderer.set_css("html{background:white} .port{width:192px;height:80px;overflow:auto} .row{width:174px;height:24px;background:#dee; margin-bottom:2px}");
+    let reference = app.app().scope().cage(None);
+    let row = |name: &'static str| view().class("row").fill(text().content(name));
+    app.mount(view().class("port").node_ref(reference).fill((
+        row("First"),
+        row("Second"),
+        row("Third"),
+        row("Fourth"),
+        row("Fifth"),
+        row("Sixth"),
+    )))
+    .unwrap();
+    let d = device();
+    let mut local = Engine::new(&d, 256, 128);
+    let mut full = Engine::new(&d, 256, 128);
+    full.shadow = true;
+    let a = texture(&d, 256, 128);
+    let b = texture(&d, 256, 128);
+    for y in [0., 1., 2., 3., 7., 5., 4., 30., 31.] {
+        app.app()
+            .scope()
+            .action(Action::ScrollTo {
+                node: reference.get().unwrap(),
+                x: 0.,
+                y,
+            })
+            .unwrap();
+        app.app().flush().unwrap();
+        let mut scene = Scene::new();
+        renderer.paint(&mut scene);
+        let p = full.present(&d, &b, scene.clone());
+        full.finish(p, true);
+        let p = local.present(&d, &a, scene);
+        local.finish(p, true);
+        if y == 1. {
+            assert_eq!(local.stats.damage_pixels, 192);
+        }
+        if y == 30. {
+            assert_eq!(local.stats.history_copy_pixels, 0);
+        }
+        assert!(read(&d, &a) == read(&d, &b), "scroll y={y}");
+    }
+    assert_eq!(local.stats.scroll_frames, 7);
+}
