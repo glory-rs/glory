@@ -52,6 +52,58 @@ mod raster {
     }
 
     #[test]
+    fn paint_background_is_reactive_and_reveals_current_css_on_clear() {
+        let (app, renderer) = fixture(
+            ".box{width:40px;height:20px;background:blue!important}",
+            80,
+            40,
+        );
+        app.mount(view().class("box")).unwrap();
+        let id = app.tree().roots()[0];
+        let mut raster = Raster::new();
+        raster.draw(&renderer).unwrap();
+        let before = renderer.stats();
+        let color = app.scope().cage(None);
+        let host = renderer.clone();
+        if matches!(
+            renderer.set_paint_background(id, None),
+            Err(glory_render::Error::Unsupported(_))
+        ) {
+            assert!(std::env::var_os("GLORY_REQUIRE_PAINT_BACKGROUND").is_none());
+            return;
+        }
+        app.scope().effect(move || {
+            host.set_paint_background(id, color.get()).unwrap();
+        });
+        app.flush().unwrap();
+        assert!(!raster.draw(&renderer).unwrap().rendered);
+        let red = Some(Color(255, 0, 0, 255));
+        color.revise(|value| *value = red);
+        app.flush().unwrap();
+        assert!(raster.draw(&renderer).unwrap().rendered);
+        assert_eq!(pixel(&raster, 5, 5), [255, 0, 0, 255]);
+        assert_eq!(renderer.stats().layouts, before.layouts);
+        assert_eq!(renderer.stats().applied, before.applied);
+        assert!(!renderer.set_paint_background(id, red).unwrap());
+        assert!(!raster.draw(&renderer).unwrap().rendered);
+        renderer.set_css(".box{width:20px;height:20px;background:lime!important}");
+        raster.draw(&renderer).unwrap();
+        assert_eq!(pixel(&raster, 5, 5), [255, 0, 0, 255]);
+        assert_ne!(pixel(&raster, 30, 5), [255, 0, 0, 255]);
+        color.revise(|value| *value = None);
+        app.flush().unwrap();
+        raster.draw(&renderer).unwrap();
+        assert_eq!(pixel(&raster, 5, 5), [0, 255, 0, 255]);
+        app.clear().unwrap();
+        assert!(renderer.set_paint_background(id, red).is_err());
+        app.mount(text().content("text")).unwrap();
+        assert!(matches!(
+            renderer.set_paint_background(app.tree().roots()[0], red),
+            Err(glory_render::Error::InvalidProps(_))
+        ));
+    }
+
+    #[test]
     fn actual_pixels_follow_text_and_style_updates_and_clear_without_ghosts() {
         let (app, renderer) = fixture(
             ".box{width:200px;height:120px;color:white;padding:8px}",
