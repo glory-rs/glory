@@ -13,7 +13,14 @@ const CAP: usize = 64 * 1024;
 #[derive(Default)]
 pub(super) struct Patches {
     bytes: Vec<u8>,
-    buffer: Option<wgpu::Buffer>,
+    // Two entries cover alternating colors. The GPU only reads these
+    // buffers, and queue writes are ordered after earlier submissions.
+    uploads: [Option<Upload>; 2],
+}
+
+struct Upload {
+    bytes: Vec<u8>,
+    buffer: wgpu::Buffer,
 }
 
 fn rect(path: &BezPath, tx: Affine) -> Option<Rect> {
@@ -98,7 +105,7 @@ impl Patches {
         target: &wgpu::Texture,
         frame: &Frame,
         regions: &[Rect],
-    ) -> Option<(usize, usize)> {
+    ) -> Option<(usize, usize, usize)> {
         let mut patches = Vec::with_capacity(regions.len());
         let mut len = 0usize;
         for &region in regions {
@@ -127,15 +134,28 @@ impl Patches {
         }
         // Queue writes precede the entire encoder. Stage bytes separately so
         // the texture updates execute AFTER any scroll copy in that encoder.
-        let buffer = self.buffer.get_or_insert_with(|| {
-            handle.device.create_buffer(&wgpu::BufferDescriptor {
+        // Compare all padded bytes. Offsets, strides and destinations
+        // come from this frame even if the source data is identical.
+        let hit = self
+            .uploads
+            .iter()
+            .position(|slot| slot.as_ref().is_some_and(|entry| entry.bytes == self.bytes));
+        let index = hit.unwrap_or(1);
+        self.uploads.swap(0, index);
+        let entry = self.uploads[0].get_or_insert_with(|| Upload {
+            bytes: Vec::new(),
+            buffer: handle.device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("Glory opaque patch upload"),
                 size: CAP as u64,
                 usage: wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST,
                 mapped_at_creation: false,
-            })
+            }),
         });
-        handle.queue.write_buffer(buffer, 0, &self.bytes);
+        if hit.is_none() {
+            handle.queue.write_buffer(&entry.buffer, 0, &self.bytes);
+            std::mem::swap(&mut entry.bytes, &mut self.bytes);
+        }
+        let buffer = &entry.buffer;
         for Patch {
             region,
             offset,
@@ -166,7 +186,7 @@ impl Patches {
                 },
             );
         }
-        Some((count, len))
+        Some((count, len, if hit.is_some() { 0 } else { len }))
     }
 }
 

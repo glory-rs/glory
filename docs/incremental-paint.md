@@ -21,6 +21,30 @@ Glory records a full command stream on every requested redraw. It still
 runs normal document updates, layout, paint traversal and custom widget
 callbacks. No user event or animation is suppressed.
 
+## Application-driven redraw
+
+Hosts that drive extra frames on a timer can call
+`Shell::redraw_if_changed(id)` on the event-loop thread. Continue forwarding
+every native `RedrawRequested` event. Exposure and compositor recovery may
+require the same image again even when the document has no changes.
+
+The conditional path always polls and resolves. With Apace's
+`redraw_with_reuse`, consecutive ticks can skip recording when a resolved
+static document has unchanged paint inputs and the renderer still holds
+reusable submitted history. The first tick after a native draw records again.
+Older engines and uncertain inputs use the command comparison path. This
+compares immutable groups by identity and position and checks remaining
+commands individually before acquiring a surface. Dynamic textures, missing
+history and shadow mode require a draw. A changed frame can pay for an
+extra comparison before damage analysis.
+
+`Some(true)` indicates a successful queue handoff. `None` means the window
+has closed. For `Some(false)`, check the change in `DamageStats::skipped_frames`
+to distinguish a verified match from hidden, blocked or failed draws. On a
+match the last submitted frame's counters stay intact. The subset skipped
+before recording increments `unrecorded_frames` and leaves `drawn_frames`
+unchanged. These counters do not measure display completion.
+
 ## Damage and recovery
 
 1. Compare ordered commands against one successfully submitted frame per
@@ -49,6 +73,33 @@ callbacks. No user event or animation is suppressed.
    error path. Recovery tests recreate a device and simulate a rejected
    handoff. They do not induce a physical GPU reset.
 
+## Host-controlled View backgrounds
+
+With the paint feature, use `Renderer::set_paint_background` for a native
+View whose solid color is driven by the host. Supply a live Glory node ID,
+not an Apace engine ID. For example, after mounting a View:
+
+```rust,ignore
+let id = app.tree().roots()[0];
+let hot = app.scope().cage(false);
+let host = renderer.clone();
+app.scope().effect(move || {
+    let red = glory_render::style::Color(255, 0, 0, 255);
+    host.set_paint_background(id, hot.get().then_some(red)).unwrap();
+});
+app.flush()?;
+```
+
+Keep the effect within the target's lifetime. A removed ID returns an error.
+The setter returns whether the override changed. Passing `None` reveals the
+current CSS background color. The override replaces only the solid layer of
+a painted box, under background images and subject to clipping and opacity.
+It takes precedence over the CSS color even with `!important`. It does not
+participate in transitions or selectors and never updates the semantic tree
+or computed style. Keep using class and style bindings for CSS-driven state.
+Apace versions without this API return `Error::Unsupported` through the
+adapter. On those versions use the regular CSS path.
+
 ## Small opaque repairs
 
 On a retained partial frame, try to build all dirty regions in CPU memory
@@ -60,8 +111,12 @@ discards the entire plan and sends the damage through Hybrid.
 
 Limit the combined upload to 64 KiB including 256-byte row alignment,
 the clip stack to 15 nested clips, and overdraw to 65,536 filled pixels
-per frame. The CPU scratch bytes and a lazily allocated 64 KiB GPU buffer
-can be reused across frames. Queue writes populate the buffer. Encode
+per frame. Keep the last two distinct padded payloads per surface in
+lazily allocated 64 KiB GPU buffers with corresponding CPU bytes. Compare
+the entire byte slice before reusing a buffer. On a miss, queue a write
+to the least recently used slot and rotate the CPU scratch vector into
+that slot. Buffer reuse is independent of history texture validity. Each
+copy uses the current region, row pitch and offset. Encode
 buffer-to-texture copies after any history movement and before final
 output so that scrolling cannot overwrite repairs. Full redraws and
 shadow verification still use Hybrid.
@@ -115,8 +170,11 @@ reused and failed frames. Other fields describe the last successful frame.
 `history_copy_pixels` measures transfers between retained textures on the
 last frame. `scroll_frames`, `texture_copies` and `direct_frames` count
 successful scroll reuse, native final copies and direct draws respectively.
-`patch_bytes` counts padded upload bytes for small opaque repairs on the
-last successful frame. Zero means no such upload.
+`patch_bytes` counts padded patch bytes used on the last successful frame.
+`patch_upload_bytes` counts the portion written by the CPU. A buffer hit
+leaves the latter at zero. The final transfer still covers the full acquired
+image. Transfer-only frames use the texture directly and omit its view.
+Direct rendering and shader blits still require a destination view.
 `commands` measures input length.
 `replayed` can exceed it when several disjoint clips touch the same draw.
 `Shell::set_damage_shadow(id, true)` keeps computing damage while forcing

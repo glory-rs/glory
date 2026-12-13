@@ -68,6 +68,18 @@ impl GpuRenderer {
         self.inner.as_ref()?.stats()
     }
     #[cfg(feature = "shell-incremental")]
+    pub(super) fn reuse_static(&mut self) -> bool {
+        self.inner
+            .as_mut()
+            .is_some_and(|inner| inner.reuse_static())
+    }
+    #[cfg(feature = "shell-incremental")]
+    pub(super) fn set_conditional(&mut self, enabled: bool) {
+        if let Some(inner) = &mut self.inner {
+            inner.conditional = enabled;
+        }
+    }
+    #[cfg(feature = "shell-incremental")]
     pub fn set_damage_shadow(&mut self, enabled: bool) {
         self.damage_shadow = enabled;
         if let Some(inner) = &mut self.inner {

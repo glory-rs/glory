@@ -386,24 +386,51 @@ fn native_surface() {
                 assert!(first.group_hits > 0 && first.skipped_recordings >= 4);
                 assert!(first.skipped_comparisons >= 4);
             }
+            assert_eq!(self.0.redraw_if_changed(id), Some(false));
+            let idle = self.0.damage_stats(id).unwrap();
+            assert_eq!(idle.skipped_frames, 1);
+            assert_eq!(idle.reused_frames, first.reused_frames);
+            assert_eq!(idle.texture_copies, first.texture_copies);
+            let drawn = self.0.window_stats(id).unwrap().drawn_frames;
+            assert_eq!(self.0.redraw_if_changed(id), Some(false));
+            let repeated = self.0.damage_stats(id).unwrap();
+            if std::env::var_os("GLORY_REQUIRE_STATIC_REUSE").is_some() {
+                assert_eq!(repeated.unrecorded_frames, 1, "{repeated:?}");
+                assert_eq!(self.0.window_stats(id).unwrap().drawn_frames, drawn);
+            }
+            assert_eq!(repeated.skipped_frames, 2);
+            let v = self.0.inner.windows.get_mut(&id).unwrap();
             v.downcast_doc_mut::<WindowApp>()
                 .renderer()
                 .set_css(".probe{width:72px;height:32px;background:blue}");
-            v.poll();
-            v.redraw();
-            let changed = v.renderer.damage_stats().unwrap();
+            assert_eq!(self.0.redraw_if_changed(id), Some(true));
+            let changed = self.0.damage_stats(id).unwrap();
             eprintln!("updated {changed:?}");
             assert!(changed.partial_frames > 0 && changed.damage_pixels < changed.blit_pixels);
-            assert!(self.0.set_damage_shadow(id, true));
+            assert_eq!(self.0.redraw_if_changed(id), Some(false));
             let v = self.0.inner.windows.get_mut(&id).unwrap();
-            v.redraw();
+            v.is_visible = false;
+            assert_eq!(self.0.redraw_if_changed(id), Some(false));
+            let v = self.0.inner.windows.get_mut(&id).unwrap();
+            v.is_visible = true;
+            self.0.window_event(el, id, WindowEvent::RedrawRequested);
+            let v = self.0.inner.windows.get_mut(&id).unwrap();
+            assert_eq!(
+                v.renderer.damage_stats().unwrap().reused_frames,
+                first.reused_frames + 1
+            );
+            assert_eq!(self.0.redraw_if_changed(id), Some(false));
+            assert!(self.0.set_damage_shadow(id, true));
+            assert_eq!(self.0.redraw_if_changed(id), Some(true));
+            let v = self.0.inner.windows.get_mut(&id).unwrap();
             let shadow = v.renderer.damage_stats().unwrap();
             assert_eq!(shadow.full_frames, changed.full_frames + 1);
             assert_eq!(shadow.damage_pixels, 0);
             assert_eq!(shadow.commands, shadow.replayed);
             v.renderer.set_damage_shadow(false);
             v.renderer.invalidate_history();
-            v.redraw();
+            assert_eq!(self.0.redraw_if_changed(id), Some(true));
+            let v = self.0.inner.windows.get_mut(&id).unwrap();
             assert_eq!(
                 v.renderer.damage_stats().unwrap().full_frames,
                 shadow.full_frames + 1
@@ -415,6 +442,7 @@ fn native_surface() {
             assert_eq!(self.0.damage_stats(id).unwrap().full_frames, 1);
             assert_eq!(self.0.window_stats(id).unwrap().presented_frames, None);
             self.0.window_event(el, id, WindowEvent::CloseRequested);
+            assert_eq!(self.0.redraw_if_changed(id), None);
             el.exit();
         }
         fn window_event(&mut self, _: &dyn ActiveEventLoop, _: WindowId, _: WindowEvent) {}
@@ -1442,6 +1470,29 @@ fn gpu_opaque_patches_match_hybrid_and_discard_partial_plans() {
         engine.finish(p, true);
         assert_eq!(engine.stats.patch_bytes > 0, i > 0);
         assert!(read(&device, &a) == read(&device, &b), "scroll step {i}");
+    }
+    engine.invalidate();
+    // Two alternating payloads, eviction, then another hit. Compare each
+    // result against full Hybrid, including the transfer-only destination.
+    for (i, shade) in [0, 1, 2, 1, 2, 3, 1, 3].into_iter().enumerate() {
+        let mut scene = Scene::new();
+        scene.fill(
+            Fill::NonZero,
+            Affine::IDENTITY,
+            Color::from_rgb8(shade * 60, 10, 120),
+            None,
+            &kurbo::Rect::new(8., 8., 72., 48.),
+        );
+        let p = full.present(&device, &b, scene.clone());
+        full.finish(p, true);
+        let p = engine.present_texture(&device, a.texture(), scene.into());
+        engine.finish(p, true);
+        assert_eq!(engine.stats.patch_bytes > 0, i != 0);
+        assert_eq!(
+            engine.stats.patch_upload_bytes > 0,
+            matches!(i, 1 | 2 | 5 | 6)
+        );
+        assert!(read(&device, &a) == read(&device, &b), "reuse step {i}");
     }
     engine.invalidate();
     for i in 0..15 {
