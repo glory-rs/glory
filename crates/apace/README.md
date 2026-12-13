@@ -465,6 +465,13 @@ cargo run -p glory-apace --no-default-features --features shell-cpu --example wi
 ./scripts/check-semantic-ui.ps1 -Window
 ```
 
+For an opt-in retained Hybrid surface use `shell-incremental` or facade
+`apace-shell-incremental`. Read `Shell::damage_stats(id)` to distinguish full
+draws, partial draws, reuse and the final full-size copy. Use
+`Shell::set_damage_shadow(id, true)` to measure damage while forcing full
+replay. See [incremental native painting](../../docs/incremental-paint.md)
+for performance data, fallbacks and the validation suite.
+
 Backend selection is compile-time. Cargo features are additive: `shell-cpu`
 (including `accesskit-cpu`) explicitly takes precedence if both window backends
 are enabled, so `--all-features` exercises CPU windows. GPU windows are checked

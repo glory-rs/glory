@@ -121,6 +121,8 @@ jobs:
           cargo check --locked -p glory-apace --no-default-features --features raster
           python3 scripts/native/check-native-renderers.py
           cargo check --locked -p glory-apace --no-default-features --features accesskit
+          cargo test --locked -p glory-apace --no-default-features --features shell-incremental,raster --lib incremental
+          cargo clippy --locked -p glory-apace --no-default-features --features shell-incremental,raster --all-targets -- -D warnings
           cargo check --locked -p glory-apace --no-default-features --features accesskit-cpu
       - name: Check mobile clipboard and file adapters
         run: |

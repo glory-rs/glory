@@ -4,8 +4,11 @@
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use anyrender::RenderContext;
+#[cfg(not(feature = "shell-incremental"))]
 use anyrender_vello_hybrid::VelloHybridWindowRenderer;
 
+#[cfg(feature = "shell-incremental")]
+use super::incremental::RetainedWindow as VelloHybridWindowRenderer;
 use super::*;
 
 /// GPU renderer used by `shell`. No GPU instance is created until a nonzero
@@ -17,6 +20,8 @@ pub struct GpuRenderer {
     pub(super) error: Option<ShellError>,
     zero_ready: bool,
     frames: u64,
+    #[cfg(feature = "shell-incremental")]
+    damage_shadow: bool,
 }
 impl Default for GpuRenderer {
     fn default() -> Self {
@@ -33,6 +38,8 @@ impl GpuRenderer {
             error: None,
             zero_ready: false,
             frames: 0,
+            #[cfg(feature = "shell-incremental")]
+            damage_shadow: false,
         }
     }
     /// Recorded frames, not successful surface presents.
@@ -55,6 +62,23 @@ impl GpuRenderer {
                 .adapter
                 .get_info(),
         )
+    }
+    #[cfg(feature = "shell-incremental")]
+    pub fn damage_stats(&self) -> Option<incremental::DamageStats> {
+        self.inner.as_ref()?.stats()
+    }
+    #[cfg(feature = "shell-incremental")]
+    pub fn set_damage_shadow(&mut self, enabled: bool) {
+        self.damage_shadow = enabled;
+        if let Some(inner) = &mut self.inner {
+            inner.set_shadow(enabled);
+        }
+    }
+    #[cfg(feature = "shell-incremental")]
+    pub fn invalidate_history(&mut self) {
+        if let Some(inner) = &mut self.inner {
+            inner.invalidate();
+        }
     }
     fn maximum_dimension(&self) -> u32 {
         self.inner
@@ -114,6 +138,8 @@ impl GpuRenderer {
         let result = catch_unwind(AssertUnwindSafe(|| {
             let mut inner = VelloHybridWindowRenderer::new();
             inner.resume(window, width, height, on_ready);
+            #[cfg(feature = "shell-incremental")]
+            inner.set_shadow(self.damage_shadow);
             inner
         }));
         match result {
@@ -142,6 +168,9 @@ impl RenderContext for GpuRenderer {
     }
 }
 impl WindowRenderer for GpuRenderer {
+    #[cfg(feature = "shell-incremental")]
+    type ScenePainter<'a> = incremental::Recorder<'a>;
+    #[cfg(not(feature = "shell-incremental"))]
     type ScenePainter<'a> = <VelloHybridWindowRenderer as WindowRenderer>::ScenePainter<'a>;
 
     fn resume<F: FnOnce() + 'static>(

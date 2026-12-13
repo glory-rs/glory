@@ -76,6 +76,9 @@ pub use surface_cpu::CpuRenderer;
 mod surface_gpu;
 #[cfg(feature = "shell")]
 pub use surface_gpu::GpuRenderer;
+#[cfg(feature = "shell-incremental")]
+#[path = "incremental/mod.rs"]
+pub mod incremental;
 // Cargo features are additive. An explicit CPU selection wins when both exist.
 #[cfg(feature = "shell-cpu")]
 type SelectedRenderer = CpuRenderer;
@@ -1912,6 +1915,20 @@ impl Shell {
             attributes,
         ));
     }
+    /// Last incremental renderer counters, independent of OS compositor completion.
+    #[cfg(all(feature = "shell-incremental", not(feature = "shell-cpu")))]
+    pub fn damage_stats(&self, id: WindowId) -> Option<incremental::DamageStats> {
+        self.inner.windows.get(&id)?.renderer.damage_stats()
+    }
+    /// Measure damage while forcing full draws. Returns false for a closed window.
+    #[cfg(all(feature = "shell-incremental", not(feature = "shell-cpu")))]
+    pub fn set_damage_shadow(&mut self, id: WindowId, enabled: bool) -> bool {
+        let Some(view) = self.inner.windows.get_mut(&id) else {
+            return false;
+        };
+        view.renderer.set_damage_shadow(enabled);
+        true
+    }
     /// Inspect one live window without invalidating its document.
     pub fn window_stats(&self, id: WindowId) -> Option<WindowStats> {
         self.inner.windows.get(&id).map(|view| WindowStats {
@@ -2113,6 +2130,8 @@ impl ApplicationHandler for Shell {
                 event,
                 WindowEvent::SurfaceResized(_) | WindowEvent::ScaleFactorChanged { .. }
             ) {
+                #[cfg(all(feature = "shell-incremental", not(feature = "shell-cpu")))]
+                view.renderer.invalidate_history();
                 swipe::cancel(&mut view.downcast_doc_mut::<WindowApp>().renderer.0.borrow_mut());
             }
             if matches!(event, WindowEvent::Focused(false)) {
