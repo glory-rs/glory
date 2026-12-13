@@ -34,11 +34,42 @@ pub(super) fn register(
 
 // Weak identity cannot alias a later allocation while the marker exists.
 // Keep the source immutable and let Apace retire it independently.
-#[cfg_attr(feature = "shell-cpu", allow(dead_code))]
 pub(super) struct Group {
     start: usize,
+    end: usize,
     source: Weak<Scene>,
     delta: Vec2,
+}
+
+impl Group {
+    #[cfg_attr(feature = "shell-cpu", allow(dead_code))]
+    pub(super) fn new(start: usize, source: &Arc<Scene>, delta: Vec2) -> Self {
+        Self {
+            start,
+            end: start + source.commands.len(),
+            source: Arc::downgrade(source),
+            delta,
+        }
+    }
+
+    // Merge the two ordered, non-overlapping marker lists. Identity implies
+    // identical contents, but never implies the same placement on screen.
+    pub(super) fn unchanged<'a>(
+        mut old: &'a [Self],
+        new: &'a [Self],
+    ) -> impl Iterator<Item = std::ops::Range<usize>> + 'a {
+        new.iter().filter_map(move |current| {
+            while old.first().is_some_and(|prior| prior.start < current.start) {
+                old = &old[1..];
+            }
+            let prior = old.first()?;
+            (prior.start == current.start
+                && prior.end == current.end
+                && prior.delta == current.delta
+                && prior.source.ptr_eq(&current.source))
+            .then_some(current.start..current.end)
+        })
+    }
 }
 
 #[derive(Default)]
@@ -111,11 +142,7 @@ impl<'a> Recorder<'a> {
         }
         let start = self.cursor;
         let end = start + source.commands.len();
-        self.groups.push(Group {
-            start,
-            source: Arc::downgrade(source),
-            delta,
-        });
+        self.groups.push(Group::new(start, source, delta));
         let Ok(index) = self.previous.binary_search_by_key(&start, |g| g.start) else {
             return false;
         };

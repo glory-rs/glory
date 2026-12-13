@@ -172,21 +172,23 @@ impl Engine {
         let reused = if present && !self.shadow {
             previous
                 .as_ref()
-                .and_then(|old| old.recolor(&input, surface))
+                .and_then(|old| old.recolor(&input, &groups, surface))
         } else {
             None
         };
-        let (mut frame, mut damage) = if let Some(damage) = reused {
+        let (mut frame, mut damage, skipped_comparisons) = if let Some((damage, count)) = reused {
             let mut frame = previous.take().expect("validated history");
             self.recycle(
                 std::mem::replace(&mut frame.scene, input),
                 std::mem::take(&mut frame.groups),
             );
-            (frame, damage)
+            frame.groups = groups;
+            (frame, damage, count)
         } else {
-            let frame = Frame::new(input, surface);
-            let damage = frame.damage(previous.as_ref(), surface);
-            (frame, damage)
+            let mut frame = Frame::new(input, surface);
+            frame.groups = groups;
+            let (damage, count) = frame.damage_with_stats(previous.as_ref(), surface);
+            (frame, damage, count)
         };
         let scroll =
             if present && !self.shadow && damage.pixels(surface) as f64 >= surface.area() * 0.15 {
@@ -199,12 +201,12 @@ impl Engine {
         if let Some(old) = previous.filter(|_| frame.reusable) {
             self.recycle(old.scene, old.groups);
         }
-        frame.groups = groups;
         if let Some(s) = scroll {
             damage = Damage::Regions(vec![s.exposed]);
         }
         let direct = present && !frame.reusable;
         let mut stats = DamageStats {
+            skipped_comparisons,
             group_hits: hits,
             skipped_recordings: skipped,
             commands: frame.scene.commands.len(),

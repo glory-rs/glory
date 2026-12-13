@@ -45,6 +45,8 @@ pub struct DamageStats {
     pub group_hits: usize,
     /// Per-command PaintScene calls avoided by those group hits.
     pub skipped_recordings: usize,
+    /// Commands skipped by the completed damage comparison with submitted history.
+    pub skipped_comparisons: usize,
     /// Commands issued across all damage clips, excluding the base and repair clips.
     pub replayed: usize,
 }

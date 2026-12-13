@@ -291,8 +291,8 @@ after a partial write drops the previous markers. Failed presentation,
 resize and suspension invalidate the buffers.
 
 The last successful frame reports `group_hits` and `skipped_recordings`.
-These count recorder work avoided. Damage detection still compares
-materialized commands and the GPU still replays damaged regions.
+These count recorder work avoided. Damage detection separately reports
+`skipped_comparisons`. The GPU still replays damaged regions.
 The pinned Apace 0.5 revision lacks the sink. Its windows keep using
 ordinary paint calls with zero group hits. No dependency pins changed.
 
@@ -330,3 +330,54 @@ The hidden Windows surface test separately verified that four boxes
 beside nested text skipped four paint calls in one group on the new
 engine. A color edit invalidated the group and repaired 9,620 pixels
 on both engines. The pinned engine used no shared groups.
+
+
+## Comparing damage by immutable group
+
+The comparison uses the last successfully submitted frame. A match in the
+recorder's older spare buffer alone cannot establish that the visible
+pixels are current. For equal-length streams, merge the ordered markers
+from the two frames. Each matched range has the same start, end, weak
+allocation identity and translation. Compare the intervening commands
+normally, including clip controls outside a matched range.
+
+Both the color-only bounds reuse path and general equal-length difference
+use this check. Changes in command count keep the ordinary common-prefix
+and common-suffix scan. Unsupported operations still force full replay.
+`skipped_comparisons` counts commands skipped in the completed comparison.
+An aborted fast path contributes nothing. A newly warmed window can skip
+comparison on the second frame even before the recorder has a spare.
+
+```powershell
+cargo test --release --locked -p glory-apace --no-default-features --features shell-incremental,raster --lib gpu_group_damage_cost -- --ignored --nocapture
+```
+
+The benchmark compares identical materialized inputs with and without
+group markers. Static and edit workloads use 360 double-clipped cards
+in 12 groups at 1280 × 720. The edit alternates two colors on distant
+cards in different groups. Scroll translates 360 individual rounded
+fills and exercises the no-match path. Every frame checks the damage
+classification, area and replay count. Iterations 10, 11 and 109 also
+compare both GPU outputs byte for byte with full redraw.
+
+The CPU interval isolates the damage decision with precomputed bounds.
+The separate offscreen interval starts with the recorded input and includes
+the actual damage analysis, any bounds rebuild, scroll detection, replay,
+texture copy, queue submission and GPU drain. Both exclude layout,
+recording, display and reference readback. Do not add the two intervals.
+
+Windows, GTX 1060 6 GB, five Release runs. After 10 warmups each run
+alternated the order of the two modes for 100 measured frames per mode.
+Times are medians across runs of each statistic. Percentages are medians
+of the within-run reductions in median time.
+
+| Case | Skipped / total | CPU linear median / p95 µs | CPU grouped median / p95 µs | Offscreen linear median / p95 µs | Offscreen grouped median / p95 µs | Paired offscreen reduction |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Static | 1800 / 1800 | 80.6 / 148.2 | 0.4 / 0.9 | 285.9 / 482.8 | 215.5 / 351.9 | 24.6% |
+| Two edits | 1480 / 1800 | 80.8 / 142.9 | 15.0 / 27.8 | 475.4 / 832.7 | 399.6 / 634.6 | 15.9% |
+| Scroll | 0 / 360 | 9.2 / 17.9 | 9.4 / 17.7 | 366.4 / 593.8 | 375.9 / 580.6 | -0.7% |
+
+Translation changed in every group during scrolling. The paired offscreen
+change ranged from about 0.9% faster to 3.5% slower. There was no
+consistent scroll improvement. The scroll test uses a different command
+mix and is intended for comparing the two modes within that row.

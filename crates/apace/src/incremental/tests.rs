@@ -384,6 +384,7 @@ fn native_surface() {
             // The pinned engine has no group sink yet.
             if std::env::var_os("GLORY_REQUIRE_SHARED_GROUPS").is_some() {
                 assert!(first.group_hits > 0 && first.skipped_recordings >= 4);
+                assert!(first.skipped_comparisons >= 4);
             }
             v.downcast_doc_mut::<WindowApp>()
                 .renderer()
@@ -901,8 +902,138 @@ fn shared_groups_track_identity_position_reset_and_failure() {
             continue;
         }
         assert_eq!(engine.stats.group_hits, usize::from(hit));
+        // The second submitted frame can skip comparison even before
+        // the spare recording has warmed up. A failed frame resets both.
+        let expected_skips = if matches!(i, 1 | 2 | 4 | 8 | 9) {
+            source.commands.len()
+        } else {
+            0
+        };
+        assert_eq!(
+            engine.stats.skipped_comparisons, expected_skips,
+            "frame {i}"
+        );
         let p = full.present(&d, &reference, expected);
         full.finish(p, true);
         assert!(read(&d, &target) == read(&d, &reference));
+    }
+}
+
+#[test]
+#[ignore = "Release comparison of damage analysis and offscreen presentation with GPU drain"]
+fn gpu_group_damage_cost() {
+    use super::damage::Frame;
+    use super::record::{Group, Recording};
+    use kurbo::{Rect, Vec2};
+    use std::time::Instant;
+
+    let d = device();
+    let surface = Rect::new(0., 0., 1280., 720.);
+    let targets = [texture(&d, 1280, 720), texture(&d, 1280, 720)];
+    let reference = texture(&d, 1280, 720);
+    let mut full = Engine::new(&d, 1280, 720);
+    full.shadow = true;
+    for case in ["static", "edit", "scroll"] {
+        let mut engines = [Engine::new(&d, 1280, 720), Engine::new(&d, 1280, 720)];
+        let mut cpu = [Vec::new(), Vec::new()];
+        let mut gpu = [Vec::new(), Vec::new()];
+        let mut lists: Vec<Arc<Scene>> = Vec::new();
+        let mut history: Option<Frame> = None;
+        for i in 0..110 {
+            let mut scene = Scene::new();
+            let (chunk, delta) = if case == "scroll" {
+                grid(&mut scene, case, i);
+                (32, Vec2::new(0., -((i % 18) as f64)))
+            } else {
+                clipped_cards(&mut scene, if case == "edit" { i } else { 0 });
+                (32 * 5, Vec2::ZERO)
+            };
+            for (index, commands) in scene.commands.chunks(chunk).enumerate() {
+                if i == 0 || (case == "edit" && (index == 122 / 32 || index == 318 / 32)) {
+                    let mut source = Scene::new();
+                    source.commands.extend_from_slice(commands);
+                    if i == 0 {
+                        lists.push(Arc::new(source));
+                    } else {
+                        lists[index] = Arc::new(source);
+                    }
+                }
+            }
+            let markers = || {
+                lists
+                    .iter()
+                    .enumerate()
+                    .map(|(n, list)| Group::new(n * chunk, list, delta))
+                    .collect()
+            };
+            let mut current = Frame::new(scene.clone(), surface);
+            let mut result = None;
+            for j in 0..2 {
+                let mode = (i + j) % 2;
+                let input = Recording {
+                    scene: scene.clone(),
+                    groups: if mode == 1 { markers() } else { Vec::new() },
+                    ..Default::default()
+                };
+                if let Some(old) = &history {
+                    // Isolate comparison from bounds construction. The timed
+                    // presentation below includes the real fallback costs.
+                    current.groups = if mode == 1 { markers() } else { Vec::new() };
+                    let start = Instant::now();
+                    let (damage, count) = old
+                        .recolor(&current.scene, &current.groups, surface)
+                        .unwrap_or_else(|| current.damage_with_stats(Some(old), surface));
+                    let elapsed = start.elapsed();
+                    if let Some(expected) = &result {
+                        assert_eq!(&damage, expected);
+                    }
+                    result = Some(damage);
+                    if i >= 10 {
+                        cpu[mode].push(elapsed.as_secs_f64() * 1e6);
+                        let skipped = match case {
+                            "static" => 1800,
+                            "edit" => 1480,
+                            _ => 0,
+                        };
+                        assert_eq!(count, mode * skipped);
+                    }
+                }
+                let start = Instant::now();
+                let engine = &mut engines[mode];
+                let pending = engine.present(&d, &targets[mode], input);
+                engine.finish(pending, true);
+                wait(&d);
+                if i >= 10 {
+                    gpu[mode].push(start.elapsed().as_secs_f64() * 1e6);
+                }
+            }
+            current.groups = markers();
+            history = Some(current);
+            assert_eq!(
+                engines[0].stats.damage_pixels,
+                engines[1].stats.damage_pixels
+            );
+            assert_eq!(engines[0].stats.replayed, engines[1].stats.replayed);
+            if matches!(i, 10 | 11 | 109) {
+                let pending = full.present(&d, &reference, scene);
+                full.finish(pending, true);
+                let pixels = read(&d, &reference);
+                for target in &targets {
+                    assert!(read(&d, target) == pixels, "{case} frame {i}");
+                }
+            }
+        }
+        for mode in 0..2 {
+            cpu[mode].sort_by(f64::total_cmp);
+            gpu[mode].sort_by(f64::total_cmp);
+            eprintln!(
+                "damage {case} mode={mode} cpu={:.3} p95={:.3} gpu={:.1} p95={:.1} skipped={}",
+                cpu[mode][49],
+                cpu[mode][94],
+                gpu[mode][49],
+                gpu[mode][94],
+                engines[mode].stats.skipped_comparisons
+            );
+        }
     }
 }

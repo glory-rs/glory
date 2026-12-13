@@ -1,5 +1,6 @@
 //! Damage is relative to the last successfully presented command stream.
 //! Structural changes are compared in paint order, never by bounds alone.
+use super::record::Group;
 use anyrender::recording::RenderCommand as Cmd;
 use anyrender::{Paint, Scene};
 use kurbo::{Affine, BezPath, Rect, Shape};
@@ -37,7 +38,7 @@ struct ClipSpan {
 pub(super) struct Frame {
     spans: Vec<ClipSpan>,
     pub scene: Scene,
-    pub groups: Vec<super::record::Group>,
+    pub groups: Vec<Group>,
     // None means a control command or unbounded draw. Never cull it.
     pub bounds: Vec<Option<Rect>>,
     pub reusable: bool,
@@ -169,17 +170,48 @@ impl Frame {
         }
     }
 
-    // Unchanged clips, transforms and geometry imply identical bounds. Transfer
-    // them as a unit only after validating every command, including controls.
-    pub fn recolor(&self, scene: &Scene, surface: Rect) -> Option<Damage> {
+    // The recorder's spare scene can be two frames old. Compare markers
+    // against submitted history independently, including on recorder misses.
+    fn compare(
+        &self,
+        scene: &Scene,
+        groups: &[Group],
+        mut changed: impl FnMut(usize, &Cmd, &Cmd) -> Option<()>,
+    ) -> Option<usize> {
+        let a = &self.scene.commands;
+        let b = &scene.commands;
+        debug_assert_eq!(a.len(), b.len());
+        let mut compare_range = |range: std::ops::Range<usize>| {
+            for (offset, (old, new)) in a[range.clone()].iter().zip(&b[range.clone()]).enumerate() {
+                if old != new {
+                    changed(range.start + offset, old, new)?;
+                }
+            }
+            Some(())
+        };
+        let mut cursor = 0;
+        let mut skipped = 0;
+        for range in Group::unchanged(&self.groups, groups) {
+            compare_range(cursor..range.start)?;
+            skipped += range.len();
+            cursor = range.end;
+        }
+        compare_range(cursor..a.len())?;
+        Some(skipped)
+    }
+
+    // Control commands outside matched groups still participate in comparison.
+    pub fn recolor(
+        &self,
+        scene: &Scene,
+        groups: &[Group],
+        surface: Rect,
+    ) -> Option<(Damage, usize)> {
         if !self.reusable || self.scene.commands.len() != scene.commands.len() {
             return None;
         }
         let mut regions = Vec::new();
-        for (i, (old, new)) in self.scene.commands.iter().zip(&scene.commands).enumerate() {
-            if old == new {
-                continue;
-            }
+        let skipped = self.compare(scene, groups, |i, old, new| {
             let (Cmd::Fill(a), Cmd::Fill(b)) = (old, new) else {
                 return None;
             };
@@ -192,28 +224,33 @@ impl Frame {
                 return None;
             }
             merge(&mut regions, self.bounds[i]?);
-        }
-        Some(classify(regions, surface))
+            Some(())
+        })?;
+        Some((classify(regions, surface), skipped))
     }
 
-    pub fn damage(&self, previous: Option<&Self>, surface: Rect) -> Damage {
+    #[cfg(test)]
+    fn damage(&self, previous: Option<&Self>, surface: Rect) -> Damage {
+        self.damage_with_stats(previous, surface).0
+    }
+
+    pub fn damage_with_stats(&self, previous: Option<&Self>, surface: Rect) -> (Damage, usize) {
         let Some(old) = previous.filter(|p| p.reusable && self.reusable) else {
-            return Damage::Full;
+            return (Damage::Full, 0);
         };
         let a = &old.scene.commands;
         let b = &self.scene.commands;
         let mut regions = Vec::new();
         if a.len() == b.len() {
-            for (i, (before, after)) in a.iter().zip(b).enumerate() {
-                if before == after {
-                    continue;
-                }
-                let (Some(left), Some(right)) = (old.bounds[i], self.bounds[i]) else {
-                    return Damage::Full;
-                };
-                merge(&mut regions, left);
-                merge(&mut regions, right);
-            }
+            let skipped = old.compare(&self.scene, &self.groups, |i, _, _| {
+                merge(&mut regions, old.bounds[i]?);
+                merge(&mut regions, self.bounds[i]?);
+                Some(())
+            });
+            return match skipped {
+                Some(count) => (classify(regions, surface), count),
+                None => (Damage::Full, 0),
+            };
         } else {
             let head = a.iter().zip(b).take_while(|(x, y)| x == y).count();
             let tail = a[head..]
@@ -224,12 +261,14 @@ impl Frame {
                 .count();
             for frame in [old, self] {
                 for rect in &frame.bounds[head..frame.bounds.len() - tail] {
-                    let Some(r) = rect else { return Damage::Full };
+                    let Some(r) = rect else {
+                        return (Damage::Full, 0);
+                    };
                     merge(&mut regions, *r);
                 }
             }
         }
-        classify(regions, surface)
+        (classify(regions, surface), 0)
     }
 }
 fn classify(regions: Vec<Rect>, surface: Rect) -> Damage {
@@ -316,6 +355,64 @@ mod tests {
             );
         }
         Frame::new(s, SCREEN)
+    }
+
+    #[test]
+    fn compare_groups_against_linear_damage_across_edits_and_moves() {
+        use kurbo::Vec2;
+        use std::sync::Arc;
+        let left = Arc::new(frame(&[(1., Color::BLACK), (3., Color::WHITE)]).scene);
+        let right = Arc::new(frame(&[(90., Color::BLACK)]).scene);
+        let replacement = Arc::new((*right).clone());
+        let build = |groups: &[(&Arc<Scene>, f64)], color, clip_x| {
+            let mut scene = Scene::new();
+            let mut markers = Vec::new();
+            scene.push_clip_layer(Fill::NonZero, Affine::translate((clip_x, 0.)), &SCREEN);
+            for (source, x) in groups {
+                let delta = Vec2::new(*x, 0.);
+                markers.push(Group::new(scene.commands.len(), source, delta));
+                scene.append_scene((***source).clone(), Affine::translate(delta));
+                scene.fill(
+                    Fill::NonZero,
+                    Affine::IDENTITY,
+                    color,
+                    None,
+                    &Rect::new(120., 4., 130., 10.),
+                );
+            }
+            scene.pop_layer();
+            let mut frame = Frame::new(scene, SCREEN);
+            frame.groups = markers;
+            frame
+        };
+        let both = [(&left, 0.), (&right, 0.)];
+        let old = build(&both, Color::BLACK, 0.);
+        let reference = Frame::new(old.scene.clone(), SCREEN);
+        for (new, count) in [
+            (build(&both, Color::BLACK, 0.), 3),
+            (build(&both, Color::WHITE, 0.), 3),
+            (
+                build(&[(&left, 0.), (&replacement, 0.)], Color::BLACK, 0.),
+                2,
+            ),
+            (build(&[(&left, 5.), (&right, 0.)], Color::BLACK, 0.), 1),
+            (build(&[(&right, 0.), (&left, 0.)], Color::BLACK, 0.), 0),
+            (build(&[(&left, 0.)], Color::BLACK, 0.), 0),
+            (build(&both, Color::BLACK, 1.), 0),
+        ] {
+            let linear = Frame::new(new.scene.clone(), SCREEN);
+            assert_eq!(
+                new.damage_with_stats(Some(&old), SCREEN),
+                (linear.damage(Some(&reference), SCREEN), count)
+            );
+            let fast = old.recolor(&new.scene, &new.groups, SCREEN);
+            assert_eq!(
+                fast,
+                reference
+                    .recolor(&new.scene, &[], SCREEN)
+                    .map(|(damage, _)| (damage, count))
+            );
+        }
     }
 
     #[test]
@@ -422,12 +519,12 @@ mod tests {
         let a = frame(&[(10., Color::BLACK)]);
         for other in [frame(&[(10., Color::WHITE)]), frame(&[(10., Color::BLACK)])] {
             assert_eq!(
-                a.recolor(&other.scene, SCREEN),
-                Some(other.damage(Some(&a), SCREEN))
+                a.recolor(&other.scene, &[], SCREEN),
+                Some((other.damage(Some(&a), SCREEN), 0))
             );
         }
         assert!(
-            a.recolor(&frame(&[(11., Color::BLACK)]).scene, SCREEN)
+            a.recolor(&frame(&[(11., Color::BLACK)]).scene, &[], SCREEN)
                 .is_none()
         );
     }

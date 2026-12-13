@@ -467,7 +467,9 @@ cargo run -p glory-apace --no-default-features --features shell-cpu --example wi
 
 For an opt-in retained Hybrid surface use `shell-incremental` or facade
 `apace-shell-incremental`. Read `Shell::damage_stats(id)` to distinguish full
-draws, partial draws, reuse and the final full-size copy. Use
+draws, partial draws, reuse and the final full-size copy. With group-aware
+Apace, `skipped_recordings` counts saved paint calls and `skipped_comparisons`
+counts commands omitted from the damage comparison. Use
 `Shell::set_damage_shadow(id, true)` to measure damage while forcing full
 replay. See [incremental native painting](../../docs/incremental-paint.md)
 for performance data, fallbacks and the validation suite.
