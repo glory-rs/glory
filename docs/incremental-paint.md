@@ -190,3 +190,43 @@ difference includes bounds reuse, scroll repair and submission changes,
 so it cannot be attributed to the copy instruction alone. The direct
 Hybrid window remains the default pending measurements on other devices
 and larger application workloads.
+
+## Partial replay with nested clips
+
+When building frame bounds, record each clip's conservative device-space
+coverage, the command after its pop and the next sibling or ancestor's
+successor in preorder. A disjoint region skips the entire balanced span.
+Controls keep their unbounded damage entries so structural changes still
+force full replay. Color-only updates transfer the validated span index
+along with bounds. The cost is one additional entry per clip.
+
+The recorder also recycles one cleared command vector from the previous
+history after comparison. Capacity is capped at 32,768 commands and
+invalidation drops the spare. Every frame still records all commands.
+Paths, glyph buffers and resource handles are released when clearing.
+
+```powershell
+cargo test --release --locked -p glory-apace --no-default-features --features shell-incremental,raster --lib gpu_clip_cost -- --ignored --nocapture
+```
+
+The 1280 × 720 offscreen test changes two distant cards among 360, each
+with two rounded clips. The 1,800-command stream yields two damage regions.
+The linear control disables span jumps. All three modes build the same
+initial index. Modes rotate each iteration with 10 warmups and 100 samples.
+The timer includes scene recording, damage, replay, texture copy and GPU
+drain. It excludes DOM work, screen presentation and the pixel comparisons
+against full redraw on iterations 1, 2 and 109 (zero-based).
+
+Windows, GTX 1060 6 GB. Each timing is the median of the corresponding
+statistic across three Release runs.
+
+| Mode | Commands replayed | Median µs | p95 µs |
+| --- | ---: | ---: | ---: |
+| Linear replay, fresh allocation | 2882 | 1732.1 | 2595.4 |
+| Clip jumps, fresh allocation | 10 | 723.4 | 1216.5 |
+| Clip jumps, recycled allocation | 10 | 678.8 | 1177.9 |
+
+Median time decreased 60.8% overall. Reusing the command vector reduced
+the clip-jump median by another 6.2% relative to fresh allocation.
+The workload favors sparse edits under many clips. A full redraw cannot
+skip those clips, and frequent structural changes rebuild the index.

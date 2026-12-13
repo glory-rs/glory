@@ -19,11 +19,14 @@ pub(super) struct Engine {
     images: FxHashMap<u64, vello_common::paint::ImageId>,
     pub textures: record::Textures,
     history: Option<Frame>,
+    recording: Scene,
     retained: Option<wgpu::TextureView>,
     spare: Option<wgpu::TextureView>,
     blitter: Option<wgpu::util::TextureBlitter>,
     pub stats: DamageStats,
     pub shadow: bool,
+    #[cfg(test)]
+    pub linear_replay: bool,
 }
 
 pub(super) struct Pending(Frame, DamageStats);
@@ -53,11 +56,14 @@ impl Engine {
             images: Default::default(),
             textures: Default::default(),
             history: None,
+            recording: Scene::new(),
             retained: None,
             spare: None,
             blitter: None,
             stats: Default::default(),
             shadow: false,
+            #[cfg(test)]
+            linear_replay: false,
         }
     }
     pub fn resize(&mut self, handle: &DeviceHandle, width: u32, height: u32) {
@@ -74,7 +80,21 @@ impl Engine {
     }
     pub fn invalidate(&mut self) {
         self.history = None;
+        self.recording = Scene::new();
     }
+    pub fn take_recording(&mut self) -> Scene {
+        std::mem::take(&mut self.recording)
+    }
+
+    fn recycle(&mut self, mut scene: Scene) {
+        // Keep only the command allocation. Drop resources and avoid pinning
+        // unusually large buffers after a transient increase in scene size.
+        if scene.commands.capacity() <= super::damage::MAX_COMMANDS {
+            scene.commands.clear();
+            self.recording = scene;
+        }
+    }
+
     pub fn failed(&mut self) {
         self.invalidate();
         self.stats.failed_frames += 1;
@@ -147,7 +167,7 @@ impl Engine {
         };
         let (mut frame, mut damage) = if let Some(damage) = reused {
             let mut frame = previous.take().expect("validated history");
-            frame.scene = input;
+            self.recycle(std::mem::replace(&mut frame.scene, input));
             (frame, damage)
         } else {
             let frame = Frame::new(input, surface);
@@ -162,7 +182,9 @@ impl Engine {
             } else {
                 None
             };
-        drop(previous);
+        if let Some(old) = previous {
+            self.recycle(old.scene);
+        }
         if let Some(s) = scroll {
             damage = Damage::Regions(vec![s.exposed]);
         }
@@ -215,6 +237,10 @@ impl Engine {
             self.spare = Some(std::mem::replace(current, next));
         }
         let color = retained.as_ref().unwrap_or(target);
+        #[cfg(test)]
+        if self.linear_replay {
+            frame.disable_clip_skips();
+        }
         if regions.is_none_or(|r| !r.is_empty()) {
             self.encode(handle, color, &mut encoder, regions.is_some(), |painter| {
                 for region in regions.unwrap_or(std::slice::from_ref(&surface)) {
@@ -229,14 +255,14 @@ impl Engine {
                         None,
                         &surface,
                     );
-                    for (i, command) in frame.scene.commands.iter().enumerate() {
-                        if regions.is_some()
-                            && frame.bounds[i].is_some_and(|r| r.intersect(*region).is_zero_area())
-                        {
-                            continue;
-                        }
+                    let replay = |command: &_| {
                         record::replay(painter, command);
                         stats.replayed += 1;
+                    };
+                    if regions.is_some() {
+                        frame.visit_region(*region, replay);
+                    } else {
+                        frame.scene.commands.iter().for_each(replay);
                     }
                     if regions.is_some() {
                         painter.pop_layer();

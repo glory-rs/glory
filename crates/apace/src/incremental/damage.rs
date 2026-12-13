@@ -4,7 +4,7 @@ use anyrender::recording::RenderCommand as Cmd;
 use anyrender::{Paint, Scene};
 use kurbo::{Affine, BezPath, Rect, Shape};
 
-const MAX_COMMANDS: usize = 32_768;
+pub(super) const MAX_COMMANDS: usize = 32_768;
 // A single SVG path or glyph run can dominate a short command stream.
 const MAX_ELEMENTS: usize = 262_144;
 const MAX_REGIONS: usize = 4;
@@ -25,7 +25,17 @@ impl Damage {
     }
 }
 
+// Preorder spans allow a jump over nested clips without visiting their children.
+// Keep the damage bounds of both control commands unbounded for structural edits.
+struct ClipSpan {
+    start: usize,
+    end: usize,
+    next: usize,
+    coverage: Rect,
+}
+
 pub(super) struct Frame {
+    spans: Vec<ClipSpan>,
     pub scene: Scene,
     // None means a control command or unbounded draw. Never cull it.
     pub bounds: Vec<Option<Rect>>,
@@ -58,7 +68,8 @@ fn coverage(path: &BezPath, tx: Affine, surface: Rect) -> Option<Rect> {
 impl Frame {
     pub fn new(scene: Scene, surface: Rect) -> Self {
         let mut bounds = Vec::with_capacity(scene.commands.len().min(MAX_COMMANDS));
-        let mut clips = Vec::new();
+        let mut clips: Vec<usize> = Vec::new();
+        let mut spans: Vec<ClipSpan> = Vec::new();
         let mut reusable = scene.commands.len() <= MAX_COMMANDS;
         let mut elements = 0;
         for command in &scene.commands {
@@ -76,29 +87,41 @@ impl Frame {
                 reusable = false;
                 break;
             }
+            let parent = clips.last().map(|&i| spans[i].coverage);
             let bound = match command {
                 Cmd::Fill(f) if matches!(f.brush, Paint::Solid(_) | Paint::Gradient(_)) => {
                     let rect = coverage(&f.shape, f.transform, surface)
-                        .map(|r| clips.last().map_or(r, |c| r.intersect(*c)));
+                        .map(|r| parent.map_or(r, |c| r.intersect(c)));
                     reusable = rect.is_some();
                     rect
                 }
                 Cmd::PushClipLayer(c) => {
                     if let Some(r) = coverage(&c.clip, c.transform, surface) {
-                        clips.push(clips.last().map_or(r, |c| r.intersect(*c)));
+                        clips.push(spans.len());
+                        spans.push(ClipSpan {
+                            start: bounds.len(),
+                            end: 0,
+                            next: 0,
+                            coverage: parent.map_or(r, |c| r.intersect(c)),
+                        });
                     } else {
                         reusable = false;
                     }
                     None
                 }
                 Cmd::PopLayer => {
-                    reusable = clips.pop().is_some();
+                    if let Some(i) = clips.pop() {
+                        spans[i].end = bounds.len() + 1;
+                        spans[i].next = spans.len();
+                    } else {
+                        reusable = false;
+                    }
                     None
                 }
                 // Never approximate glyph ink or stroke joins by advances/widths.
                 // An unchanged unbounded run must still be replayed under damage.
-                Cmd::GlyphRun(g) if matches!(g.brush, Paint::Solid(_)) => clips.last().copied(),
-                Cmd::Stroke(s) if matches!(s.brush, Paint::Solid(_)) => clips.last().copied(),
+                Cmd::GlyphRun(g) if matches!(g.brush, Paint::Solid(_)) => parent,
+                Cmd::Stroke(s) if matches!(s.brush, Paint::Solid(_)) => parent,
                 // Resource contents, shadows and nonlocal filters can change
                 // without a change in the recorded geometry.
                 _ => {
@@ -110,8 +133,37 @@ impl Frame {
         }
         Self {
             scene,
+            spans,
             bounds,
             reusable: reusable && clips.is_empty(),
+        }
+    }
+
+    #[cfg(test)]
+    pub fn disable_clip_skips(&mut self) {
+        self.spans.clear();
+    }
+
+    // Partial replay is only used after validating a balanced command stream.
+    pub fn visit_region(&self, region: Rect, mut draw: impl FnMut(&Cmd)) {
+        debug_assert!(self.reusable);
+        let mut i = 0;
+        let mut clip = 0;
+        while i < self.scene.commands.len() {
+            if let Some(span) = self.spans.get(clip)
+                && span.start == i
+            {
+                if span.coverage.intersect(region).is_zero_area() {
+                    i = span.end;
+                    clip = span.next;
+                    continue;
+                }
+                clip += 1;
+            }
+            if self.bounds[i].is_none_or(|r| !r.intersect(region).is_zero_area()) {
+                draw(&self.scene.commands[i]);
+            }
+            i += 1;
         }
     }
 
@@ -216,6 +268,39 @@ mod tests {
 
     use super::*;
     const SCREEN: Rect = Rect::new(0., 0., 160., 120.);
+
+    #[test]
+    fn region_replay_skips_nested_clips_and_resumes_at_siblings() {
+        let mut scene = Scene::new();
+        scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &SCREEN);
+        for x in [0., 50., 100.] {
+            let rect = Rect::new(x, 0., x + 30., 30.);
+            scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &rect);
+            scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &SCREEN);
+            scene.fill(Fill::NonZero, Affine::IDENTITY, Color::BLACK, None, &SCREEN);
+            scene.pop_layer();
+            scene.pop_layer();
+        }
+        scene.pop_layer();
+        let frame = Frame::new(scene, SCREEN);
+        assert!(frame.reusable);
+        let mut replayed = Vec::new();
+        frame.visit_region(Rect::new(60., 2., 65., 5.), |cmd| {
+            replayed.push(cmd.clone())
+        });
+        let commands = &frame.scene.commands;
+        assert_eq!(
+            replayed,
+            [&commands[..1], &commands[6..11], &commands[16..]].concat()
+        );
+        let mut changed = frame.scene.clone();
+        changed.commands.remove(1);
+        changed.commands.remove(4);
+        assert_eq!(
+            Frame::new(changed, SCREEN).damage(Some(&frame), SCREEN),
+            Damage::Full
+        );
+    }
 
     fn frame(items: &[(f64, Color)]) -> Frame {
         let mut s = Scene::new();

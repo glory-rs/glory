@@ -250,6 +250,85 @@ fn gpu_cost() {
     }
 }
 
+fn clipped_cards(scene: &mut impl PaintScene, pass: usize) {
+    for j in 0..360 {
+        let tx = Affine::translate((64. * (j % 20) as f64, 40. * (j / 20) as f64));
+        scene.push_clip_layer(Fill::NonZero, tx, &RoundedRect::new(1., 1., 62., 38., 8.));
+        scene.push_clip_layer(Fill::NonZero, tx, &RoundedRect::new(4., 4., 58., 36., 7.));
+        let color = if (j == 122 || j == 318) && pass % 2 == 1 {
+            Color::BLACK
+        } else {
+            Color::from_rgba8(45, 110, 170, 165)
+        };
+        scene.fill(
+            Fill::NonZero,
+            tx,
+            color,
+            None,
+            &kurbo::Rect::new(0., 0., 64., 40.),
+        );
+        scene.pop_layer();
+        scene.pop_layer();
+    }
+}
+
+#[test]
+#[ignore = "manual release comparison with nested clips and GPU drain"]
+fn gpu_clip_cost() {
+    use std::time::Instant;
+    let d = device();
+    let mut engines = std::array::from_fn::<_, 3, _>(|_| Engine::new(&d, 1280, 720));
+    engines[0].linear_replay = true;
+    let targets = std::array::from_fn::<_, 3, _>(|_| texture(&d, 1280, 720));
+    let mut times = [Vec::new(), Vec::new(), Vec::new()];
+    for i in 0..110 {
+        for j in 0..3 {
+            let mode = (i + j) % 3;
+            let e = &mut engines[mode];
+            let start = Instant::now();
+            let mut scene = if mode == 2 {
+                e.take_recording()
+            } else {
+                Scene::new()
+            };
+            assert!(scene.commands.is_empty());
+            if mode == 2 && i >= 2 {
+                assert!(scene.commands.capacity() >= 1800);
+            }
+            clipped_cards(&mut scene, i);
+            let pending = e.present(&d, &targets[mode], scene);
+            e.finish(pending, true);
+            wait(&d);
+            if i >= 10 {
+                times[mode].push(start.elapsed().as_secs_f64() * 1e6);
+            }
+        }
+        if matches!(i, 1 | 2 | 109) {
+            let mut full = Engine::new(&d, 1280, 720);
+            full.shadow = true;
+            let target = texture(&d, 1280, 720);
+            let mut scene = Scene::new();
+            clipped_cards(&mut scene, i);
+            let p = full.present(&d, &target, scene);
+            full.finish(p, true);
+            let reference = read(&d, &target);
+            for t in &targets {
+                assert!(read(&d, t) == reference);
+            }
+        }
+    }
+    for (mode, samples) in times.iter_mut().enumerate() {
+        samples.sort_by(f64::total_cmp);
+        let stats = engines[mode].stats;
+        assert_eq!(stats.regions, 2);
+        assert_eq!(stats.replayed, if mode == 0 { 2882 } else { 10 });
+        eprintln!(
+            "clips mode={mode} median={:.1} p95={:.1} replayed={}",
+            samples[49], samples[94], stats.replayed
+        );
+    }
+}
+
 fn grid(scene: &mut impl PaintScene, case: &str, i: usize) {
     for j in 0..360 {
         let x = 64. * (j % 20) as f64;
