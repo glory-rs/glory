@@ -2,7 +2,7 @@
 //! Structural changes are compared in paint order, never by bounds alone.
 use anyrender::recording::RenderCommand as Cmd;
 use anyrender::{Paint, Scene};
-use kurbo::{Affine, BezPath, Rect, Shape};
+use kurbo::{Affine, BezPath, Rect, Shape, Vec2};
 
 use super::record::Group;
 
@@ -57,14 +57,25 @@ fn coverage(path: &BezPath, tx: Affine, surface: Rect) -> Option<Rect> {
 }
 
 pub(super) fn project_coverage(local: Rect, tx: Affine, surface: Rect) -> Option<Rect> {
-    if !tx.is_finite() || !local.is_finite() {
+    if !local.is_finite() {
+        return None;
+    }
+    let [a, b, c, d, e, f] = tx.as_coeffs();
+    let x = local.x0.abs().max(local.x1.abs());
+    let y = local.y0.abs().max(local.y1.abs());
+    // Fast path for pure translations: avoids 4-corner affine projection while
+    // enforcing the same finite coordinate and cancellation guard.
+    if a == 1. && b == 0. && c == 0. && d == 1. {
+        if !(x + e.abs() <= 1_000_000. && y + f.abs() <= 1_000_000.) {
+            return None;
+        }
+        return Some(pixel_bounds(local + Vec2::new(e, f)).intersect(surface));
+    }
+    if !tx.is_finite() {
         return None;
     }
     // Reject catastrophic cancellation, e.g. a huge translated path whose
     // final bounds alone look small after the transform.
-    let [a, b, c, d, e, f] = tx.as_coeffs();
-    let x = local.x0.abs().max(local.x1.abs());
-    let y = local.y0.abs().max(local.y1.abs());
     if a.abs() * x + c.abs() * y + e.abs() > 1_000_000.
         || b.abs() * x + d.abs() * y + f.abs() > 1_000_000.
     {
@@ -76,6 +87,21 @@ pub(super) fn project_coverage(local: Rect, tx: Affine, surface: Rect) -> Option
         return None;
     }
     Some(pixel_bounds(r).intersect(surface))
+}
+
+/// Specialized coverage projection for cached `scroll_bounds` whose local rect
+/// was already validated by `original_bounds` to be finite with `|v| <= 250_000`.
+pub(super) fn project_translated_coverage(local: Rect, tx: Affine, surface: Rect) -> Option<Rect> {
+    debug_assert!(
+        local.is_finite()
+            && local.x0.abs().max(local.x1.abs()) <= 250_000.
+            && local.y0.abs().max(local.y1.abs()) <= 250_000.
+    );
+    let [a, b, c, d, e, f] = tx.as_coeffs();
+    if a != 1. || b != 0. || c != 0. || d != 1. || !(e.abs() <= 500_000. && f.abs() <= 500_000.) {
+        return None;
+    }
+    Some(pixel_bounds(local + Vec2::new(e, f)).intersect(surface))
 }
 
 impl Frame {
@@ -138,7 +164,11 @@ impl Frame {
                             }
                             let bound = match (local, command) {
                                 (Some(rect), Cmd::Fill(f)) => {
-                                    let Some(r) = project_coverage(*rect, f.transform, surface)
+                                    let Some(r) =
+                                        project_translated_coverage(*rect, f.transform, surface)
+                                            .or_else(|| {
+                                                project_coverage(*rect, f.transform, surface)
+                                            })
                                     else {
                                         ok = false;
                                         break;
@@ -734,5 +764,40 @@ mod tests {
         let shadow = Frame::new(s, SCREEN);
         assert!(!shadow.identical(&shadow.scene, &[]));
         assert_eq!(shadow.damage(Some(&shadow), SCREEN), Damage::Full);
+    }
+
+    #[test]
+    fn translated_coverage_matches_general_projection_and_rejects_invalid_inputs() {
+        let local = Rect::new(-12.25, 3.5, 48.75, 29.125);
+        for (dx, dy) in [
+            (0., 0.),
+            (10.5, -4.25),
+            (-100., 200.),
+            (500_000., -500_000.),
+            (-500_000., 500_000.),
+        ] {
+            let tx = Affine::translate((dx, dy));
+            assert_eq!(
+                project_translated_coverage(local, tx, SCREEN),
+                project_coverage(local, tx, SCREEN),
+                "translation ({dx}, {dy})"
+            );
+        }
+        for bad in [
+            Affine::translate((500_001., 0.)),
+            Affine::translate((0., -500_001.)),
+            Affine::translate((f64::NAN, 0.)),
+            Affine::translate((0., f64::INFINITY)),
+            Affine::translate((f64::NEG_INFINITY, 0.)),
+            Affine::scale(2.),
+            Affine::rotate(0.5),
+            Affine::skew(0.25, 0.),
+        ] {
+            assert_eq!(
+                project_translated_coverage(local, bad, SCREEN),
+                None,
+                "expected None for {bad:?}"
+            );
+        }
     }
 }

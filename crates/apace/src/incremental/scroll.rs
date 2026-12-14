@@ -4,9 +4,31 @@ use anyrender::recording::RenderCommand as Cmd;
 use anyrender::{Paint, Scene};
 use kurbo::{Affine, Rect, Shape, Vec2};
 
-use super::damage::{Frame, merge, project_coverage};
+use super::damage::{Frame, MAX_COMMANDS, merge, project_translated_coverage};
 use super::record::Group;
 use super::wgpu;
+
+#[derive(Default)]
+pub(super) struct ScrollScratch {
+    clips: Vec<Rect>,
+    fixed: Vec<(Rect, bool)>,
+    regions: Vec<Rect>,
+    bounds: Vec<Option<Rect>>,
+    reuse_pairs: Vec<(usize, usize)>,
+}
+
+impl ScrollScratch {
+    fn clear_bounded(&mut self) {
+        self.clips.clear();
+        self.fixed.clear();
+        self.regions.clear();
+        self.bounds.clear();
+        if self.bounds.capacity() > MAX_COMMANDS {
+            self.bounds = Vec::new();
+        }
+        self.reuse_pairs.clear();
+    }
+}
 
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Scroll {
@@ -183,11 +205,22 @@ impl Scroll {
     // Try this after recolor fails. Only an unchanged command topology can
     // reuse span indices and element budgets. All stationary gaps (including
     // enclosing clips) are checked against the last submitted frame.
+    #[cfg(test)]
     pub fn grouped(
         old: &mut Frame,
         input: &Scene,
         groups: &mut [Group],
         surface: Rect,
+    ) -> Option<(Self, usize)> {
+        Self::grouped_with(old, input, groups, surface, &mut ScrollScratch::default())
+    }
+
+    pub fn grouped_with(
+        old: &mut Frame,
+        input: &Scene,
+        groups: &mut [Group],
+        surface: Rect,
+        scratch: &mut ScrollScratch,
     ) -> Option<(Self, usize)> {
         if !old.reusable
             || groups.is_empty()
@@ -213,21 +246,24 @@ impl Scroll {
         if moved_groups == 0 {
             return None;
         }
+        scratch.clear_bounded();
         let mut cursor = 0;
-        let mut clips = vec![surface];
-        let mut fixed = Vec::new();
+        scratch.clips.push(surface);
         let mut motion = None;
         let mut count = 0;
-        let mut regions = Vec::new();
         let mut enough_damage = false;
-        let mut bounds = Vec::with_capacity(old.bounds.len());
+        scratch.bounds.reserve(old.bounds.len());
+        let clips = &mut scratch.clips;
+        let fixed = &mut scratch.fixed;
+        let regions = &mut scratch.regions;
+        let bounds = &mut scratch.bounds;
         let mut gap = |range: std::ops::Range<usize>, clips: &mut Vec<Rect>| {
             for i in range {
                 let cmd = &input.commands[i];
                 if *cmd != old.scene.commands[i] {
                     return None;
                 }
-                stationary(cmd, old.bounds[i], clips, &mut fixed)?;
+                stationary(cmd, old.bounds[i], clips, fixed)?;
             }
             Some(())
         };
@@ -237,7 +273,7 @@ impl Scroll {
                 continue;
             }
             let delta = vertical_delta(prior, group)?;
-            gap(cursor..group.start, &mut clips)?;
+            gap(cursor..group.start, clips)?;
             let port = *clips.last()?;
             if motion.is_some_and(|m| m != (port, delta)) {
                 return None;
@@ -264,15 +300,15 @@ impl Scroll {
                 let after = match local {
                     Some(rect) => {
                         let Cmd::Fill(f) = command else { return None };
-                        let r = project_coverage(*rect, f.transform, surface)?;
+                        let r = project_translated_coverage(*rect, f.transform, surface)?;
                         Some(clip.map_or(r, |c| r.intersect(c)))
                     }
                     None => clip,
                 };
                 if !enough_damage {
                     if let (Some(a), Some(b)) = (*before, after) {
-                        merge(&mut regions, a);
-                        merge(&mut regions, b);
+                        merge(regions, a);
+                        merge(regions, b);
                     } else {
                         enough_damage = true;
                     }
@@ -286,7 +322,7 @@ impl Scroll {
             enough_damage |= Self::worth_copying(regions.iter().map(Rect::area).sum(), surface);
         }
         let motion = motion?;
-        gap(cursor..input.commands.len(), &mut clips)?;
+        gap(cursor..input.commands.len(), clips)?;
         if !enough_damage {
             return None;
         }
@@ -298,17 +334,34 @@ impl Scroll {
                 group.scroll_bounds = std::mem::take(&mut prior.scroll_bounds);
             }
         }
-        old.bounds = bounds;
+        std::mem::swap(&mut old.bounds, bounds);
         Some((scroll, moved_groups))
     }
 
     // A visible row can enter or leave, or a local edit can replace a list.
     // Use the freshly validated frame (including its new clip spans). Only
     // keep pixels justified by an ordered subsequence of translated lists.
+    #[cfg(test)]
     pub fn repair(
         old: &mut Frame,
         new: &mut Frame,
         surface: Rect,
+        measure_damage: impl FnOnce(&Frame, &Frame) -> u64,
+    ) -> Option<(Self, usize, Vec<Rect>)> {
+        Self::repair_with(
+            old,
+            new,
+            surface,
+            &mut ScrollScratch::default(),
+            measure_damage,
+        )
+    }
+
+    pub fn repair_with(
+        old: &mut Frame,
+        new: &mut Frame,
+        surface: Rect,
+        scratch: &mut ScrollScratch,
         measure_damage: impl FnOnce(&Frame, &Frame) -> u64,
     ) -> Option<(Self, usize, Vec<Rect>)> {
         if !old.reusable || !new.reusable {
@@ -325,14 +378,14 @@ impl Scroll {
         {
             return None;
         }
-        let mut clips = vec![surface];
-        let mut fixed = Vec::new();
+        scratch.clear_bounded();
+        scratch.clips.push(surface);
         for (cmd, &bound) in a[..start].iter().zip(&old.bounds[..start]) {
-            stationary(cmd, bound, &mut clips, &mut fixed)?;
+            stationary(cmd, bound, &mut scratch.clips, &mut scratch.fixed)?;
         }
-        let port = *clips.last()?;
+        let port = *scratch.clips.last()?;
         for (cmd, &bound) in a[end..].iter().zip(&old.bounds[end..]) {
-            stationary(cmd, bound, &mut clips, &mut fixed)?;
+            stationary(cmd, bound, &mut scratch.clips, &mut scratch.fixed)?;
         }
 
         // Marker lists are capped at 64. Never match a prior list twice.
@@ -345,9 +398,9 @@ impl Scroll {
         let mut matched = 0;
         let mut count = 0;
         let mut regions = Vec::new();
-        let mut moved_regions = Vec::new();
+        let moved_regions = &mut scratch.regions;
         let mut enough_damage = false;
-        let mut reuse_pairs: Vec<(usize, usize)> = Vec::new();
+        let reuse_pairs = &mut scratch.reuse_pairs;
         for (new_idx, group) in new.groups.iter_mut().enumerate() {
             let Some(rel) = old.groups[old_cursor..]
                 .iter()
@@ -402,8 +455,8 @@ impl Scroll {
                     .zip(&new.bounds[group.start..group.end])
                 {
                     if let (Some(r0), Some(r1)) = (*before, *after) {
-                        merge(&mut moved_regions, r0);
-                        merge(&mut moved_regions, r1);
+                        merge(moved_regions, r0);
+                        merge(moved_regions, r1);
                     } else {
                         enough_damage = true;
                         break;
@@ -418,7 +471,7 @@ impl Scroll {
             next = group.end;
         }
         let delta = motion?;
-        let scroll = Self::finish((port, delta), count, fixed, surface)?;
+        let scroll = Self::finish((port, delta), count, &scratch.fixed, surface)?;
         repair_gap(
             (&a[prev..end], &old.bounds[prev..end]),
             (&mut b[next..next_end], &new.bounds[next..next_end]),
@@ -440,7 +493,7 @@ impl Scroll {
             }
         }
         // Only move cached scroll_bounds after the repair candidate is accepted.
-        for (old_idx, new_idx) in reuse_pairs {
+        for (old_idx, new_idx) in reuse_pairs.drain(..) {
             new.groups[new_idx].scroll_bounds =
                 std::mem::take(&mut old.groups[old_idx].scroll_bounds);
         }
@@ -451,13 +504,23 @@ impl Scroll {
         area >= surface.area() * 0.15
     }
 
+    #[cfg(test)]
     pub fn detect(old: &Frame, new: &mut Frame, surface: Rect) -> Option<Self> {
+        Self::detect_with(old, new, surface, &mut ScrollScratch::default())
+    }
+
+    pub fn detect_with(
+        old: &Frame,
+        new: &mut Frame,
+        surface: Rect,
+        scratch: &mut ScrollScratch,
+    ) -> Option<Self> {
         if !old.reusable || !new.reusable || old.scene.commands.len() != new.scene.commands.len() {
             return None;
         }
-        let mut clips = vec![surface];
+        scratch.clear_bounded();
+        scratch.clips.push(surface);
         let mut motion = None;
-        let mut fixed = Vec::new();
         let mut count = 0;
         for (i, (a, b)) in old
             .scene
@@ -466,9 +529,9 @@ impl Scroll {
             .zip(&mut new.scene.commands)
             .enumerate()
         {
-            let port = *clips.last()?;
+            let port = *scratch.clips.last()?;
             if a == b {
-                stationary(a, new.bounds[i], &mut clips, &mut fixed)?;
+                stationary(a, new.bounds[i], &mut scratch.clips, &mut scratch.fixed)?;
             } else {
                 let delta = moved(a, b)?;
                 // Horizontal shifts can change the rasterizer's row coverage
@@ -485,13 +548,13 @@ impl Scroll {
                 count += 1;
             }
         }
-        Self::finish(motion?, count, fixed, surface)
+        Self::finish(motion?, count, &scratch.fixed, surface)
     }
 
     fn finish(
         (port, delta): (Rect, Vec2),
         count: usize,
-        fixed: Vec<(Rect, bool)>,
+        fixed: &[(Rect, bool)],
         surface: Rect,
     ) -> Option<Self> {
         if count < 4
