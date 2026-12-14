@@ -460,8 +460,13 @@ pub(super) fn rounded_box(path: &kurbo::BezPath) -> Option<RoundedBox> {
     let wrap = (first + 8 - last) % 8;
     let complete =
         (wrap == 0 && walk.steps == 8) || ((1..=2).contains(&wrap) && walk.steps + wrap == 8);
+    // Adjacent edges can be ordered even when diagonally opposite arcs
+    // cross. Only use corner cutouts if their bounding boxes are disjoint.
+    let overlap = |a: Vec2, b: Vec2| a.x + b.x > outer.width() && a.y + b.y > outer.height();
     if !complete
         || walk.shoelace <= 0.
+        || overlap(radii[0], radii[2])
+        || overlap(radii[1], radii[3])
         || radii[0].x + radii[1].x > outer.width() + 1e-6
         || radii[3].x + radii[2].x > outer.width() + 1e-6
         || radii[0].y + radii[3].y > outer.height() + 1e-6
@@ -516,10 +521,13 @@ fn moved(before: &Cmd, after: &mut Cmd) -> Option<Vec2> {
 
 // Horizontal shifts can change the rasterizer's row coverage rounding for
 // curved edges. Only translate plain rectangles horizontally.
-fn horizontal_safe(cmd: &Cmd) -> bool {
+pub(super) fn horizontal_safe(cmd: &Cmd) -> bool {
     match cmd {
-        Cmd::Fill(f) => rectangle(&f.shape, f.transform).is_some(),
+        Cmd::Fill(f) => {
+            matches!(f.brush, Paint::Solid(_)) && rectangle(&f.shape, f.transform).is_some()
+        }
         Cmd::PushClipLayer(c) => rectangle(&c.clip, c.transform).is_some(),
+        Cmd::PopLayer => true,
         _ => false,
     }
 }

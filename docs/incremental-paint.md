@@ -158,15 +158,21 @@ fills produced one-channel rounding differences in GPU readback.
 
 On `COPY_DST` surfaces, scrolling advances a logical-to-physical ring offset
 inside the active scrollport instead of copying the retained texture each
-frame (`history_copy_pixels` stays zero and no spare texture is allocated on
-single-scrollport workloads). Partial patch uploads and Hybrid repairs map
+frame. Partial patch uploads and Hybrid repairs map
 damage slices into their wrapped physical coordinates, and final presentation
 unwraps the scrollport plus any stationary surroundings directly into the
 acquired destination texture via partitioned non-overlapping native copies.
 Switching to a different active scrollport while wrapped, or presenting to a
 destination without `COPY_DST`, lazily allocates the spare retained texture to
-unwrap or translate history (`Scroll::copy`) before continuing. Failed output
-discards the history and ring offset before another draw. When allocated, an
+unwrap or translate history (`Scroll::copy`) before continuing. After a
+horizontal scroll, edits that introduce curves, glyphs or other draws that
+require their original x coordinates also unwrap history before replay.
+On Intel Vulkan, in-place Hybrid draws occasionally changed pixels next to
+a wrapped repair strip. While the ring has a nonzero offset, draw Hybrid
+repairs into the spare texture in logical coordinates and copy only the
+damaged pixels back to the ring. Buffer uploads still go directly to the
+ring. Other adapters can keep a single texture for a single scrollport.
+Failed output discards the history and ring offset before another draw. When allocated, an
 additional 1280×720 four-byte spare texture costs 3,686,400 logical bytes and
 survives until resize or surface teardown.
 
@@ -188,8 +194,10 @@ from depth, atlas, temporary allocations and CPU commands.
 reused and failed frames. Other fields describe the last successful frame.
 `damage_pixels` counts proposed coverage after merging and fallback.
 `blit_pixels` counts the final copy. It is zero on direct frames.
-`history_copy_pixels` measures transfers between retained textures on the
-last frame. `scroll_frames`, `texture_copies` and `direct_frames` count
+`history_copy_pixels` measures migration of previously retained pixels on
+the last frame. It excludes copies of freshly drawn repairs, which cost
+an extra `damage_pixels` transfer on the Intel Vulkan staging path.
+`scroll_frames`, `texture_copies` and `direct_frames` count
 successful scroll reuse, native final copies and direct draws respectively.
 `patch_bytes` counts padded patch bytes used on the last successful frame.
 `patch_upload_bytes` counts the portion written by the CPU. A buffer hit

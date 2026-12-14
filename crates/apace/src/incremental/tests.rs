@@ -677,6 +677,36 @@ fn gpu_scroll() {
             assert_eq!(local.stats.history_copy_pixels, 0);
         }
     }
+    // A horizontal ring must return to logical coordinates before a curved
+    // edit, even though the original scrolling scene only used rectangles.
+    let mut edited = Scene::new();
+    for j in 0..8 {
+        let tx = Affine::translate((4. + 32. * j as f64, 0.));
+        if j == 3 {
+            edited.fill(
+                Fill::NonZero,
+                tx,
+                Color::BLACK,
+                None,
+                &RoundedRect::new(0.25, 0.5, 27.75, 119.5, 8.5),
+            );
+        } else {
+            edited.fill(
+                Fill::NonZero,
+                tx,
+                Color::BLACK,
+                None,
+                &kurbo::Rect::new(0., 0., 28., 120.),
+            );
+        }
+    }
+    let pending = local.present(&d, &a, edited.clone());
+    local.finish(pending, true);
+    let pending = full.present(&d, &b, edited);
+    full.finish(pending, true);
+    assert_eq!(local.stats.history_copy_pixels, 256 * 128);
+    assert!(read(&d, &a) == read(&d, &b));
+
     // Non-COPY_DST targets cannot unwrap a ring buffer via native copies and
     // must keep exercising the spare-texture Scroll::copy fallback.
     let mut blitted = Engine::new(&d, 256, 128);
@@ -2361,6 +2391,19 @@ fn rounded_box_classifies_straight_bands_corner_cutouts_and_rejects_irregular_pa
         Some(RoundedClip::FullRect(Rect::new(0., 38., 64., 40.)))
     );
 
+    // Each arc is monotone, but the opposite corners cross. The center
+    // has nonzero winding even though it lies in both midpoint cutouts.
+    let mut crossing = BezPath::new();
+    crossing.move_to((0., 90.));
+    crossing.curve_to((90., 90.), (90., 90.), (90., 0.));
+    crossing.line_to((100., 0.));
+    crossing.line_to((100., 10.));
+    crossing.curve_to((10., 10.), (10., 10.), (10., 100.));
+    crossing.line_to((0., 100.));
+    crossing.close_path();
+    assert_ne!(crossing.winding(Point::new(50., 50.)), 0);
+    assert!(rounded_box(&crossing).is_none());
+
     // Reject concave notch, anticlockwise contour, and multi-contour ring with hole.
     let mut notched = tab.clone();
     notched.line_to((12., 20.));
@@ -2506,19 +2549,22 @@ fn gpu_ring_scroll_wraps_thousands_of_frames_switches_ports_and_recovers() {
             }
         }
         // Verify 0-LSB pixel parity across multiple wrap seams, edits, reversals, and recovery.
-        if frame_idx < 24
-            || frame_idx.is_multiple_of(61)
-            || (90..=105).contains(&frame_idx)
-            || (1023..=1027).contains(&frame_idx)
-            || frame_idx == 2047
         {
             let ref_pending = full.present(&d, &b, scene);
             full.finish(ref_pending, true);
-            assert!(
-                read(&d, &a) == read(&d, &b),
-                "ring wrap mismatch at frame {frame_idx} (y={y}): {:?}",
-                local.stats
-            );
+            let actual = read(&d, &a);
+            let expected = read(&d, &b);
+            if let Some(i) = actual.iter().zip(&expected).position(|(a, b)| a != b) {
+                panic!(
+                    "ring wrap mismatch at frame {frame_idx} (y={y}) pixel ({}, {}) channel {}: {} vs {} {:?}",
+                    i / 4 % 256,
+                    i / 4 / 256,
+                    i % 4,
+                    actual[i],
+                    expected[i],
+                    local.stats
+                );
+            }
         }
     }
     assert!(local.stats.scroll_frames > 1950);

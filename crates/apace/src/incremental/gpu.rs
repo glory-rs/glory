@@ -38,6 +38,23 @@ impl Ring {
         self.is_flat() || self.port == Some(port)
     }
 
+    // A later edit can introduce curves or glyphs after a rectangle-only
+    // horizontal scroll. Replaying them at a different x can change coverage.
+    fn needs_flat_replay(&self, frame: &Frame, regions: &[Rect]) -> bool {
+        let Some(port) = self.port.filter(|_| self.ox != 0) else {
+            return false;
+        };
+        regions.iter().any(|r| {
+            let inside = r.intersect(port);
+            !inside.is_zero_area()
+                && frame
+                    .try_visit_region(inside, |cmd| {
+                        super::scroll::horizontal_safe(cmd).then_some(())
+                    })
+                    .is_none()
+        })
+    }
+
     pub fn advance(&mut self, scroll: Scroll) {
         let p = scroll.port;
         let pw = p.width() as i64;
@@ -129,31 +146,38 @@ impl Ring {
         scratch.clear();
         self.map_rect(surface, scratch);
         for &(logical, shift) in scratch.iter() {
-            encoder.copy_texture_to_texture(
-                wgpu::TexelCopyTextureInfo {
-                    origin: wgpu::Origin3d {
-                        x: (logical.x0 + shift.x) as u32,
-                        y: (logical.y0 + shift.y) as u32,
-                        z: 0,
-                    },
-                    ..src.as_image_copy()
-                },
-                wgpu::TexelCopyTextureInfo {
-                    origin: wgpu::Origin3d {
-                        x: logical.x0 as u32,
-                        y: logical.y0 as u32,
-                        z: 0,
-                    },
-                    ..dst.as_image_copy()
-                },
-                wgpu::Extent3d {
-                    width: logical.width() as u32,
-                    height: logical.height() as u32,
-                    depth_or_array_layers: 1,
-                },
-            );
+            copy_rect(encoder, src, dst, logical + shift, -shift);
         }
     }
+}
+
+fn copy_rect(
+    encoder: &mut wgpu::CommandEncoder,
+    src: &wgpu::Texture,
+    dst: &wgpu::Texture,
+    r: Rect,
+    shift: Vec2,
+) {
+    let origin = |rect: Rect| wgpu::Origin3d {
+        x: rect.x0 as u32,
+        y: rect.y0 as u32,
+        z: 0,
+    };
+    encoder.copy_texture_to_texture(
+        wgpu::TexelCopyTextureInfo {
+            origin: origin(r),
+            ..src.as_image_copy()
+        },
+        wgpu::TexelCopyTextureInfo {
+            origin: origin(r + shift),
+            ..dst.as_image_copy()
+        },
+        wgpu::Extent3d {
+            width: r.width() as u32,
+            height: r.height() as u32,
+            depth_or_array_layers: 1,
+        },
+    );
 }
 
 fn can_ring_scroll(s: Scroll, surface: Rect) -> bool {
@@ -192,6 +216,7 @@ pub(super) struct Engine {
     retained: Option<wgpu::TextureView>,
     spare: Option<wgpu::TextureView>,
     ring: Ring,
+    isolate_ring_draws: bool,
     ring_pieces: Vec<(Rect, Vec2)>,
     encode_pieces: Vec<(Rect, Vec2)>,
     clip_stack: Vec<ClipEntry>,
@@ -226,6 +251,7 @@ impl Engine {
         );
         let depth = Renderer::create_depth_texture_view(&handle.device, &size);
         let scene = vello_gpu::Scene::new(size.width, size.height);
+        let adapter = handle.adapter.get_info();
         Self {
             renderer,
             resources,
@@ -239,6 +265,8 @@ impl Engine {
             retained: None,
             spare: None,
             ring: Ring::default(),
+            isolate_ring_draws: adapter.vendor == 0x8086
+                && adapter.backend == wgpu::Backend::Vulkan,
             ring_pieces: Vec::new(),
             encode_pieces: Vec::new(),
             clip_stack: Vec::new(),
@@ -551,11 +579,13 @@ impl Engine {
         } else {
             None
         };
-        if regions.is_some()
+        if let Some(repairs) = regions
             && let Some(current) = retained.as_mut()
         {
             let need_unwrap = !ring.is_flat()
                 && (!can_copy_dst
+                    || (scroll.is_none_or(|s| s.delta.x == 0.)
+                        && ring.needs_flat_replay(&frame, repairs))
                     || scroll.is_some_and(|s| {
                         !can_ring_scroll(s, surface) || !ring.can_advance(s.port)
                     }));
@@ -615,24 +645,35 @@ impl Engine {
             stats.patch_upload_bytes = uploaded;
         } else if regions.is_none_or(|r| !r.is_empty()) {
             let partial = regions.is_some();
+            // On Intel Vulkan, in-place Hybrid repairs intermittently changed
+            // pixels just outside a wrapped strip. Stage the draw in logical
+            // coordinates and commit only the damaged texels to history.
+            let staging = (self.isolate_ring_draws && !ring.is_flat())
+                .then(|| self.spare.take().unwrap_or_else(|| self.new_target(handle)));
+            let draw_target = staging.as_ref().unwrap_or(color);
+            let draw_ring = if staging.is_some() {
+                Ring::default()
+            } else {
+                ring
+            };
             if frame.reusable && !self.shadow {
                 self.encode_reusable(
                     handle,
-                    color,
+                    draw_target,
                     &mut encoder,
                     &frame,
                     regions,
-                    &ring,
+                    &draw_ring,
                     surface,
                     &mut stats.replayed,
                 );
             } else {
                 self.encode_pieces.clear();
                 for &region in regions.unwrap_or(std::slice::from_ref(&surface)) {
-                    ring.map_rect(region, &mut self.encode_pieces);
+                    draw_ring.map_rect(region, &mut self.encode_pieces);
                 }
                 let pieces = std::mem::take(&mut self.encode_pieces);
-                self.encode(handle, color, &mut encoder, partial, |painter| {
+                self.encode(handle, draw_target, &mut encoder, partial, |painter| {
                     for &(region, shift) in &pieces {
                         let physical = region + shift;
                         if partial {
@@ -661,6 +702,16 @@ impl Engine {
                     }
                 });
                 self.encode_pieces = pieces;
+            }
+            if let Some(staging) = staging {
+                self.ring_pieces.clear();
+                for &r in regions.expect("wrapped frames have damage regions") {
+                    ring.map_rect(r, &mut self.ring_pieces);
+                }
+                for &(r, shift) in &self.ring_pieces {
+                    copy_rect(&mut encoder, staging.texture(), color.texture(), r, shift);
+                }
+                self.spare = Some(staging);
             }
         }
         if let Some(view) = retained {
