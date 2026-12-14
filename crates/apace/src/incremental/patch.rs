@@ -1,4 +1,4 @@
-//! Bounded replacement of small opaque, pixel-aligned patches. Complex
+//! Bounded replacement of small opaque, pixel-aligned output patches. Complex
 //! content always goes through Hybrid, including when only one patch fails.
 use anyrender::Paint;
 use anyrender::recording::RenderCommand as Cmd;
@@ -52,6 +52,7 @@ impl UploadPolicy {
 #[derive(Default)]
 pub(super) struct Patches {
     bytes: Vec<u8>,
+    patches: Vec<Patch>,
     // Two entries cover alternating colors. The GPU only reads these
     // buffers, and queue writes are ordered after earlier submissions.
     uploads: [Option<Upload>; 2],
@@ -85,56 +86,91 @@ struct Patch {
     stride: usize,
 }
 
+// A scroll strip may intersect only the straight middle of a rounded
+// background. Keep the last parsed path local to this visit, including
+// across intervening rectangular commands.
+#[derive(Default)]
+struct BandCache<'a>(Option<(&'a BezPath, scroll::RoundedBox)>);
+
+impl<'a> BandCache<'a> {
+    fn coverage(&mut self, path: &'a BezPath, tx: Affine, clip: Rect) -> Option<Rect> {
+        if clip.is_zero_area() {
+            return Some(Rect::ZERO);
+        }
+        if path.elements().len() <= 5 {
+            return Some(clip.intersect(rect(path, tx)?));
+        }
+        let shape = match self.0 {
+            Some((prior, shape)) if prior == path => shape,
+            _ => {
+                let shape = scroll::rounded_box(path)?;
+                self.0 = Some((path, shape));
+                shape
+            }
+        };
+        match shape.classify(tx, clip)? {
+            scroll::RoundedClip::Empty => Some(Rect::ZERO),
+            scroll::RoundedClip::FullRect(hit) => Some(hit),
+            scroll::RoundedClip::Curved => None,
+        }
+    }
+}
+
 impl Patch {
     fn draw(&self, frame: &Frame, pixels: &mut [u8], budget: &mut usize) -> Option<usize> {
-        let mut clips = vec![self.region];
+        let mut clips = [self.region; 16];
+        let mut depth = 0usize;
+        let mut bands = BandCache::default();
         let mut count = 0;
-        let draw = |cmd: &Cmd| {
+        frame.try_visit_region(self.region, |cmd| {
             count += 1;
-            let clip = *clips.last()?;
+            let clip = clips[depth];
             match cmd {
-                Cmd::PushClipLayer(c) if clips.len() < 16 => {
-                    clips.push(clip.intersect(rect(&c.clip, c.transform)?));
+                Cmd::PushClipLayer(c) => {
+                    depth += 1;
+                    *clips.get_mut(depth)? = bands.coverage(&c.clip, c.transform, clip)?;
                 }
                 Cmd::PopLayer => {
-                    clips.pop()?;
+                    depth = depth.checked_sub(1)?;
                 }
                 Cmd::Fill(f) => {
                     let Paint::Solid(c) = &f.brush else {
                         return None;
                     };
-                    if c.components[3] != 1.
-                        || !c.components.iter().all(|v| (0.0..=1.0).contains(v))
-                    {
+                    if !c.components.iter().all(|v| (0.0..=1.0).contains(v)) {
                         return None;
                     }
-                    let r = clip.intersect(rect(&f.shape, f.transform)?);
+                    let r = bands.coverage(&f.shape, f.transform, clip)?;
                     if r.is_zero_area() {
                         return Some(());
                     }
                     *budget = budget.checked_sub(r.area() as usize)?;
-                    let c = c.to_rgba8();
+                    // Hybrid packs premultiplied RGBA8. Over white, source-over
+                    // adds exactly (255 - alpha) without any blend rounding.
+                    // Reject other backdrops before uploading any bytes.
+                    let c = c.premultiply().to_rgba8();
+                    let inv = 255 - c.a;
                     let color = match FORMAT {
-                        wgpu::TextureFormat::Bgra8Unorm => [c.b, c.g, c.r, 255],
-                        wgpu::TextureFormat::Rgba8Unorm => [c.r, c.g, c.b, 255],
+                        wgpu::TextureFormat::Bgra8Unorm => [c.b + inv, c.g + inv, c.r + inv, 255],
+                        wgpu::TextureFormat::Rgba8Unorm => [c.r + inv, c.g + inv, c.b + inv, 255],
                         _ => return None,
                     };
                     let x = (r.x0 - self.region.x0) as usize * 4;
                     let y = (r.y0 - self.region.y0) as usize;
                     for row in y..y + r.height() as usize {
                         let start = self.offset + row * self.stride + x;
-                        pixels[start..start + 4 * r.width() as usize]
-                            .as_chunks_mut::<4>()
-                            .0
-                            .fill(color);
+                        let dest = &mut pixels[start..start + 4 * r.width() as usize];
+                        if inv != 0 && dest.iter().any(|&v| v != 255) {
+                            return None;
+                        }
+                        dest.as_chunks_mut::<4>().0.fill(color);
                     }
                 }
                 _ => return None,
             }
             Some(())
-        };
-        frame.try_visit_region(self.region, draw)?;
-        (clips.len() == 1).then_some(count)
+        })?;
+        (depth == 0).then_some(count)
     }
 }
 
@@ -154,7 +190,8 @@ impl Patches {
         pieces: &mut Vec<(Rect, Vec2)>,
     ) -> Option<(usize, usize, usize)> {
         let row_split_only = ring.is_flat() || regions.iter().all(|&r| ring.splits_rows_only(r));
-        let mut patches = Vec::with_capacity(regions.len());
+        let patches = &mut self.patches;
+        patches.clear();
         let mut len = 0usize;
         if row_split_only {
             for &region in regions {
@@ -199,7 +236,7 @@ impl Patches {
         // Bound overdraw independently of the padded byte count.
         let mut budget = 65_536;
         let mut count = 0;
-        for patch in &patches {
+        for patch in patches.iter() {
             count += patch.draw(frame, &mut self.bytes, &mut budget)?;
         }
         // Queue writes precede the entire encoder. Stage bytes separately so
@@ -247,7 +284,7 @@ impl Patches {
                 offset,
                 stride,
                 ..
-            } in patches
+            } in patches.drain(..)
             {
                 pieces.clear();
                 ring.map_rect(region, pieces);
@@ -284,7 +321,7 @@ impl Patches {
                 shift,
                 offset,
                 stride,
-            } in patches
+            } in patches.drain(..)
             {
                 encoder.copy_buffer_to_texture(
                     wgpu::TexelCopyBufferInfo {
@@ -343,6 +380,51 @@ fn patch_limits_overdraw_and_preserves_row_padding() {
         assert_eq!(row[..12], [0, 0, 0, 255].repeat(3));
         assert_eq!(row[12..], [17; 244]);
     }
+}
+
+#[test]
+fn rounded_bands_require_exact_coverage_and_white_under_translucency() {
+    use anyrender::{PaintScene, Scene};
+    use kurbo::RoundedRect;
+    use peniko::{Color, Fill};
+
+    let outer = Rect::new(0., 0., 32., 32.);
+    let shape = RoundedRect::from_rect(outer, 6.);
+    let draw = |region: Rect, depth: usize, background: Color| {
+        let mut scene = Scene::new();
+        scene.fill(Fill::NonZero, Affine::IDENTITY, background, None, &outer);
+        for _ in 0..depth {
+            scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &shape);
+        }
+        scene.fill(
+            Fill::NonZero,
+            Affine::IDENTITY,
+            Color::from_rgba8(0, 0, 0, 127),
+            None,
+            &shape,
+        );
+        for _ in 0..depth {
+            scene.pop_layer();
+        }
+        let frame = Frame::new(scene, outer);
+        let patch = Patch {
+            region,
+            shift: Vec2::ZERO,
+            offset: 0,
+            stride: 256,
+        };
+        let mut pixels = [255; 256];
+        let mut budget = 128;
+        patch.draw(&frame, &mut pixels, &mut budget)?;
+        Some(pixels)
+    };
+    let band = Rect::new(0., 8., 32., 9.);
+    let bytes = draw(band, 15, Color::WHITE).unwrap();
+    assert_eq!(bytes[..128], [128, 128, 128, 255].repeat(32));
+    assert_eq!(bytes[128..], [255; 128]);
+    assert!(draw(band, 16, Color::WHITE).is_none());
+    assert!(draw(band, 1, Color::BLACK).is_none());
+    assert!(draw(Rect::new(0., 0., 32., 1.), 1, Color::WHITE).is_none());
 }
 
 #[test]

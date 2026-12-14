@@ -14,7 +14,8 @@ fn device() -> DeviceHandle {
         None,
     ))
     .unwrap();
-    eprintln!("adapter {:?}", handle.adapter.get_info().name);
+    let info = handle.adapter.get_info();
+    eprintln!("adapter {:?} {:?}", info.name, info.backend);
     handle
 }
 
@@ -1599,6 +1600,61 @@ fn gpu_scroll_repair_matches_full_across_rows_replacements_and_deletions() {
                     j / 4 / 256,
                     local.stats
                 );
+            }
+        }
+    }
+}
+
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn gpu_rounded_scroll_bands_match_hybrid_and_fall_back_at_corners() {
+    use kurbo::Rect;
+    let d = device();
+    let mut local = Engine::new(&d, 256, 128);
+    let mut full = Engine::new(&d, 256, 128);
+    full.shadow = true;
+    let a = texture(&d, 256, 128);
+    let b = texture(&d, 256, 128);
+    for bg in [Color::WHITE, Color::from_rgb8(40, 90, 123)] {
+        local.invalidate();
+        for y in (0..=64).chain((0..64).rev()) {
+            let mut s = Scene::new();
+            s.fill(
+                Fill::NonZero,
+                Affine::IDENTITY,
+                bg,
+                None,
+                &Rect::new(0., 0., 256., 128.),
+            );
+            for row in 0..6 {
+                for col in 0..8 {
+                    let tx = Affine::translate((32. * col as f64, 32. * row as f64 - y as f64));
+                    let shape = RoundedRect::new(0., 0., 32., 32., 6.);
+                    let alpha = [0, 1, 31, 127, 128, 204, 254, 255][col];
+                    s.fill(
+                        Fill::NonZero,
+                        tx,
+                        Color::from_rgba8(9, 117, 243, alpha),
+                        None,
+                        &shape,
+                    );
+                }
+            }
+            let p = local.present(&d, &a, s.clone());
+            local.finish(p, true);
+            let p = full.present(&d, &b, s);
+            full.finish(p, true);
+            assert!(read(&d, &a) == read(&d, &b), "y={y} bg={bg:?}");
+            if (1..64).contains(&y) {
+                let band = (7..=25).contains(&(y % 32));
+                if band || (y % 32 == 3) {
+                    assert_eq!(
+                        local.stats.patch_bytes > 0,
+                        band && bg == Color::WHITE,
+                        "y={y} {:?}",
+                        local.stats
+                    );
+                }
             }
         }
     }
