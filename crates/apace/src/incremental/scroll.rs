@@ -29,6 +29,11 @@ impl ScrollScratch {
         std::mem::take(&mut self.output)
     }
 
+    pub(super) fn grouped_regions(&mut self, scroll: Scroll) -> Vec<Rect> {
+        scroll.add_exposed(&mut self.output);
+        std::mem::take(&mut self.output)
+    }
+
     pub(super) fn recycle_output(&mut self, mut output: Vec<Rect>) {
         output.clear();
         self.output = output;
@@ -728,6 +733,33 @@ fn original_bounds(command: &Cmd) -> Option<LocalBound> {
     }
 }
 
+// A replacement can have a different recording origin. Compare absolute
+// positions against motion established independently by a surviving list.
+fn translated_recolor(before: &[Cmd], after: &[Cmd], delta: Vec2) -> Option<usize> {
+    let mut changed = None;
+    for (index, (a, b)) in before.iter().zip(after).enumerate() {
+        let (Cmd::Fill(a), Cmd::Fill(b)) = (a, b) else {
+            return None;
+        };
+        let t = a.transform.translation();
+        if !matches!((&a.brush, &b.brush), (Paint::Solid(_), Paint::Solid(_)))
+            || a.fill != b.fill
+            || a.brush_transform != b.brush_transform
+            || a.shape != b.shape
+            || !exact(t.x)
+            || !exact(t.y)
+            || a.transform != Affine::translate(t)
+            || b.transform != Affine::translate(t + delta)
+        {
+            return None;
+        }
+        if a.brush != b.brush && changed.replace(index).is_some() {
+            return None;
+        }
+    }
+    changed
+}
+
 fn vertical_delta(prior: &Group, group: &Group) -> Option<Vec2> {
     let delta = group.delta - prior.delta;
     (delta.x == 0.
@@ -906,23 +938,24 @@ impl Scroll {
         {
             return None;
         }
-        // Reject replacements, reordering and stationary-only input before
-        // allocating scratch bounds or checking any paths.
         let mut moved_groups = 0;
-        for (prior, group) in old.groups.iter().zip(groups.iter()) {
-            if prior.start != group.start
-                || prior.end != group.end
-                || !prior.source.ptr_eq(&group.source)
-            {
+        let mut replacement = None;
+        let mut anchor = None;
+        for (index, (prior, group)) in old.groups.iter().zip(groups.iter()).enumerate() {
+            if prior.start != group.start || prior.end != group.end {
                 return None;
             }
-            if prior.delta != group.delta {
+            if !prior.source.ptr_eq(&group.source) {
+                if replacement.replace(index).is_some() {
+                    return None;
+                }
+            } else if prior.delta != group.delta {
                 moved_groups += 1;
+                anchor = Some(vertical_delta(prior, group)?);
             }
         }
-        if moved_groups == 0 {
-            return None;
-        }
+        let delta = anchor?;
+        let mut recolored = None;
         scratch.clear_bounded();
         let mut cursor = 0;
         let mut span_cursor = 0usize;
@@ -969,10 +1002,21 @@ impl Scroll {
         };
         for (index, group) in groups.iter_mut().enumerate() {
             let prior = &old.groups[index];
-            if group.delta == prior.delta {
+            if replacement == Some(index) {
+                let range = group.start..group.end;
+                recolored = Some(
+                    group.start
+                        + translated_recolor(
+                            &old.scene.commands[range.clone()],
+                            &input.commands[range],
+                            delta,
+                        )?,
+                );
+            } else if group.delta == prior.delta {
                 continue;
+            } else if group.delta - prior.delta != delta {
+                return None;
             }
-            let delta = vertical_delta(prior, group)?;
             gap(
                 cursor..group.start,
                 clips,
@@ -1097,6 +1141,13 @@ impl Scroll {
         }
         let scroll = Self::finish(motion, count, fixed, surface)?;
         bounds.extend_from_slice(&old.bounds[cursor..]);
+        if let Some(index) = recolored {
+            let region = bounds[index]?.intersect(scroll.port);
+            if region.area() + scroll.exposed.area() > scroll.port.area() * 0.4 {
+                return None;
+            }
+            merge(&mut scratch.output, region);
+        }
         // A rejected candidate must leave every visible bound and span intact.
         for (prior, group) in old.groups.iter_mut().zip(groups) {
             if group.scroll_bounds.is_empty() {
@@ -1251,7 +1302,7 @@ impl Scroll {
             delta,
             regions,
         )?;
-        merge(regions, scroll.exposed);
+        scroll.add_exposed(regions);
         let area = regions.iter().map(Rect::area).sum::<f64>();
         if area > port.area() * 0.4 {
             return None;
@@ -1551,12 +1602,26 @@ impl Scroll {
             delta,
             &mut scratch.output,
         )?;
-        merge(&mut scratch.output, scroll.exposed);
+        scroll.add_exposed(&mut scratch.output);
         let area = scratch.output.iter().map(Rect::area).sum::<f64>();
         if area > port.area() * 0.4 || area >= damage_pixels as f64 {
             return None;
         }
         Some((scroll, std::mem::take(&mut scratch.output)))
+    }
+
+    // The strip is repainted in full. Clip repairs to the copied overlap
+    // first: even one pixel of AA padding crossing the strip would otherwise
+    // expand a small edit to the full width of the scrollport.
+    fn add_exposed(self, regions: &mut Vec<Rect>) {
+        if !regions.is_empty() {
+            let copied = self.port.intersect(self.port + self.delta);
+            regions.retain_mut(|r| {
+                *r = r.intersect(copied);
+                !r.is_zero_area()
+            });
+        }
+        regions.push(self.exposed);
     }
 
     fn finish(
