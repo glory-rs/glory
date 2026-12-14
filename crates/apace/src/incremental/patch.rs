@@ -2,7 +2,7 @@
 //! content always goes through Hybrid, including when only one patch fails.
 use anyrender::Paint;
 use anyrender::recording::RenderCommand as Cmd;
-use kurbo::{Affine, BezPath, Rect, Shape};
+use kurbo::{Affine, BezPath, Rect};
 use wgpu_context::DeviceHandle;
 
 use super::damage::Frame;
@@ -69,11 +69,11 @@ fn rect(path: &BezPath, tx: Affine) -> Option<Rect> {
     if t.round() != t || t.x.abs().max(t.y.abs()) > 65536. || path.elements().len() > 5 {
         return None;
     }
-    let local = path.bounding_box();
+    let r = scroll::rectangle(path, tx)?;
+    let local = r - t;
     if local != local.expand() {
         return None;
     }
-    let r = scroll::rectangle(path, tx)?;
     (r.is_finite() && !r.is_zero_area()).then_some(r)
 }
 

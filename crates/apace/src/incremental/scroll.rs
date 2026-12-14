@@ -4,7 +4,7 @@ use anyrender::recording::RenderCommand as Cmd;
 use anyrender::{Paint, Scene};
 use kurbo::{Affine, Rect, Shape, Vec2};
 
-use super::damage::{Frame, merge};
+use super::damage::{Frame, merge, project_coverage};
 use super::record::Group;
 use super::wgpu;
 
@@ -16,15 +16,34 @@ pub(super) struct Scroll {
 }
 
 pub(super) fn rectangle(path: &kurbo::BezPath, tx: Affine) -> Option<Rect> {
-    let r = path.bounding_box();
+    if tx != Affine::translate(tx.translation()) {
+        return None;
+    }
     // Filling implicitly closes Apace's four-point rectangle.
-    let expected = r.to_path(0.1);
-    if (path != &expected && path.elements() != &expected.elements()[..4])
-        || tx != Affine::translate(tx.translation())
+    let (p0, p1, p2, p3) = match path.elements() {
+        [
+            kurbo::PathEl::MoveTo(p0),
+            kurbo::PathEl::LineTo(p1),
+            kurbo::PathEl::LineTo(p2),
+            kurbo::PathEl::LineTo(p3),
+        ]
+        | [
+            kurbo::PathEl::MoveTo(p0),
+            kurbo::PathEl::LineTo(p1),
+            kurbo::PathEl::LineTo(p2),
+            kurbo::PathEl::LineTo(p3),
+            kurbo::PathEl::ClosePath,
+        ] => (*p0, *p1, *p2, *p3),
+        _ => return None,
+    };
+    if p0.x > p2.x
+        || p0.y > p2.y
+        || p1 != kurbo::Point::new(p2.x, p0.y)
+        || p3 != kurbo::Point::new(p0.x, p2.y)
     {
         return None;
     }
-    let r = r + tx.translation();
+    let r = Rect::new(p0.x, p0.y, p2.x, p2.y) + tx.translation();
     (r == r.expand()).then_some(r)
 }
 
@@ -102,6 +121,9 @@ fn original_bounds(command: &Cmd) -> Option<Option<Rect>> {
     let Cmd::Fill(fill) = command else {
         return Some(None);
     };
+    if !fill.shape.is_finite() {
+        return None;
+    }
     let r = fill.shape.bounding_box();
     if ![r.x0, r.y0, r.x1, r.y1]
         .into_iter()
@@ -242,8 +264,7 @@ impl Scroll {
                 let after = match local {
                     Some(rect) => {
                         let Cmd::Fill(f) = command else { return None };
-                        let r = super::damage::pixel_bounds(*rect + f.transform.translation())
-                            .intersect(surface);
+                        let r = project_coverage(*rect, f.transform, surface)?;
                         Some(clip.map_or(r, |c| r.intersect(c)))
                     }
                     None => clip,
@@ -285,10 +306,10 @@ impl Scroll {
     // Use the freshly validated frame (including its new clip spans). Only
     // keep pixels justified by an ordered subsequence of translated lists.
     pub fn repair(
-        old: &Frame,
+        old: &mut Frame,
         new: &mut Frame,
         surface: Rect,
-        original_pixels: u64,
+        measure_damage: impl FnOnce(&Frame, &Frame) -> u64,
     ) -> Option<(Self, usize, Vec<Rect>)> {
         if !old.reusable || !new.reusable {
             return None;
@@ -317,25 +338,30 @@ impl Scroll {
         // Marker lists are capped at 64. Never match a prior list twice.
         // Between anchors, compare actual draws to localize a change within
         // a rebuilt row. No control commands may occur inside this run.
-        let mut remaining = old.groups.as_slice();
+        let mut old_cursor = 0usize;
         let mut prev = start;
         let mut next = start;
         let mut motion = None;
         let mut matched = 0;
         let mut count = 0;
         let mut regions = Vec::new();
-        for group in &new.groups {
-            let Some(index) = remaining
+        let mut moved_regions = Vec::new();
+        let mut enough_damage = false;
+        let mut reuse_pairs: Vec<(usize, usize)> = Vec::new();
+        for (new_idx, group) in new.groups.iter_mut().enumerate() {
+            let Some(rel) = old.groups[old_cursor..]
                 .iter()
                 .position(|g| g.source.ptr_eq(&group.source))
             else {
                 continue;
             };
-            let prior = &remaining[index];
-            if prior.end - prior.start != group.end - group.start {
+            let old_idx = old_cursor + rel;
+            let prior = &old.groups[old_idx];
+            let len = group.end - group.start;
+            if prior.end - prior.start != len {
                 return None;
             }
-            remaining = &remaining[index + 1..];
+            old_cursor = old_idx + 1;
             let delta = vertical_delta(prior, group)?;
             if motion.is_some_and(|d| d != delta) {
                 return None;
@@ -348,16 +374,46 @@ impl Scroll {
                 delta,
                 &mut regions,
             )?;
-            for (before, after) in a[prior.start..prior.end]
-                .iter()
-                .zip(&mut b[group.start..group.end])
-            {
-                if moved(before, after)? != delta {
-                    return None;
+            if prior.scroll_bounds.len() == len {
+                reuse_pairs.push((old_idx, new_idx));
+            } else {
+                for (before, after) in a[prior.start..prior.end]
+                    .iter()
+                    .zip(&mut b[group.start..group.end])
+                {
+                    if moved(before, after)? != delta {
+                        return None;
+                    }
+                }
+                if let Some(source) = group.source.upgrade()
+                    && let Some(cached) = source
+                        .commands
+                        .iter()
+                        .map(original_bounds)
+                        .collect::<Option<Vec<_>>>()
+                    && cached.len() == len
+                {
+                    group.scroll_bounds = cached;
                 }
             }
+            if !enough_damage {
+                for (before, after) in old.bounds[prior.start..prior.end]
+                    .iter()
+                    .zip(&new.bounds[group.start..group.end])
+                {
+                    if let (Some(r0), Some(r1)) = (*before, *after) {
+                        merge(&mut moved_regions, r0);
+                        merge(&mut moved_regions, r1);
+                    } else {
+                        enough_damage = true;
+                        break;
+                    }
+                }
+                enough_damage |=
+                    Self::worth_copying(moved_regions.iter().map(Rect::area).sum(), surface);
+            }
             matched += 1;
-            count += group.end - group.start;
+            count += len;
             prev = prior.end;
             next = group.end;
         }
@@ -372,8 +428,21 @@ impl Scroll {
         )?;
         merge(&mut regions, scroll.exposed);
         let area = regions.iter().map(Rect::area).sum::<f64>();
-        if area >= original_pixels as f64 || area > port.area() * 0.4 {
+        if area > port.area() * 0.4 {
             return None;
+        }
+        // A small set of anchors can still accompany large insertions or
+        // deletions. Measure those once, after all structural checks pass.
+        if !enough_damage {
+            let pixels = measure_damage(old, new) as f64;
+            if !Self::worth_copying(pixels, surface) || area >= pixels {
+                return None;
+            }
+        }
+        // Only move cached scroll_bounds after the repair candidate is accepted.
+        for (old_idx, new_idx) in reuse_pairs {
+            new.groups[new_idx].scroll_bounds =
+                std::mem::take(&mut old.groups[old_idx].scroll_bounds);
         }
         Some((scroll, matched, regions))
     }

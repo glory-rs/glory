@@ -1321,6 +1321,37 @@ fn repair_input(rows: &[Arc<Scene>], y: usize) -> record::Recording {
 }
 
 #[test]
+fn small_scroll_anchors_measure_damage_once_before_accepting_repair() {
+    use anyrender::recording::RenderCommand as Cmd;
+    use kurbo::Shape;
+
+    use super::damage::Frame;
+    use super::scroll::Scroll;
+    let surface = kurbo::Rect::new(0., 0., 256., 128.);
+    let mut rows = repair_rows();
+    for row in &mut rows {
+        for cmd in &mut Arc::make_mut(row).commands {
+            let Cmd::Fill(f) = cmd else { unreachable!() };
+            f.shape = kurbo::Rect::new(0., 0., 1., 1.).to_path(0.1);
+            f.transform = Affine::translate((50., 68.));
+        }
+    }
+    let frame = |y| {
+        let input = repair_input(&rows, y);
+        Frame::new_reusing(input.scene, input.groups, None, surface)
+    };
+    for pixels in [100, 32_768] {
+        let mut calls = 0;
+        let result = Scroll::repair(&mut frame(24), &mut frame(32), surface, |_, _| {
+            calls += 1;
+            pixels
+        });
+        assert_eq!(calls, 1);
+        assert_eq!(result.is_some(), pixels == 32_768);
+    }
+}
+
+#[test]
 fn repair_requires_ordered_motion_and_an_unchanged_clip_and_backdrop() {
     use anyrender::recording::RenderCommand as Cmd;
 
@@ -1333,8 +1364,12 @@ fn repair_requires_ordered_motion_and_an_unchanged_clip_and_backdrop() {
         f
     };
     let rows = repair_rows();
-    let old = frame(repair_input(&rows, 24));
-    let repair = |input| Scroll::repair(&old, &mut frame(input), surface, 32768);
+    let mut old = frame(repair_input(&rows, 24));
+    let mut repair = |input| {
+        Scroll::repair(&mut old, &mut frame(input), surface, |_, _| {
+            panic!("unexpected full diff")
+        })
+    };
     let (_, matched, regions) = repair(repair_input(&rows, 32)).unwrap();
     assert_eq!(matched, 4);
     assert_eq!(regions, [kurbo::Rect::new(32., 104., 224., 112.)]);
