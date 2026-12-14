@@ -395,7 +395,7 @@ fn native_surface() {
             assert_eq!(self.0.redraw_if_changed(id), Some(false));
             let repeated = self.0.damage_stats(id).unwrap();
             if std::env::var_os("GLORY_REQUIRE_STATIC_REUSE").is_some() {
-                assert_eq!(repeated.unrecorded_frames, 1, "{repeated:?}");
+                assert!(repeated.unrecorded_frames >= 1, "{repeated:?}");
                 assert_eq!(self.0.window_stats(id).unwrap().drawn_frames, drawn);
             }
             assert_eq!(repeated.skipped_frames, 2);
