@@ -395,7 +395,11 @@ fn native_surface() {
             assert_eq!(self.0.redraw_if_changed(id), Some(false));
             let repeated = self.0.damage_stats(id).unwrap();
             if std::env::var_os("GLORY_REQUIRE_STATIC_REUSE").is_some() {
-                assert!(repeated.unrecorded_frames >= 1, "{repeated:?}");
+                assert_eq!(
+                    repeated.unrecorded_frames,
+                    idle.unrecorded_frames + 1,
+                    "{repeated:?}"
+                );
                 assert_eq!(self.0.window_stats(id).unwrap().drawn_frames, drawn);
             }
             assert_eq!(repeated.skipped_frames, 2);
@@ -1552,6 +1556,42 @@ fn gpu_opaque_patches_match_hybrid_and_discard_partial_plans() {
                 engine.stats
             );
             assert!(read(&device, &a) == read(&device, &b), "edit step {i}");
+        }
+    }
+}
+
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn gpu_patch_probe_reuploads_overwritten_bytes_and_recovers_alternation() {
+    let d = device();
+    let mut engine = Engine::new(&d, 256, 128);
+    let mut full = Engine::new(&d, 256, 128);
+    full.shadow = true;
+    let a = texture(&d, 256, 128);
+    let b = texture(&d, 256, 128);
+    // Frame zero initializes history. Upload 32 is overwritten during bypass.
+    // Probe its old bytes first, then verify both slots hit on alternation.
+    for (i, shade) in (0..=64).chain([32, 65, 32, 65]).enumerate() {
+        let mut scene = Scene::new();
+        scene.fill(
+            Fill::NonZero,
+            Affine::IDENTITY,
+            Color::from_rgb8(shade, 10, 120),
+            None,
+            &kurbo::Rect::new(8., 8., 72., 48.),
+        );
+        let p = engine.present_texture(&d, a.texture(), scene.clone().into());
+        engine.finish(p, true);
+        assert_eq!(engine.stats.patch_bytes > 0, i > 0);
+        assert_eq!(
+            engine.stats.patch_upload_bytes > 0,
+            (1..=66).contains(&i),
+            "frame {i}"
+        );
+        if i > 64 {
+            let p = full.present(&d, &b, scene);
+            full.finish(p, true);
+            assert!(read(&d, &a) == read(&d, &b), "probe frame {i}");
         }
     }
 }
