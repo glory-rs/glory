@@ -1,6 +1,6 @@
 # Coordinated release versions
 
-Glory 0.12.0 uses Apace 0.5.0, Takia 0.16.1 and Wingy 0.31.3.
+Glory 0.13.0 uses Apace 0.6.0, Takia 0.17.0 and Wingy 0.32.0.
 Publish Glory before Sapid, after validating the exact published engine prerequisites.
 Use the five sibling source repositories. Exact dependency requirements prevent
 silently mixing these changes with older published packages.
@@ -12,7 +12,7 @@ and then use --locked. To explicitly refresh an existing resolution, run cargo u
 
 Dependencies were checked against crates.io on 2026-12-10 and updated to the
 latest versions compatible with Rust 1.99 and their shared public types.
-Apace 0.5.0 shares Stylo 0.23.0, AnyRender 0.14.0 and the corresponding
+Apace 0.6.0 shares Stylo 0.23.0, AnyRender 0.14.0 and the corresponding
 renderer and scene serialization versions with Glory. Fontique 0.12.0
 also stays aligned with Apace's text stack. Historical benchmark comparison
 dependencies remain on the versions they measure.
