@@ -482,6 +482,19 @@ The extra CPU storage scales with the number of moving commands. The new
 path uses the same two retained GPU textures and still projects bounds
 per command. It skips repeated path analysis and command equality checks.
 
+For cached fills, local coordinates are finite and bounded by 250,000.
+The fast projection accepts only a translation with both offsets at most
+500,000 in magnitude. These limits keep the sum within the general
+1,000,000 coordinate budget. Both paths use the same pixel margin and
+clipping. A fresh frame can fall back to general affine projection.
+
+Each engine keeps scratch storage for clip and backdrop checks, projected
+bounds, group matches and damage regions. Only a successful grouped move
+swaps projected bounds into history. A rejected candidate leaves the
+previous bounds intact. The encoder returns scroll regions for reuse after
+encoding. Invalidating history releases the scratch storage. Rebuilding
+groups or growing buffers can still allocate.
+
 When rows enter or leave the viewport or a list is rebuilt, construct a
 fresh frame with its own validated clip spans and bounds, reusing cached
 local `scroll_bounds` for unchanged immutable lists. Cached and fresh
@@ -532,6 +545,10 @@ full GPU redraw. The CPU interval covers damage analysis, scroll detection
 and preparation of history. The offscreen interval includes that work,
 GPU replay, texture transfers, submission and queue drain. It excludes
 DOM work, recording, display and verification readback.
+The benchmark also reports host time from planning completion through
+submission (`encode_submit_us`) and the subsequent blocking queue drain
+(`wait_us`). GPU execution may overlap submission. These wall-clock
+intervals do not measure individual GPU passes.
 
 Windows, GTX 1060 6 GB. Five Release runs alternating mode order each
 frame. Each mode has 10 warmups and 100 timed samples per run. Each

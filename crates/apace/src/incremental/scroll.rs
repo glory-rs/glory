@@ -13,15 +13,30 @@ pub(super) struct ScrollScratch {
     clips: Vec<Rect>,
     fixed: Vec<(Rect, bool)>,
     regions: Vec<Rect>,
+    output: Vec<Rect>,
     bounds: Vec<Option<Rect>>,
     reuse_pairs: Vec<(usize, usize)>,
 }
 
 impl ScrollScratch {
+    // The encoder borrows the damage list until submission. Keep it separate
+    // from the temporary regions used to estimate the cost of scrolling.
+    pub(super) fn exposed(&mut self, rect: Rect) -> Vec<Rect> {
+        self.output.clear();
+        self.output.push(rect);
+        std::mem::take(&mut self.output)
+    }
+
+    pub(super) fn recycle_output(&mut self, mut output: Vec<Rect>) {
+        output.clear();
+        self.output = output;
+    }
+
     fn clear_bounded(&mut self) {
         self.clips.clear();
         self.fixed.clear();
         self.regions.clear();
+        self.output.clear();
         self.bounds.clear();
         if self.bounds.capacity() > MAX_COMMANDS {
             self.bounds = Vec::new();
@@ -252,7 +267,7 @@ impl Scroll {
         let mut motion = None;
         let mut count = 0;
         let mut enough_damage = false;
-        scratch.bounds.reserve(old.bounds.len());
+        scratch.bounds.reserve_exact(old.bounds.len());
         let clips = &mut scratch.clips;
         let fixed = &mut scratch.fixed;
         let regions = &mut scratch.regions;
@@ -397,7 +412,7 @@ impl Scroll {
         let mut motion = None;
         let mut matched = 0;
         let mut count = 0;
-        let mut regions = Vec::new();
+        let regions = &mut scratch.output;
         let moved_regions = &mut scratch.regions;
         let mut enough_damage = false;
         let reuse_pairs = &mut scratch.reuse_pairs;
@@ -425,7 +440,7 @@ impl Scroll {
                 (&mut b[next..group.start], &new.bounds[next..group.start]),
                 port,
                 delta,
-                &mut regions,
+                regions,
             )?;
             if prior.scroll_bounds.len() == len {
                 reuse_pairs.push((old_idx, new_idx));
@@ -477,9 +492,9 @@ impl Scroll {
             (&mut b[next..next_end], &new.bounds[next..next_end]),
             port,
             delta,
-            &mut regions,
+            regions,
         )?;
-        merge(&mut regions, scroll.exposed);
+        merge(regions, scroll.exposed);
         let area = regions.iter().map(Rect::area).sum::<f64>();
         if area > port.area() * 0.4 {
             return None;
@@ -497,7 +512,7 @@ impl Scroll {
             new.groups[new_idx].scroll_bounds =
                 std::mem::take(&mut old.groups[old_idx].scroll_bounds);
         }
-        Some((scroll, matched, regions))
+        Some((scroll, matched, std::mem::take(regions)))
     }
 
     pub fn worth_copying(area: f64, surface: Rect) -> bool {

@@ -92,6 +92,7 @@ impl Engine {
     }
     pub fn invalidate(&mut self) {
         self.history = None;
+        self.scroll_scratch = ScrollScratch::default();
         self.recording = Default::default();
     }
     pub fn take_recording(&mut self) -> record::Recording {
@@ -236,7 +237,9 @@ impl Engine {
         } else {
             None
         };
-        let reused = reused.or_else(|| grouped.map(|(s, _)| (Damage::Regions(vec![s.exposed]), 0)));
+        let reused = reused.or_else(|| {
+            grouped.map(|(s, _)| (Damage::Regions(self.scroll_scratch.exposed(s.exposed)), 0))
+        });
         let mut repaired = None;
         let (mut frame, mut damage, skipped_comparisons) = if let Some((damage, count)) = reused {
             let mut frame = previous.take().expect("validated history");
@@ -288,7 +291,7 @@ impl Engine {
             previous.as_ref().and_then(|old| {
                 let scroll =
                     Scroll::detect_with(old, &mut frame, surface, &mut self.scroll_scratch)?;
-                damage = Damage::Regions(vec![scroll.exposed]);
+                damage = Damage::Regions(self.scroll_scratch.exposed(scroll.exposed));
                 Some(scroll)
             })
         } else {
@@ -423,6 +426,11 @@ impl Engine {
                 blitter.copy(&handle.device, &mut encoder, &view, target_view());
             }
             self.retained = Some(view);
+        }
+        if scroll.is_some()
+            && let Damage::Regions(output) = damage
+        {
+            self.scroll_scratch.recycle_output(output);
         }
         handle.queue.submit([encoder.finish()]);
         Pending(frame, stats)

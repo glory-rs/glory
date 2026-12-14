@@ -777,12 +777,25 @@ mod tests {
             (-500_000., 500_000.),
         ] {
             let tx = Affine::translate((dx, dy));
+            // Keep the reference independent of both translation fast paths.
+            let expected = pixel_bounds(tx.transform_rect_bbox(local)).intersect(SCREEN);
+            assert_eq!(project_coverage(local, tx, SCREEN), Some(expected));
             assert_eq!(
                 project_translated_coverage(local, tx, SCREEN),
-                project_coverage(local, tx, SCREEN),
-                "translation ({dx}, {dy})"
+                Some(expected)
             );
         }
+        for x in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, 999_952.] {
+            assert_eq!(
+                project_coverage(local, Affine::translate((x, 0.)), SCREEN),
+                None
+            );
+        }
+        let scaled = Affine::scale(2.);
+        assert_eq!(
+            project_coverage(local, scaled, SCREEN),
+            Some(pixel_bounds(scaled.transform_rect_bbox(local)).intersect(SCREEN))
+        );
         for bad in [
             Affine::translate((500_001., 0.)),
             Affine::translate((0., -500_001.)),
