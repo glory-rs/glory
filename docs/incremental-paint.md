@@ -478,6 +478,9 @@ submitted list can prove that only its placement changed. All moving lists
 must translate by the same nonzero integer vertical distance inside the
 same rectangular scrollport. Verify every gap between moving ranges,
 including stationary backgrounds, overlays and the enclosing clip stack.
+Walk clip spans once in paint order across gaps and moving groups. Keep
+the exact scrollport separate from clip coverage expanded for antialiasing.
+Each moving group must restore the clip depth it inherited.
 The ordinary minimum coverage, overlap and moving command count still apply.
 
 On the first qualifying move, cache each solid fill's local path bounds.
@@ -506,7 +509,8 @@ When rows enter or leave the viewport or a list is rebuilt, construct a
 fresh frame with its own validated clip spans and bounds, reusing cached
 local `scroll_bounds` for unchanged immutable lists. Cached and fresh
 bounds use the same finite-coordinate and precision checks. A failed
-cache match discards speculative bounds and element counts together.
+cache match restores the clip stack and discards speculative spans, bounds
+and element counts together.
 Try `Scroll::repair` once before a full comparison. Align the old and new
 lists in paint order by their weak identities, reuse validated `scroll_bounds`
 on previously verified lists, and fall back to a command-by-command

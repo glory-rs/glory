@@ -297,16 +297,6 @@ impl Frame {
         }
     }
 
-    // The innermost enclosing span already includes ancestor clipping
-    // and the antialiasing margin. None means an unbounded glyph run.
-    pub(super) fn enclosing_clip(&self, index: usize) -> Option<Rect> {
-        self.spans
-            .iter()
-            .rev()
-            .find(|s| s.start < index && index < s.end)
-            .map(|s| s.coverage)
-    }
-
     #[cfg(test)]
     pub fn disable_clip_skips(&mut self) {
         self.spans.clear();

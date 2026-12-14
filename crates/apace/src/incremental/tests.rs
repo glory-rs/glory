@@ -1836,6 +1836,56 @@ fn gpu_partial_fractional_curves_and_gradients_match_full_hybrid() {
 }
 
 #[test]
+#[ignore = "requires a GPU adapter"]
+fn gpu_disjoint_partial_passes_restore_nested_clip_and_translucent_edges() {
+    use kurbo::{BezPath, Rect, Shape};
+    let d = device();
+    let mut local = Engine::new(&d, 256, 128);
+    let mut full = Engine::new(&d, 256, 128);
+    full.shadow = true;
+    let a = texture(&d, 256, 128);
+    let b = texture(&d, 256, 128);
+    for step in 0..6 {
+        let mut scene = Scene::new();
+        for x in [10., 152.] {
+            let tx = Affine::translate((x, 24.));
+            scene.push_clip_layer(Fill::NonZero, tx, &Rect::new(0., 0., 90., 70.));
+            let mut ring = BezPath::new();
+            for r in [Rect::new(0., 0., 88., 68.), Rect::new(22., 20., 48., 52.)] {
+                ring.extend(r.path_elements(0.1));
+            }
+            scene.push_clip_layer(Fill::EvenOdd, tx, &ring);
+            scene.fill(
+                Fill::NonZero,
+                tx,
+                Color::from_rgba8(80, 50, 210, 155),
+                None,
+                &Rect::new(0., 0., 88., 68.),
+            );
+            scene.fill(
+                Fill::EvenOdd,
+                tx.then_translate((step as f64 * 3., 0.).into()),
+                Color::from_rgba8(180, 120, 60, 166),
+                None,
+                &RoundedRect::new(-2.25, 3.25, 58.75, 65.5, 5.5),
+            );
+            scene.pop_layer();
+            scene.pop_layer();
+        }
+        let p = full.present(&d, &b, scene.clone());
+        full.finish(p, true);
+        let p = local.present(&d, &a, scene);
+        local.finish(p, true);
+        if step > 0 {
+            assert_eq!(local.stats.regions, 2);
+            assert_eq!(local.stats.patch_bytes, 0);
+            assert_eq!(local.stats.partial_frames, step as u64);
+        }
+        assert!(read(&d, &a) == read(&d, &b), "nested clips at step {step}");
+    }
+}
+
+#[test]
 fn clipped_group_scroll_updates_spans_preserves_rejections_and_repairs_boundaries() {
     use kurbo::{Rect, Vec2};
 
@@ -1851,6 +1901,7 @@ fn clipped_group_scroll_updates_spans_preserves_rejections_and_repairs_boundarie
                 let tx = Affine::translate((32. + 96. * col as f64, 16. + 28. * row as f64));
                 let clip = RoundedRect::new(0., 0., 88., 24., 5.);
                 s.push_clip_layer(Fill::NonZero, tx, &clip);
+                s.push_clip_layer(Fill::EvenOdd, tx, &Rect::new(2., 1., 85., 23.));
                 s.fill(
                     Fill::NonZero,
                     tx,
@@ -1858,6 +1909,7 @@ fn clipped_group_scroll_updates_spans_preserves_rejections_and_repairs_boundarie
                     None,
                     &Rect::new(0., 0., 88., 24.),
                 );
+                s.pop_layer();
                 s.pop_layer();
             }
             Arc::new(s)
@@ -1973,16 +2025,19 @@ fn clipped_group_scroll_updates_spans_preserves_rejections_and_repairs_boundarie
     // Corrupt a cached Pop into Fill to exercise mid-group clip-span rollback.
     let mut corrupted = Frame::new_reusing(prior.scene.clone(), Vec::new(), None, surface);
     let mut g = Group::new(prior.groups[0].start, &rows[0], prior.groups[0].delta);
-    g.scroll_bounds = vec![
-        LocalBound::Clip(Rect::new(0., 0., 88., 24.)),
-        LocalBound::Fill(Rect::new(0., 0., 88., 24.)),
-        LocalBound::Fill(Rect::new(0., 0., 88., 24.)),
-    ];
+    // Preserve the length and corrupt the last pop after one complete
+    // sibling span and one open span. A short cache bypasses replay entirely.
+    g.scroll_bounds = prior.groups[0].scroll_bounds.clone();
+    assert_eq!(g.scroll_bounds.len(), g.end - g.start);
+    let last = g.scroll_bounds.last_mut().unwrap();
+    assert_eq!(*last, LocalBound::Pop);
+    *last = LocalBound::Fill(Rect::new(0., 0., 88., 24.));
     corrupted.groups.push(g);
     let check = build(&rows, 3, true);
     let recovered =
         Frame::new_reusing(check.scene.clone(), check.groups, Some(&corrupted), surface);
     let reference = Frame::new(check.scene, surface);
+    assert!(recovered.reusable);
     assert_eq!(recovered.bounds, reference.bounds);
     assert_eq!(recovered.spans, reference.spans);
 

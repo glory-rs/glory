@@ -205,6 +205,40 @@ fn slice_moved(before: &[Cmd], after: &mut [Cmd], expected: Option<Vec2>) -> Opt
     (depth == 0).then_some(motion?)
 }
 
+// Each matched unit consumes the same command count in both streams.
+fn vertical_prefix(before: &[Cmd], after: &mut [Cmd]) -> Option<(Vec2, usize)> {
+    let mut count = 0;
+    let mut motion = None;
+    while let (Some(lb), Some(la)) = (unit_len(&before[count..]), unit_len(&after[count..])) {
+        if lb != la {
+            break;
+        }
+        let Some(delta) = slice_moved(
+            &before[count..count + lb],
+            &mut after[count..count + la],
+            motion,
+        ) else {
+            break;
+        };
+        if delta.x != 0. {
+            break;
+        }
+        motion = Some(delta);
+        count += lb;
+    }
+    Some((motion?, count))
+}
+
+// Only the leading unmatched units and the gap between matched runs need repair.
+struct Alignment {
+    delta: Vec2,
+    old_lead: usize,
+    new_lead: usize,
+    old_gap: std::ops::Range<usize>,
+    new_gap: std::ops::Range<usize>,
+    count: usize,
+}
+
 fn unit_damage_rect(cmds: &[Cmd], bounds: &[Option<Rect>], port: Rect) -> Option<Rect> {
     if cmds.len() == 1 {
         let Cmd::Fill(f) = &cmds[0] else {
@@ -500,34 +534,55 @@ impl Scroll {
         let bounds = &mut scratch.bounds;
         let group_clips = &mut scratch.group_clips;
         let span_updates = &mut scratch.span_updates;
-        let mut gap =
-            |range: std::ops::Range<usize>, clips: &mut Vec<Rect>, allow_backdrop: bool| {
-                for i in range {
-                    let cmd = &input.commands[i];
-                    if *cmd != old.scene.commands[i] {
-                        return None;
-                    }
-                    stationary(cmd, old.bounds[i], clips, fixed, allow_backdrop)?;
+        // Follow stationary clip spans in paint order as well. A reverse
+        // search per group would rescan every later row's nested clips.
+        let mut gap = |range: std::ops::Range<usize>,
+                       clips: &mut Vec<Rect>,
+                       coverage_stack: &mut Vec<Rect>,
+                       span_cursor: &mut usize,
+                       allow_backdrop: bool| {
+            for i in range {
+                let cmd = &input.commands[i];
+                if *cmd != old.scene.commands[i] {
+                    return None;
                 }
-                Some(())
-            };
+                stationary(cmd, old.bounds[i], clips, fixed, allow_backdrop)?;
+                match cmd {
+                    Cmd::PushClipLayer(_) => {
+                        let span = old.spans.get(*span_cursor)?;
+                        if span.start != i {
+                            return None;
+                        }
+                        coverage_stack.push(span.coverage);
+                        *span_cursor += 1;
+                    }
+                    Cmd::PopLayer => {
+                        coverage_stack.pop()?;
+                    }
+                    _ => {}
+                }
+            }
+            Some(())
+        };
         for (index, group) in groups.iter_mut().enumerate() {
             let prior = &old.groups[index];
             if group.delta == prior.delta {
                 continue;
             }
             let delta = vertical_delta(prior, group)?;
-            gap(cursor..group.start, clips, motion.is_none())?;
+            gap(
+                cursor..group.start,
+                clips,
+                group_clips,
+                &mut span_cursor,
+                motion.is_none(),
+            )?;
             let port = *clips.last()?;
             if motion.is_some_and(|m| m != (port, delta)) {
                 return None;
             }
             motion = Some((port, delta));
-            let outer_clip = old.enclosing_clip(group.start);
-            group_clips.clear();
-            while span_cursor < old.spans.len() && old.spans[span_cursor].start < group.start {
-                span_cursor += 1;
-            }
+            let outer_depth = group_clips.len();
             let local_bounds = if prior.scroll_bounds.is_empty() {
                 let source = group.source.upgrade()?;
                 let mut clip_depth = 0usize;
@@ -562,7 +617,7 @@ impl Scroll {
                 .enumerate()
             {
                 let cmd_idx = group.start + offset;
-                let active_clip = group_clips.last().copied().or(outer_clip);
+                let active_clip = group_clips.last().copied();
                 let after = match *local {
                     LocalBound::Fill(rect) => {
                         let Cmd::Fill(f) = command else { return None };
@@ -594,7 +649,7 @@ impl Scroll {
                         None
                     }
                     LocalBound::Pop => {
-                        if !matches!(command, Cmd::PopLayer) {
+                        if group_clips.len() <= outer_depth || !matches!(command, Cmd::PopLayer) {
                             return None;
                         }
                         group_clips.pop()?;
@@ -617,7 +672,7 @@ impl Scroll {
                 };
                 bounds.push(after);
             }
-            if !group_clips.is_empty() {
+            if group_clips.len() != outer_depth {
                 return None;
             }
             cursor = group.end;
@@ -627,8 +682,14 @@ impl Scroll {
             enough_damage |= Self::worth_copying(regions.iter().map(Rect::area).sum(), surface);
         }
         let motion = motion?;
-        gap(cursor..input.commands.len(), clips, false)?;
-        if !enough_damage {
+        gap(
+            cursor..input.commands.len(),
+            clips,
+            group_clips,
+            &mut span_cursor,
+            false,
+        )?;
+        if !enough_damage || !group_clips.is_empty() || span_cursor != old.spans.len() {
             return None;
         }
         let scroll = Self::finish(motion, count, fixed, surface)?;
@@ -963,31 +1024,9 @@ impl Scroll {
         if scratch.clips.len() != 1 {
             return None;
         }
-        let mut p_b = start;
-        let mut p_a = start;
-        let mut p_motion = None;
-        let mut p_count = 0usize;
-        while p_b < end_a && p_a < end_b {
-            let Some(ub) = unit_len(&a[p_b..end_a]) else {
-                break;
-            };
-            let Some(ua) = unit_len(&b[p_a..end_b]) else {
-                break;
-            };
-            if ub != ua {
-                break;
-            }
-            let Some(d) = slice_moved(&a[p_b..p_b + ub], &mut b[p_a..p_a + ua], p_motion) else {
-                break;
-            };
-            if d.x != 0. || d.y == 0. {
-                break;
-            }
-            p_motion = Some(d);
-            p_count += ub;
-            p_b += ub;
-            p_a += ua;
-        }
+        let prefix = vertical_prefix(&a[start..end_a], &mut b[start..end_b]);
+        let p_count = prefix.map_or(0, |(_, count)| count);
+        let p_end = start + p_count;
         let mut s_b = end_a;
         let mut s_a = end_b;
         let mut s_motion = None;
@@ -1016,131 +1055,95 @@ impl Scroll {
         // Uniform row backgrounds at a culled top edge can alias across one
         // row pitch on their first command before their text diverges. Select
         // the dominant motion instead of letting a 1-command alias win.
-        let mut best = match (p_motion, s_motion) {
-            (Some(dp), Some(ds)) if dp == ds => {
-                let mut sb = end_a;
-                let mut sa = end_b;
-                let mut sc = 0usize;
-                while sb > p_b && sa > p_a {
-                    let Some(ub) = tail_unit_len(&a[p_b..sb]) else {
-                        break;
-                    };
-                    let Some(ua) = tail_unit_len(&b[p_a..sa]) else {
-                        break;
-                    };
-                    if ub != ua
-                        || slice_moved(&a[sb - ub..sb], &mut b[sa - ua..sa], Some(dp)) != Some(dp)
-                    {
-                        break;
-                    }
-                    sc += ub;
-                    sb -= ub;
-                    sa -= ua;
-                }
-                Some((dp, start, start, p_b, sb, p_a, sa, p_count + sc))
+        let mut best = match (prefix, s_motion) {
+            (Some((dp, _)), Some(ds)) if dp == ds => {
+                // Both scans stop on unit boundaries and each matched pair
+                // has equal length. Trim overlap on the shorter side once.
+                let suffix = s_count.min(end_a.min(end_b) - p_end);
+                Some(Alignment {
+                    delta: dp,
+                    old_lead: start,
+                    new_lead: start,
+                    old_gap: p_end..end_a - suffix,
+                    new_gap: p_end..end_b - suffix,
+                    count: p_count + suffix,
+                })
             }
-            (Some(dp), _) if p_count >= s_count => {
-                Some((dp, start, start, p_b, end_a, p_a, end_b, p_count))
-            }
-            (_, Some(ds)) => Some((ds, start, start, start, s_b, start, s_a, s_count)),
+            (Some((dp, _)), _) if p_count >= s_count => Some(Alignment {
+                delta: dp,
+                old_lead: start,
+                new_lead: start,
+                old_gap: p_end..end_a,
+                new_gap: p_end..end_b,
+                count: p_count,
+            }),
+            (_, Some(ds)) => Some(Alignment {
+                delta: ds,
+                old_lead: start,
+                new_lead: start,
+                old_gap: start..s_b,
+                new_gap: start..s_a,
+                count: s_count,
+            }),
             _ => None,
         };
-        // When port height is an exact multiple of row pitch, a top row can
-        // leave on the exact same frame a bottom row enters, so neither edge
-        // starts aligned. Probe up to 4 leading units on each side to anchor
-        // the shifted interior run.
-        if best.is_none_or(|x| x.7 < 4) {
-            let mut off_b = start;
-            for _ in 0..4 {
-                let Some(step) = (off_b < end_a)
-                    .then(|| unit_len(&a[off_b..end_a]))
-                    .flatten()
-                else {
-                    break;
-                };
-                off_b += step;
-                let mut cb = off_b;
-                let mut ca = start;
-                let mut cm = None;
-                let mut cc = 0usize;
-                while cb < end_a && ca < end_b {
-                    let (Some(ub), Some(ua)) = (unit_len(&a[cb..end_a]), unit_len(&b[ca..end_b]))
-                    else {
+        // When rows enter and leave together, neither edge may be aligned.
+        // Probe up to four whole units on either side of the leading edge.
+        if best.as_ref().is_none_or(|x| x.count < 4) {
+            for skip_old in [true, false] {
+                let mut offset = start;
+                for _ in 0..4 {
+                    let remaining = if skip_old {
+                        &a[offset..end_a]
+                    } else {
+                        &b[offset..end_b]
+                    };
+                    let Some(step) = unit_len(remaining) else {
                         break;
                     };
-                    if ub != ua {
-                        break;
-                    }
-                    let Some(d) = slice_moved(&a[cb..cb + ub], &mut b[ca..ca + ua], cm) else {
-                        break;
+                    offset += step;
+                    let (old_lead, new_lead) = if skip_old {
+                        (offset, start)
+                    } else {
+                        (start, offset)
                     };
-                    if d.x != 0. || d.y == 0. {
-                        break;
+                    if let Some((delta, count)) =
+                        vertical_prefix(&a[old_lead..end_a], &mut b[new_lead..end_b])
+                        && best.as_ref().is_none_or(|x| count > x.count)
+                    {
+                        best = Some(Alignment {
+                            delta,
+                            old_lead,
+                            new_lead,
+                            old_gap: old_lead + count..end_a,
+                            new_gap: new_lead + count..end_b,
+                            count,
+                        });
                     }
-                    cm = Some(d);
-                    cc += ub;
-                    cb += ub;
-                    ca += ua;
-                }
-                if let Some(d) = cm
-                    && best.is_none_or(|x| cc > x.7)
-                {
-                    best = Some((d, off_b, start, cb, end_a, ca, end_b, cc));
-                }
-            }
-            let mut off_a = start;
-            for _ in 0..4 {
-                let Some(step) = (off_a < end_b)
-                    .then(|| unit_len(&b[off_a..end_b]))
-                    .flatten()
-                else {
-                    break;
-                };
-                off_a += step;
-                let mut cb = start;
-                let mut ca = off_a;
-                let mut cm = None;
-                let mut cc = 0usize;
-                while cb < end_a && ca < end_b {
-                    let (Some(ub), Some(ua)) = (unit_len(&a[cb..end_a]), unit_len(&b[ca..end_b]))
-                    else {
-                        break;
-                    };
-                    if ub != ua {
-                        break;
-                    }
-                    let Some(d) = slice_moved(&a[cb..cb + ub], &mut b[ca..ca + ua], cm) else {
-                        break;
-                    };
-                    if d.x != 0. || d.y == 0. {
-                        break;
-                    }
-                    cm = Some(d);
-                    cc += ub;
-                    cb += ub;
-                    ca += ua;
-                }
-                if let Some(d) = cm
-                    && best.is_none_or(|x| cc > x.7)
-                {
-                    best = Some((d, start, off_a, cb, end_a, ca, end_b, cc));
                 }
             }
         }
-        let (delta, lead_b, lead_a, b_start, b_end, a_start, a_end, count) = best?;
+        let Alignment {
+            delta,
+            old_lead,
+            new_lead,
+            old_gap,
+            new_gap,
+            count,
+        } = best?;
         let scroll = Self::finish((port, delta), count, &scratch.fixed, surface)?;
-        if lead_b > start || lead_a > start {
+        if old_lead > start || new_lead > start {
             repair_gap(
-                (&a[start..lead_b], &old.bounds[start..lead_b]),
-                (&mut b[start..lead_a], &new.bounds[start..lead_a]),
+                (&a[start..old_lead], &old.bounds[start..old_lead]),
+                (&mut b[start..new_lead], &new.bounds[start..new_lead]),
                 port,
                 delta,
                 &mut scratch.output,
             )?;
         }
         repair_gap(
-            (&a[b_start..b_end], &old.bounds[b_start..b_end]),
-            (&mut b[a_start..a_end], &new.bounds[a_start..a_end]),
+            (&a[old_gap.clone()], &old.bounds[old_gap]),
+            (&mut b[new_gap.clone()], &new.bounds[new_gap]),
             port,
             delta,
             &mut scratch.output,
