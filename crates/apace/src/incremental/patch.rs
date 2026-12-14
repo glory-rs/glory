@@ -9,6 +9,44 @@ use super::damage::Frame;
 use super::{FORMAT, scroll, wgpu};
 
 const CAP: usize = 64 * 1024;
+// Skip full-buffer comparisons after sustained misses on unique payloads,
+// probing periodically so repetitive workloads recover cache hits.
+const BYPASS_MISSES: u8 = 32;
+const PROBE_INTERVAL: u8 = 32;
+// Allow three probe frames so both single and two-slot alternating payloads
+// can populate and hit before re-entering bypass.
+const PROBE_WINDOW: u8 = 3;
+
+#[derive(Default)]
+struct UploadPolicy {
+    misses: u8,
+    bypass: u8,
+}
+
+impl UploadPolicy {
+    fn should_probe(&mut self) -> bool {
+        if self.bypass > 0 {
+            self.bypass -= 1;
+            return false;
+        }
+        if self.misses >= BYPASS_MISSES {
+            self.misses = BYPASS_MISSES - PROBE_WINDOW;
+        }
+        true
+    }
+
+    fn record(&mut self, hit: bool) {
+        if hit {
+            self.misses = 0;
+            self.bypass = 0;
+        } else if self.misses + 1 >= BYPASS_MISSES {
+            self.misses = BYPASS_MISSES;
+            self.bypass = PROBE_INTERVAL;
+        } else {
+            self.misses += 1;
+        }
+    }
+}
 
 #[derive(Default)]
 pub(super) struct Patches {
@@ -16,6 +54,7 @@ pub(super) struct Patches {
     // Two entries cover alternating colors. The GPU only reads these
     // buffers, and queue writes are ordered after earlier submissions.
     uploads: [Option<Upload>; 2],
+    policy: UploadPolicy,
 }
 
 struct Upload {
@@ -136,12 +175,21 @@ impl Patches {
         // the texture updates execute AFTER any scroll copy in that encoder.
         // Compare all padded bytes. Offsets, strides and destinations
         // come from this frame even if the source data is identical.
-        let hit = self
-            .uploads
-            .iter()
-            .position(|slot| slot.as_ref().is_some_and(|entry| entry.bytes == self.bytes));
-        let index = hit.unwrap_or(1);
-        self.uploads.swap(0, index);
+        let probe = self.policy.should_probe();
+        let hit = if probe {
+            let hit = self
+                .uploads
+                .iter()
+                .position(|slot| slot.as_ref().is_some_and(|entry| entry.bytes == self.bytes));
+            self.policy.record(hit.is_some());
+            hit
+        } else {
+            None
+        };
+        if probe {
+            let index = hit.unwrap_or(1);
+            self.uploads.swap(0, index);
+        }
         let entry = self.uploads[0].get_or_insert_with(|| Upload {
             bytes: Vec::new(),
             buffer: handle.device.create_buffer(&wgpu::BufferDescriptor {
@@ -153,7 +201,13 @@ impl Patches {
         });
         if hit.is_none() {
             handle.queue.write_buffer(&entry.buffer, 0, &self.bytes);
-            std::mem::swap(&mut entry.bytes, &mut self.bytes);
+            if probe {
+                std::mem::swap(&mut entry.bytes, &mut self.bytes);
+            } else {
+                // Keep CPU mirror empty while bypassed so stale bytes never
+                // match the overwritten GPU buffer on a later probe.
+                entry.bytes.clear();
+            }
         }
         let buffer = &entry.buffer;
         for Patch {
@@ -217,4 +271,35 @@ fn patch_limits_overdraw_and_preserves_row_padding() {
         assert_eq!(row[..12], [0, 0, 0, 255].repeat(3));
         assert_eq!(row[12..], [17; 244]);
     }
+}
+
+#[test]
+fn upload_policy_bypasses_unique_streams_and_recovers_on_repeats() {
+    let mut policy = UploadPolicy::default();
+    for _ in 0..BYPASS_MISSES {
+        assert!(policy.should_probe());
+        policy.record(false);
+    }
+    for _ in 0..PROBE_INTERVAL {
+        assert!(!policy.should_probe());
+    }
+    // Unique payloads across the probe window re-enter bypass.
+    for _ in 0..PROBE_WINDOW {
+        assert!(policy.should_probe());
+        policy.record(false);
+    }
+    assert!(!policy.should_probe());
+    for _ in 1..PROBE_INTERVAL {
+        assert!(!policy.should_probe());
+    }
+    // Two alternating payloads miss twice to repopulate, then hit and recover.
+    assert!(policy.should_probe());
+    policy.record(false);
+    assert!(policy.should_probe());
+    policy.record(false);
+    assert!(policy.should_probe());
+    policy.record(true);
+    assert!(policy.should_probe());
+    assert_eq!(policy.misses, 0);
+    assert_eq!(policy.bypass, 0);
 }

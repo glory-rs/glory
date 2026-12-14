@@ -31,7 +31,8 @@ require the same image again even when the document has no changes.
 The conditional path always polls and resolves. With Apace's
 `redraw_with_reuse`, consecutive ticks can skip recording when a resolved
 static document has unchanged paint inputs and the renderer still holds
-reusable submitted history. The first tick after a native draw records again.
+reusable submitted history. Newer Apace builds also prime the paint stamp
+during ordinary native redraws so the first subsequent tick can skip recording.
 Older engines and uncertain inputs use the command comparison path. This
 compares immutable groups by identity and position and checks remaining
 commands individually before acquiring a surface. Dynamic textures, missing
@@ -115,7 +116,10 @@ per frame. Keep the last two distinct padded payloads per surface in
 lazily allocated 64 KiB GPU buffers with corresponding CPU bytes. Compare
 the entire byte slice before reusing a buffer. On a miss, queue a write
 to the least recently used slot and rotate the CPU scratch vector into
-that slot. Buffer reuse is independent of history texture validity. Each
+that slot. After 32 consecutive misses, bypass full-buffer comparisons for
+32 frames (clearing the overwritten slot's CPU mirror) and probe a 3-frame
+window periodically so repetitive workloads recover hits. Buffer reuse is
+independent of history texture validity. Each
 copy uses the current region, row pitch and offset. Encode
 buffer-to-texture copies after any history movement and before final
 output so that scrolling cannot overwrite repairs. Full redraws and
