@@ -329,10 +329,10 @@ impl Frame {
         });
     }
 
-    pub(super) fn try_visit_region(
-        &self,
+    pub(super) fn try_visit_region<'a>(
+        &'a self,
         region: Rect,
-        mut draw: impl FnMut(&Cmd) -> Option<()>,
+        mut draw: impl FnMut(&'a Cmd) -> Option<()>,
     ) -> Option<()> {
         debug_assert!(self.reusable);
         let mut i = 0;

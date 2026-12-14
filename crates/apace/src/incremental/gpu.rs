@@ -266,7 +266,7 @@ impl Engine {
             spare: None,
             ring: Ring::default(),
             isolate_ring_draws: adapter.vendor == 0x8086
-                && adapter.backend == wgpu::Backend::Vulkan,
+                && matches!(adapter.backend, wgpu::Backend::Vulkan | wgpu::Backend::Dx12),
             ring_pieces: Vec::new(),
             encode_pieces: Vec::new(),
             clip_stack: Vec::new(),
@@ -645,7 +645,7 @@ impl Engine {
             stats.patch_upload_bytes = uploaded;
         } else if regions.is_none_or(|r| !r.is_empty()) {
             let partial = regions.is_some();
-            // On Intel Vulkan, in-place Hybrid repairs intermittently changed
+            // On Intel Vulkan and DX12, in-place Hybrid repairs sometimes changed
             // pixels just outside a wrapped strip. Stage the draw in logical
             // coordinates and commit only the damaged texels to history.
             let staging = (self.isolate_ring_draws && !ring.is_flat())

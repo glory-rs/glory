@@ -111,9 +111,14 @@ adapter. On those versions use the regular CSS path.
 
 On a retained partial frame, try to build all dirty regions in CPU memory
 before scheduling any upload. Start with the same opaque white base and
-visit the same intersecting commands in paint order. Accept only opaque
-solid rectangles and rectangular clips with integer coordinates and
-integer translation. Stop at the first unsupported operation. Any failure
+visit the same intersecting commands in paint order. Use integer-aligned
+rectangles and clips, including straight bands of rounded boxes when no
+curved edge touches the repair. A translucent solid fill is eligible only
+when every pixel it covers is still white. Hybrid packs premultiplied
+RGBA8, so each output channel then equals the packed color channel plus
+255 minus the packed alpha. This avoids a blend rounding decision. On
+Intel Vulkan and DX12 these strips bypass the Hybrid staging texture as well.
+Stop at the first unsupported operation. Any failure
 discards the entire plan and sends the damage through Hybrid.
 
 Limit the combined upload to 64 KiB including 256-byte row alignment,
@@ -167,7 +172,7 @@ destination without `COPY_DST`, lazily allocates the spare retained texture to
 unwrap or translate history (`Scroll::copy`) before continuing. After a
 horizontal scroll, edits that introduce curves, glyphs or other draws that
 require their original x coordinates also unwrap history before replay.
-On Intel Vulkan, in-place Hybrid draws occasionally changed pixels next to
+On Intel Vulkan and DX12, in-place Hybrid draws occasionally changed pixels next to
 a wrapped repair strip. While the ring has a nonzero offset, draw Hybrid
 repairs into the spare texture in logical coordinates and copy only the
 damaged pixels back to the ring. Buffer uploads still go directly to the
@@ -196,7 +201,7 @@ reused and failed frames. Other fields describe the last successful frame.
 `blit_pixels` counts the final copy. It is zero on direct frames.
 `history_copy_pixels` measures migration of previously retained pixels on
 the last frame. It excludes copies of freshly drawn repairs, which cost
-an extra `damage_pixels` transfer on the Intel Vulkan staging path.
+an extra `damage_pixels` transfer on the Intel Vulkan and DX12 staging path.
 `scroll_frames`, `texture_copies` and `direct_frames` count
 successful scroll reuse, native final copies and direct draws respectively.
 `patch_bytes` counts padded patch bytes used on the last successful frame.
