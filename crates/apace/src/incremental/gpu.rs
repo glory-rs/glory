@@ -7,7 +7,7 @@ use vello_gpu::{RenderSize, Renderer, Resources, TargetInit};
 use wgpu_context::DeviceHandle;
 
 use super::damage::{Damage, Frame};
-use super::scroll::Scroll;
+use super::scroll::{Scroll, ScrollScratch};
 use super::{DamageStats, FORMAT, record, wgpu};
 
 pub(super) struct Engine {
@@ -22,6 +22,7 @@ pub(super) struct Engine {
     recording: record::Recording,
     retained: Option<wgpu::TextureView>,
     spare: Option<wgpu::TextureView>,
+    scroll_scratch: ScrollScratch,
     patches: super::patch::Patches,
     blitter: Option<wgpu::util::TextureBlitter>,
     pub stats: DamageStats,
@@ -64,6 +65,7 @@ impl Engine {
             recording: Default::default(),
             retained: None,
             spare: None,
+            scroll_scratch: Default::default(),
             patches: Default::default(),
             blitter: None,
             stats: Default::default(),
@@ -90,6 +92,7 @@ impl Engine {
     }
     pub fn invalidate(&mut self) {
         self.history = None;
+        self.scroll_scratch = ScrollScratch::default();
         self.recording = Default::default();
     }
     pub fn take_recording(&mut self) -> record::Recording {
@@ -228,13 +231,15 @@ impl Engine {
         #[cfg(test)]
         let try_groups = try_groups && !self.linear_scroll;
         let grouped = if try_groups {
-            previous
-                .as_mut()
-                .and_then(|old| Scroll::grouped(old, &input, &mut groups, surface))
+            previous.as_mut().and_then(|old| {
+                Scroll::grouped_with(old, &input, &mut groups, surface, &mut self.scroll_scratch)
+            })
         } else {
             None
         };
-        let reused = reused.or_else(|| grouped.map(|(s, _)| (Damage::Regions(vec![s.exposed]), 0)));
+        let reused = reused.or_else(|| {
+            grouped.map(|(s, _)| (Damage::Regions(self.scroll_scratch.exposed(s.exposed)), 0))
+        });
         let mut repaired = None;
         let (mut frame, mut damage, skipped_comparisons) = if let Some((damage, count)) = reused {
             let mut frame = previous.take().expect("validated history");
@@ -255,13 +260,18 @@ impl Engine {
             };
             if try_groups
                 && let Some(old) = previous.as_mut()
-                && let Some((scroll, matched, regions)) =
-                    Scroll::repair(old, &mut frame, surface, |old, new| {
+                && let Some((scroll, matched, regions)) = Scroll::repair_with(
+                    old,
+                    &mut frame,
+                    surface,
+                    &mut self.scroll_scratch,
+                    |old, new| {
                         let diff = new.damage_with_stats(Some(old), surface);
                         let pixels = diff.0.pixels(surface);
                         measured = Some(diff);
                         pixels
-                    })
+                    },
+                )
             {
                 repaired = Some((scroll, matched));
                 (frame, Damage::Regions(regions), 0)
@@ -279,8 +289,9 @@ impl Engine {
             && Scroll::worth_copying(damage.pixels(surface) as f64, surface)
         {
             previous.as_ref().and_then(|old| {
-                let scroll = Scroll::detect(old, &mut frame, surface)?;
-                damage = Damage::Regions(vec![scroll.exposed]);
+                let scroll =
+                    Scroll::detect_with(old, &mut frame, surface, &mut self.scroll_scratch)?;
+                damage = Damage::Regions(self.scroll_scratch.exposed(scroll.exposed));
                 Some(scroll)
             })
         } else {
@@ -415,6 +426,11 @@ impl Engine {
                 blitter.copy(&handle.device, &mut encoder, &view, target_view());
             }
             self.retained = Some(view);
+        }
+        if scroll.is_some()
+            && let Damage::Regions(output) = damage
+        {
+            self.scroll_scratch.recycle_output(output);
         }
         handle.queue.submit([encoder.finish()]);
         Pending(frame, stats)

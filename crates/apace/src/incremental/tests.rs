@@ -1101,6 +1101,76 @@ fn moving_cards(lists: &[Arc<Scene>], shift: (f64, f64), inset: bool) -> record:
 }
 
 #[test]
+fn scroll_scratch_survives_late_rejection_and_reuses_both_buffers() {
+    use super::damage::Frame;
+    use super::scroll::{Scroll, ScrollScratch};
+    let surface = kurbo::Rect::new(0., 0., 256., 128.);
+    let mut scratch = ScrollScratch::default();
+    let lists = scroll_lists(true);
+    let initial = moving_cards(&lists, (0., 0.), true);
+    let mut old = Frame::new_reusing(initial.scene, initial.groups, None, surface);
+    let first = old.bounds.as_ptr();
+    let mut output = None;
+    for (step, y) in [-1., -2., -3., -4.].into_iter().enumerate() {
+        let mut invalid = moving_cards(&lists, (0., y), true);
+        invalid.groups.last_mut().unwrap().delta.y -= 1.;
+        let saved = old.bounds.clone();
+        assert!(
+            Scroll::grouped_with(
+                &mut old,
+                &invalid.scene,
+                &mut invalid.groups,
+                surface,
+                &mut scratch
+            )
+            .is_none()
+        );
+        assert_eq!(old.bounds, saved);
+        let mut next = moving_cards(&lists, (0., y), true);
+        let reference = Frame::new(next.scene.clone(), surface);
+        let (scroll, _) = Scroll::grouped_with(
+            &mut old,
+            &next.scene,
+            &mut next.groups,
+            surface,
+            &mut scratch,
+        )
+        .unwrap();
+        assert_eq!(old.bounds, reference.bounds);
+        assert_eq!(old.bounds.as_ptr() == first, step % 2 == 1);
+        let regions = scratch.exposed(scroll.exposed);
+        assert_eq!(regions, [scroll.exposed]);
+        assert_eq!(*output.get_or_insert(regions.as_ptr()), regions.as_ptr());
+        scratch.recycle_output(regions);
+        old.scene = next.scene;
+        old.groups = next.groups;
+    }
+
+    // A rejected repair can leave an exposed strip in scratch. A subsequent
+    // scroll in the opposite direction must not include that strip.
+    let rows = repair_rows();
+    let frame = |y| {
+        let input = repair_input(&rows, y);
+        Frame::new_reusing(input.scene, input.groups, None, surface)
+    };
+    let mut prior = frame(24);
+    let mut modified = repair_rows();
+    modified[0] = rows[0].clone();
+    let input = repair_input(&modified, 32);
+    let mut rejected = Frame::new_reusing(input.scene, input.groups, None, surface);
+    assert!(
+        Scroll::repair_with(&mut prior, &mut rejected, surface, &mut scratch, |_, _| 0).is_none()
+    );
+    let (scroll, _, regions) =
+        Scroll::repair_with(&mut prior, &mut frame(16), surface, &mut scratch, |_, _| {
+            32768
+        })
+        .unwrap();
+    assert_eq!(regions, [scroll.exposed]);
+    assert_eq!(output, Some(regions.as_ptr()));
+}
+
+#[test]
 fn grouped_scroll_matches_linear_bounds_and_rejects_ambiguous_motion() {
     use kurbo::Rect;
 
@@ -1203,6 +1273,8 @@ fn gpu_group_scroll_cost() {
         };
         let mut cpu = [Vec::new(), Vec::new()];
         let mut gpu = [Vec::new(), Vec::new()];
+        let mut encode_submit = [Vec::new(), Vec::new()];
+        let mut drain = [Vec::new(), Vec::new()];
         for i in 0..110 {
             let y = -((i % 18) as f64);
             let make_input = || {
@@ -1229,6 +1301,7 @@ fn gpu_group_scroll_cost() {
                 let start = Instant::now();
                 let p = e.present(&d, &targets[mode], input);
                 e.finish(p, true);
+                let submitted = start.elapsed();
                 wait(&d);
                 let elapsed = start.elapsed();
                 if i > 0 {
@@ -1238,6 +1311,8 @@ fn gpu_group_scroll_cost() {
                 if i >= 10 {
                     cpu[mode].push(e.planning_time.as_secs_f64() * 1e6);
                     gpu[mode].push(elapsed.as_secs_f64() * 1e6);
+                    encode_submit[mode].push((submitted - e.planning_time).as_secs_f64() * 1e6);
+                    drain[mode].push((elapsed - submitted).as_secs_f64() * 1e6);
                 }
             }
             let [a, b] = engines.each_ref().map(|e| e.stats);
@@ -1257,6 +1332,12 @@ fn gpu_group_scroll_cost() {
         for m in 0..2 {
             cpu[m].sort_by(f64::total_cmp);
             gpu[m].sort_by(f64::total_cmp);
+            encode_submit[m].sort_by(f64::total_cmp);
+            drain[m].sort_by(f64::total_cmp);
+            eprintln!(
+                "scroll inset={inset} mode={m} encode_submit_us={:.1} p95={:.1} wait_us={:.1} p95={:.1}",
+                encode_submit[m][49], encode_submit[m][94], drain[m][49], drain[m][94]
+            );
             eprintln!(
                 "scroll inset={inset} mode={m} cpu={:.3} p95={:.3} gpu={:.1} p95={:.1}",
                 cpu[m][49], cpu[m][94], gpu[m][49], gpu[m][94]
