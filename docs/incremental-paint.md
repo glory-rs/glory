@@ -63,9 +63,12 @@ unchanged. These counters do not measure display completion.
 3. Keep an opaque white base matching the default Hybrid window. Load the
    retained color texture, restore the base within each damage clip, then
    replay intersecting commands in order, including unchanged content that
-   overlaps the damage. Control commands and unknown bounds always replay.
-   Zero damage skips scene encoding and drawing. See the scrolling and
-   output rules below for the additional transfer paths.
+   overlaps the damage. Validated reusable frames encode directly into the
+   Vello GPU scene without cloning recorded Bezier paths, using axis-aligned
+   rectangle clip and fill fast paths for integer rectangles and omitting the
+   full-surface depth attachment on partial passes. Control commands and
+   unknown bounds always replay. Zero damage skips scene encoding and drawing.
+   See the scrolling and output rules below for the additional transfer paths.
 4. Commit history only after the presentation API returns success. An
    acquisition or handoff error invalidates history. wgpu_context handles
    recoverable swapchain reconfiguration internally while the independent
@@ -139,12 +142,16 @@ ordered command stream for a common integer translation. Require at least
 four moving commands, one rectangular scrollport covering at least 15% of
 the surface, and at least 60% overlap within it. Each moving command must
 match exactly after removing its translation. Static solid backgrounds
-covering the port and stationary content outside it are safe. An overlapping
-fixed overlay, a change in command count, a nonrectangular clip, a scale
-transform or fractional movement falls back to ordinary damage processing.
-Vertical scrolling accepts solid fills and solid text. Horizontal reuse is
-limited to integer-aligned solid rectangles. Horizontal shifts of overlapping
-rounded fills produced one-channel rounding differences in GPU readback.
+painted behind the scrollport whose clipped bounds cover the scrollport and
+stationary content outside it are safe; overlays painted after moving content
+are rejected. An overlapping fixed overlay, a nonrectangular scrollport clip,
+a scale transform or fractional movement falls back to ordinary damage
+processing. Vertical scrolling accepts solid fills, solid text and balanced
+`PushClipLayer..PopLayer` subtrees; changed command counts inside a single
+scrollport also attempt prefix/suffix unit alignment and bounded gap repair
+before falling back. Horizontal reuse is limited to integer-aligned solid
+rectangles and rectangular clips. Horizontal shifts of overlapping rounded
+fills produced one-channel rounding differences in GPU readback.
 
 The first qualifying scroll lazily allocates a second retained texture.
 Copy the translated overlap and stationary surroundings into that texture,
@@ -504,12 +511,17 @@ Try `Scroll::repair` once before a full comparison. Align the old and new
 lists in paint order by their weak identities, reuse validated `scroll_bounds`
 on previously verified lists, and fall back to a command-by-command
 translation check on first sight. The unchanged prefix and suffix must still
-prove a single rectangular port with no interfering overlay. The moving
-run cannot contain clip commands.
+prove a single rectangular port with no interfering overlay. Moving groups
+may contain balanced `PushClipLayer..PopLayer` subtrees, updating their
+cached `ClipSpan` coverages only after acceptance so rejected candidates
+leave history intact.
 
-Between retained lists, compare solid fills in order. For each unmatched
-draw, repair both the old pixels at their translated destination and the
-current coverage, clipped to the port. Include the exposed strip and
+Between retained lists, strip unchanged translated prefix and suffix units
+(leaf draws and balanced clipped subtrees), then align remaining units with
+bounded lookahead. Unmatched solid fills and balanced clipped subtrees repair
+both the old pixels at their translated destination and the current coverage,
+clipped to the port; unmatched unclipped glyph runs still fall back rather
+than approximating glyph ink bounds. Include the exposed strip and
 merge overlapping regions before replaying the complete stack. The copy
 still omits only the exposed strip. Reject a repair that would repaint
 more than 40% of the port. If the moving lists alone do not reach the

@@ -1766,3 +1766,426 @@ fn gpu_patch_upload_follows_scroll_copy_and_rejects_oversize_damage() {
     assert_eq!(engine.stats.regions, 1);
     assert_eq!(engine.stats.patch_bytes, 0);
 }
+
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn gpu_partial_fractional_curves_and_gradients_match_full_hybrid() {
+    let d = device();
+    let mut local = Engine::new(&d, 1280, 720);
+    let mut full = Engine::new(&d, 1280, 720);
+    full.shadow = true;
+    let a = texture(&d, 1280, 720);
+    let b = texture(&d, 1280, 720);
+    for step in 0..8 {
+        let mut s = Scene::new();
+        s.fill(
+            Fill::NonZero,
+            Affine::IDENTITY,
+            Color::from_rgb8(245, 248, 252),
+            None,
+            &kurbo::Rect::new(0., 0., 1280., 720.),
+        );
+        for k in 0..6 {
+            let x = 180.0 * k as f64 + 70.3 + if k == 5 { step as f64 * 0.37 } else { 0. };
+            let y = 105.0 * k as f64 + 81.3 + if k == 5 { step as f64 * 0.29 } else { 0. };
+            let grad = peniko::Gradient::new_linear((0.2, 0.4), (58.7, 35.1)).with_stops([
+                Color::from_rgba8(210, 55, 90, 185),
+                Color::from_rgba8(40, 130, 220, 175),
+            ]);
+            s.push_clip_layer(
+                Fill::NonZero,
+                Affine::translate((180.0 * k as f64 + 66., 105.0 * k as f64 + 77.)),
+                &kurbo::Rect::new(0., 0., 72., 48.),
+            );
+            s.fill(
+                Fill::NonZero,
+                Affine::translate((x, y)),
+                &grad,
+                None,
+                &RoundedRect::new(0.15, 0.35, 57.85, 34.65, 9.7),
+            );
+            s.stroke(
+                &kurbo::Stroke::new(1.35),
+                Affine::translate((x, y)),
+                Color::from_rgba8(20, 30, 45, 200),
+                None,
+                &RoundedRect::new(1.1, 1.3, 56.9, 33.7, 8.4),
+            );
+            s.pop_layer();
+        }
+        let p = full.present(&d, &b, s.clone());
+        full.finish(p, true);
+        let p = local.present(&d, &a, s);
+        local.finish(p, true);
+        if step > 0 {
+            assert_eq!(local.stats.partial_frames, step as u64);
+        }
+        let left = read(&d, &a);
+        let right = read(&d, &b);
+        if let Some(j) = left.iter().zip(&right).position(|(x, y)| x != y) {
+            panic!(
+                "step {step} pixel {},{} differs {} vs {} {:?}",
+                j / 4 % 1280,
+                j / 4 / 1280,
+                left[j],
+                right[j],
+                local.stats
+            );
+        }
+    }
+}
+
+#[test]
+fn clipped_group_scroll_updates_spans_preserves_rejections_and_repairs_boundaries() {
+    use kurbo::{Rect, Vec2};
+
+    use super::damage::Frame;
+    use super::record::{Group, LocalBound, Recording};
+    use super::scroll::{Scroll, ScrollScratch};
+
+    let surface = Rect::new(0., 0., 256., 128.);
+    let rows: Vec<Arc<Scene>> = (0..6)
+        .map(|row| {
+            let mut s = Scene::new();
+            for col in 0..2 {
+                let tx = Affine::translate((32. + 96. * col as f64, 16. + 28. * row as f64));
+                let clip = RoundedRect::new(0., 0., 88., 24., 5.);
+                s.push_clip_layer(Fill::NonZero, tx, &clip);
+                s.fill(
+                    Fill::NonZero,
+                    tx,
+                    Color::from_rgba8(40 * row, 70 * col, 180, 190),
+                    None,
+                    &Rect::new(0., 0., 88., 24.),
+                );
+                s.pop_layer();
+            }
+            Arc::new(s)
+        })
+        .collect();
+
+    let build = |lists: &[Arc<Scene>], y: i32, include_groups: bool| {
+        let mut rec = Recording::default();
+        let s = &mut rec.scene;
+        s.fill(
+            Fill::NonZero,
+            Affine::IDENTITY,
+            Color::WHITE,
+            None,
+            &surface,
+        );
+        // Sub-surface solid backdrop on the scroll container itself (painted before PushClipLayer).
+        s.fill(
+            Fill::NonZero,
+            Affine::IDENTITY,
+            Color::from_rgb8(240, 244, 248),
+            None,
+            &Rect::new(24., 16., 232., 104.),
+        );
+        s.push_clip_layer(
+            Fill::NonZero,
+            Affine::IDENTITY,
+            &Rect::new(24., 16., 232., 104.),
+        );
+        let delta = Vec2::new(0., f64::from(-y));
+        for (i, row) in lists.iter().enumerate() {
+            let top = 16 + 28 * i as i32 - y;
+            if top + 24 < 16 || top > 104 {
+                continue;
+            }
+            if include_groups {
+                rec.groups.push(Group::new(s.commands.len(), row, delta));
+            }
+            for cmd in &row.commands {
+                match cmd {
+                    anyrender::recording::RenderCommand::PushClipLayer(c) => {
+                        s.push_clip_layer(c.fill, c.transform.then_translate(delta), &c.clip);
+                    }
+                    anyrender::recording::RenderCommand::Fill(f) => {
+                        s.fill(
+                            f.fill,
+                            f.transform.then_translate(delta),
+                            &f.brush,
+                            f.brush_transform,
+                            &f.shape,
+                        );
+                    }
+                    anyrender::recording::RenderCommand::PopLayer => s.pop_layer(),
+                    _ => unreachable!(),
+                }
+            }
+        }
+        s.pop_layer();
+        rec
+    };
+
+    let mut scratch = ScrollScratch::default();
+    let init = build(&rows, 0, true);
+    let mut prior = Frame::new_reusing(init.scene, init.groups, None, surface);
+    for y in [1, 4, 3] {
+        let mut bad = build(&rows, y, true);
+        bad.groups.last_mut().unwrap().delta.y -= 1.;
+        let saved_bounds = prior.bounds.clone();
+        let saved_spans = prior.spans.clone();
+        assert!(
+            Scroll::grouped_with(
+                &mut prior,
+                &bad.scene,
+                &mut bad.groups,
+                surface,
+                &mut scratch
+            )
+            .is_none()
+        );
+        assert_eq!(prior.bounds, saved_bounds);
+        assert_eq!(prior.spans, saved_spans);
+
+        let mut next = build(&rows, y, true);
+        let fresh = Frame::new(next.scene.clone(), surface);
+        let reused = Frame::new_reusing(
+            next.scene.clone(),
+            next.groups
+                .iter()
+                .map(|g| Group::new(g.start, &g.source.upgrade().unwrap(), g.delta))
+                .collect(),
+            Some(&prior),
+            surface,
+        );
+        assert_eq!(reused.bounds, fresh.bounds);
+        assert_eq!(reused.spans, fresh.spans);
+
+        let (scroll, moved) = Scroll::grouped_with(
+            &mut prior,
+            &next.scene,
+            &mut next.groups,
+            surface,
+            &mut scratch,
+        )
+        .unwrap();
+        assert!(moved >= 3);
+        assert!(scroll.exposed.height() >= 1.);
+        assert_eq!(prior.bounds, fresh.bounds);
+        assert_eq!(prior.spans, fresh.spans);
+        prior.scene = next.scene;
+        prior.groups = next.groups;
+    }
+
+    // Corrupt a cached Pop into Fill to exercise mid-group clip-span rollback.
+    let mut corrupted = Frame::new_reusing(prior.scene.clone(), Vec::new(), None, surface);
+    let mut g = Group::new(prior.groups[0].start, &rows[0], prior.groups[0].delta);
+    g.scroll_bounds = vec![
+        LocalBound::Clip(Rect::new(0., 0., 88., 24.)),
+        LocalBound::Fill(Rect::new(0., 0., 88., 24.)),
+        LocalBound::Fill(Rect::new(0., 0., 88., 24.)),
+    ];
+    corrupted.groups.push(g);
+    let check = build(&rows, 3, true);
+    let recovered =
+        Frame::new_reusing(check.scene.clone(), check.groups, Some(&corrupted), surface);
+    let reference = Frame::new(check.scene, surface);
+    assert_eq!(recovered.bounds, reference.bounds);
+    assert_eq!(recovered.spans, reference.spans);
+
+    // Boundary crossing with groups (Scroll::repair_with) and without groups
+    // (detect_or_repair_with).
+    for grouped in [true, false] {
+        let first = build(&rows, 20, grouped);
+        let mut old = Frame::new_reusing(first.scene, first.groups, None, surface);
+        for y in [24, 28, 32, 28, 24, 20] {
+            let next = build(&rows, y, grouped);
+            let mut cur = Frame::new_reusing(next.scene, next.groups, Some(&old), surface);
+            if grouped {
+                let (_, matched, regions) =
+                    Scroll::repair_with(&mut old, &mut cur, surface, &mut scratch, |a, b| {
+                        b.damage_with_stats(Some(a), surface).0.pixels(surface)
+                    })
+                    .unwrap();
+                assert!(matched >= 2);
+                assert!(!regions.is_empty());
+            } else {
+                let dmg = cur.damage_with_stats(Some(&old), surface).0.pixels(surface);
+                let (_, regions) =
+                    Scroll::detect_or_repair_with(&old, &mut cur, surface, dmg, &mut scratch)
+                        .unwrap();
+                assert!(!regions.is_empty());
+            }
+            old = cur;
+        }
+    }
+
+    // Reject a partial backdrop behind the port and any full-port overlay painted on top.
+    let mut partial_bg_a = build(&rows, 0, false).scene;
+    let mut partial_bg_b = build(&rows, 4, false).scene;
+    for s in [&mut partial_bg_a, &mut partial_bg_b] {
+        s.commands[1] = {
+            let mut tmp = Scene::new();
+            tmp.fill(
+                Fill::NonZero,
+                Affine::IDENTITY,
+                Color::BLACK,
+                None,
+                &Rect::new(24., 16., 120., 104.),
+            );
+            tmp.commands.pop().unwrap()
+        };
+    }
+    assert!(
+        Scroll::detect_or_repair_with(
+            &Frame::new(partial_bg_a, surface),
+            &mut Frame::new(partial_bg_b, surface),
+            surface,
+            32768,
+            &mut scratch,
+        )
+        .is_none()
+    );
+    let mut top_overlay_a = build(&rows, 0, false).scene;
+    let mut top_overlay_b = build(&rows, 4, false).scene;
+    for s in [&mut top_overlay_a, &mut top_overlay_b] {
+        s.fill(
+            Fill::NonZero,
+            Affine::IDENTITY,
+            Color::from_rgba8(0, 0, 0, 80),
+            None,
+            &Rect::new(24., 16., 232., 104.),
+        );
+    }
+    assert!(
+        Scroll::detect_or_repair_with(
+            &Frame::new(top_overlay_a, surface),
+            &mut Frame::new(top_overlay_b, surface),
+            surface,
+            32768,
+            &mut scratch,
+        )
+        .is_none()
+    );
+}
+
+#[test]
+#[ignore = "requires a GPU adapter and system fonts"]
+fn gpu_clipped_document_text_scroll_reuses_every_boundary_and_edit() {
+    use glory_render::Action;
+    use glory_ui::{text, view};
+    let app = super::super::WindowApp::new();
+    let renderer = app.renderer();
+    renderer.set_viewport(256, 128, 1.).unwrap();
+    renderer.set_css(
+        "html{background:white} body{margin:8px;background:#f4f7fa} \
+         .port{width:192px;height:80px;background:#eef3f8;overflow:auto} \
+         .row{width:174px;height:24px;background:#dee;margin-bottom:2px;overflow:hidden;border-radius:4px}",
+    );
+    let port_ref = app.app().scope().cage(None);
+    let edited_ref = app.app().scope().cage(None);
+    let row = |name: &'static str| view().class("row").fill(text().content(name));
+    app.mount(
+        view().class("port").node_ref(port_ref).fill((
+            row("First"),
+            row("Second"),
+            view()
+                .class("row")
+                .node_ref(edited_ref)
+                .fill(text().content("Third")),
+            row("Fourth"),
+            row("Fifth"),
+            row("Sixth"),
+        )),
+    )
+    .unwrap();
+    let d = device();
+    let mut local = Engine::new(&d, 256, 128);
+    let mut full = Engine::new(&d, 256, 128);
+    full.shadow = true;
+    let a = texture(&d, 256, 128);
+    let b = texture(&d, 256, 128);
+
+    // Step across y = 0..=30..=0 so rows enter and leave at y = 23<->24 and 24<->25,
+    // including a simultaneous paint_background update while crossing a boundary.
+    let steps: Vec<i32> = (0..=30).chain((0..30).rev()).collect();
+    for (idx, y) in steps.into_iter().enumerate() {
+        app.app()
+            .scope()
+            .action(Action::ScrollTo {
+                node: port_ref.get().unwrap(),
+                x: 0.,
+                y: f64::from(y),
+            })
+            .unwrap();
+        app.app().flush().unwrap();
+        if idx == 25 {
+            renderer
+                .set_paint_background(
+                    edited_ref.get().unwrap(),
+                    Some(glory_render::style::Color(240, 210, 190, 255)),
+                )
+                .unwrap();
+        }
+        let mut recorder = Recorder::new(local.take_recording(), &mut local.textures, &d);
+        renderer.paint(&mut recorder);
+        let recorded = recorder.finish();
+        let p = local.present(&d, &a, recorded);
+        local.finish(p, true);
+        if idx > 0 {
+            assert_eq!(
+                local.stats.scroll_frames, idx as u64,
+                "missed scroll reuse at step {idx} (y={y}): {:?}",
+                local.stats
+            );
+        }
+        if idx < 6 || (22..=28).contains(&idx) || (34..=40).contains(&idx) || idx == 59 {
+            let mut scene = Scene::new();
+            renderer.paint(&mut scene);
+            let p = full.present(&d, &b, scene);
+            full.finish(p, true);
+            assert!(
+                read(&d, &a) == read(&d, &b),
+                "pixel mismatch at step {idx} (y={y}): {:?}",
+                local.stats
+            );
+        }
+    }
+    assert_eq!(local.stats.scroll_frames, 60);
+    assert_eq!(local.stats.full_frames, 1);
+
+    // Exercise port height divisible by row pitch (80 / 20 == 4), where a top
+    // row leaves on the exact same frame a bottom row enters.
+    renderer.set_css(
+        "html{background:white} body{margin:8px;background:#f4f7fa} \
+         .port{width:192px;height:80px;background:#eef3f8;overflow:auto} \
+         .row{width:174px;height:18px;background:#dee;margin-bottom:2px;overflow:hidden;border-radius:4px}",
+    );
+    local.invalidate();
+    let base_scrolls = local.stats.scroll_frames;
+    let base_full = local.stats.full_frames;
+    let aligned_steps: Vec<i32> = (0..=10)
+        .map(|k| k * 4)
+        .chain((0..10).rev().map(|k| k * 4))
+        .collect();
+    for (idx, y) in aligned_steps.into_iter().enumerate() {
+        app.app()
+            .scope()
+            .action(Action::ScrollTo {
+                node: port_ref.get().unwrap(),
+                x: 0.,
+                y: f64::from(y),
+            })
+            .unwrap();
+        app.app().flush().unwrap();
+        let mut recorder = Recorder::new(local.take_recording(), &mut local.textures, &d);
+        renderer.paint(&mut recorder);
+        let recorded = recorder.finish();
+        let p = local.present(&d, &a, recorded);
+        local.finish(p, true);
+        let mut scene = Scene::new();
+        renderer.paint(&mut scene);
+        let p = full.present(&d, &b, scene);
+        full.finish(p, true);
+        assert!(
+            read(&d, &a) == read(&d, &b),
+            "aligned pitch mismatch at step {idx} (y={y}): {:?}",
+            local.stats
+        );
+    }
+    assert_eq!(local.stats.scroll_frames - base_scrolls, 20);
+    assert_eq!(local.stats.full_frames - base_full, 1);
+}
