@@ -16,15 +16,34 @@ pub(super) struct Scroll {
 }
 
 pub(super) fn rectangle(path: &kurbo::BezPath, tx: Affine) -> Option<Rect> {
-    let r = path.bounding_box();
+    if tx != Affine::translate(tx.translation()) {
+        return None;
+    }
     // Filling implicitly closes Apace's four-point rectangle.
-    let expected = r.to_path(0.1);
-    if (path != &expected && path.elements() != &expected.elements()[..4])
-        || tx != Affine::translate(tx.translation())
+    let (p0, p1, p2, p3) = match path.elements() {
+        [
+            kurbo::PathEl::MoveTo(p0),
+            kurbo::PathEl::LineTo(p1),
+            kurbo::PathEl::LineTo(p2),
+            kurbo::PathEl::LineTo(p3),
+        ]
+        | [
+            kurbo::PathEl::MoveTo(p0),
+            kurbo::PathEl::LineTo(p1),
+            kurbo::PathEl::LineTo(p2),
+            kurbo::PathEl::LineTo(p3),
+            kurbo::PathEl::ClosePath,
+        ] => (*p0, *p1, *p2, *p3),
+        _ => return None,
+    };
+    if p0.x > p2.x
+        || p0.y > p2.y
+        || p1 != kurbo::Point::new(p2.x, p0.y)
+        || p3 != kurbo::Point::new(p0.x, p2.y)
     {
         return None;
     }
-    let r = r + tx.translation();
+    let r = Rect::new(p0.x, p0.y, p2.x, p2.y) + tx.translation();
     (r == r.expand()).then_some(r)
 }
 
