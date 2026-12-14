@@ -124,6 +124,7 @@ impl Frame {
         let old_groups = previous.filter(|p| p.reusable).map(|p| p.groups.as_slice());
         let mut next_group = 0usize;
         let mut old_cursor = 0usize;
+        let mut last_path: Option<(&[kurbo::PathEl], Option<Rect>)> = None;
         let mut i = 0usize;
         while i < scene.commands.len() {
             if !reusable {
@@ -243,16 +244,34 @@ impl Frame {
                 reusable = false;
                 break;
             }
+            fn cached_coverage<'s>(
+                path: &'s BezPath,
+                tx: Affine,
+                surface: Rect,
+                last_path: &mut Option<(&'s [kurbo::PathEl], Option<Rect>)>,
+            ) -> Option<Rect> {
+                let elems = path.elements();
+                let local = match *last_path {
+                    Some((prev, bbox)) if prev == elems => bbox?,
+                    _ => {
+                        let bbox = path.is_finite().then(|| path.bounding_box());
+                        *last_path = Some((elems, bbox));
+                        bbox?
+                    }
+                };
+                project_coverage(local, tx, surface)
+            }
             let parent = clips.last().map(|&idx| spans[idx].coverage);
             let bound = match command {
                 Cmd::Fill(f) if matches!(f.brush, Paint::Solid(_) | Paint::Gradient(_)) => {
-                    let rect = coverage(&f.shape, f.transform, surface)
+                    let rect = cached_coverage(&f.shape, f.transform, surface, &mut last_path)
                         .map(|r| parent.map_or(r, |c| r.intersect(c)));
                     reusable = rect.is_some();
                     rect
                 }
                 Cmd::PushClipLayer(c) => {
-                    if let Some(r) = coverage(&c.clip, c.transform, surface) {
+                    if let Some(r) = cached_coverage(&c.clip, c.transform, surface, &mut last_path)
+                    {
                         clips.push(spans.len());
                         spans.push(ClipSpan {
                             start: bounds.len(),

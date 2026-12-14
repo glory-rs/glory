@@ -2,10 +2,11 @@
 //! content always goes through Hybrid, including when only one patch fails.
 use anyrender::Paint;
 use anyrender::recording::RenderCommand as Cmd;
-use kurbo::{Affine, BezPath, Rect};
+use kurbo::{Affine, BezPath, Rect, Vec2};
 use wgpu_context::DeviceHandle;
 
 use super::damage::Frame;
+use super::gpu::Ring;
 use super::{FORMAT, scroll, wgpu};
 
 const CAP: usize = 64 * 1024;
@@ -79,6 +80,7 @@ fn rect(path: &BezPath, tx: Affine) -> Option<Rect> {
 
 struct Patch {
     region: Rect,
+    shift: Vec2,
     offset: usize,
     stride: usize,
 }
@@ -137,6 +139,10 @@ impl Patch {
 }
 
 impl Patches {
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "borrows split Engine fields alongside the command encoder"
+    )]
     pub fn encode(
         &mut self,
         handle: &DeviceHandle,
@@ -144,20 +150,45 @@ impl Patches {
         target: &wgpu::Texture,
         frame: &Frame,
         regions: &[Rect],
+        ring: &Ring,
+        pieces: &mut Vec<(Rect, Vec2)>,
     ) -> Option<(usize, usize, usize)> {
+        let row_split_only = ring.is_flat() || regions.iter().all(|&r| ring.splits_rows_only(r));
         let mut patches = Vec::with_capacity(regions.len());
         let mut len = 0usize;
-        for &region in regions {
-            let stride = (4 * region.width() as usize)
-                .next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT as usize);
-            patches.push(Patch {
-                region,
-                offset: len,
-                stride,
-            });
-            len = len.checked_add(stride.checked_mul(region.height() as usize)?)?;
-            if len > CAP {
-                return None;
+        if row_split_only {
+            for &region in regions {
+                let stride = (4 * region.width() as usize)
+                    .next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT as usize);
+                patches.push(Patch {
+                    region,
+                    shift: Vec2::ZERO,
+                    offset: len,
+                    stride,
+                });
+                len = len.checked_add(stride.checked_mul(region.height() as usize)?)?;
+                if len > CAP {
+                    return None;
+                }
+            }
+        } else {
+            pieces.clear();
+            for &region in regions {
+                ring.map_rect(region, pieces);
+            }
+            for &(region, shift) in pieces.iter() {
+                let stride = (4 * region.width() as usize)
+                    .next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT as usize);
+                patches.push(Patch {
+                    region,
+                    shift,
+                    offset: len,
+                    stride,
+                });
+                len = len.checked_add(stride.checked_mul(region.height() as usize)?)?;
+                if len > CAP {
+                    return None;
+                }
             }
         }
         if len == 0 {
@@ -210,35 +241,75 @@ impl Patches {
             }
         }
         let buffer = &entry.buffer;
-        for Patch {
-            region,
-            offset,
-            stride,
-        } in patches
-        {
-            encoder.copy_buffer_to_texture(
-                wgpu::TexelCopyBufferInfo {
-                    buffer,
-                    layout: wgpu::TexelCopyBufferLayout {
-                        offset: offset as u64,
-                        bytes_per_row: Some(stride as u32),
-                        rows_per_image: None,
+        if row_split_only && !ring.is_flat() {
+            for Patch {
+                region,
+                offset,
+                stride,
+                ..
+            } in patches
+            {
+                pieces.clear();
+                ring.map_rect(region, pieces);
+                for &(piece, shift) in pieces.iter() {
+                    let row_offset = offset + (piece.y0 - region.y0) as usize * stride;
+                    encoder.copy_buffer_to_texture(
+                        wgpu::TexelCopyBufferInfo {
+                            buffer,
+                            layout: wgpu::TexelCopyBufferLayout {
+                                offset: row_offset as u64,
+                                bytes_per_row: Some(stride as u32),
+                                rows_per_image: None,
+                            },
+                        },
+                        wgpu::TexelCopyTextureInfo {
+                            origin: wgpu::Origin3d {
+                                x: (piece.x0 + shift.x) as u32,
+                                y: (piece.y0 + shift.y) as u32,
+                                z: 0,
+                            },
+                            ..target.as_image_copy()
+                        },
+                        wgpu::Extent3d {
+                            width: piece.width() as u32,
+                            height: piece.height() as u32,
+                            depth_or_array_layers: 1,
+                        },
+                    );
+                }
+            }
+        } else {
+            for Patch {
+                region,
+                shift,
+                offset,
+                stride,
+            } in patches
+            {
+                encoder.copy_buffer_to_texture(
+                    wgpu::TexelCopyBufferInfo {
+                        buffer,
+                        layout: wgpu::TexelCopyBufferLayout {
+                            offset: offset as u64,
+                            bytes_per_row: Some(stride as u32),
+                            rows_per_image: None,
+                        },
                     },
-                },
-                wgpu::TexelCopyTextureInfo {
-                    origin: wgpu::Origin3d {
-                        x: region.x0 as u32,
-                        y: region.y0 as u32,
-                        z: 0,
+                    wgpu::TexelCopyTextureInfo {
+                        origin: wgpu::Origin3d {
+                            x: (region.x0 + shift.x) as u32,
+                            y: (region.y0 + shift.y) as u32,
+                            z: 0,
+                        },
+                        ..target.as_image_copy()
                     },
-                    ..target.as_image_copy()
-                },
-                wgpu::Extent3d {
-                    width: region.width() as u32,
-                    height: region.height() as u32,
-                    depth_or_array_layers: 1,
-                },
-            );
+                    wgpu::Extent3d {
+                        width: region.width() as u32,
+                        height: region.height() as u32,
+                        depth_or_array_layers: 1,
+                    },
+                );
+            }
         }
         Some((count, len, if hit.is_some() { 0 } else { len }))
     }
@@ -257,6 +328,7 @@ fn patch_limits_overdraw_and_preserves_row_padding() {
     let frame = Frame::new(scene, Rect::new(0., 0., 32., 32.));
     let patch = Patch {
         region,
+        shift: Vec2::ZERO,
         offset: 4,
         stride: 256,
     };

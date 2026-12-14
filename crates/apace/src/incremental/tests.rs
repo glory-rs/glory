@@ -666,13 +666,69 @@ fn gpu_scroll() {
                 &kurbo::Rect::new(0., 0., 28., 120.),
             );
         }
+        let before_scrolls = local.stats.scroll_frames;
         let p = local.present(&d, &a, scene.clone());
         local.finish(p, true);
-        let p = full.present(&d, &b, scene);
+        let p = full.present(&d, &b, scene.clone());
         full.finish(p, true);
         assert!(read(&d, &a) == read(&d, &b));
         if dx != 0. {
-            assert!(local.stats.history_copy_pixels > 0);
+            assert_eq!(local.stats.scroll_frames, before_scrolls + 1);
+            assert_eq!(local.stats.history_copy_pixels, 0);
+        }
+    }
+    // A horizontal ring must return to logical coordinates before a curved
+    // edit, even though the original scrolling scene only used rectangles.
+    let mut edited = Scene::new();
+    for j in 0..8 {
+        let tx = Affine::translate((4. + 32. * j as f64, 0.));
+        if j == 3 {
+            edited.fill(
+                Fill::NonZero,
+                tx,
+                Color::BLACK,
+                None,
+                &RoundedRect::new(0.25, 0.5, 27.75, 119.5, 8.5),
+            );
+        } else {
+            edited.fill(
+                Fill::NonZero,
+                tx,
+                Color::BLACK,
+                None,
+                &kurbo::Rect::new(0., 0., 28., 120.),
+            );
+        }
+    }
+    let pending = local.present(&d, &a, edited.clone());
+    local.finish(pending, true);
+    let pending = full.present(&d, &b, edited);
+    full.finish(pending, true);
+    assert_eq!(local.stats.history_copy_pixels, 256 * 128);
+    assert!(read(&d, &a) == read(&d, &b));
+
+    // Non-COPY_DST targets cannot unwrap a ring buffer via native copies and
+    // must keep exercising the spare-texture Scroll::copy fallback.
+    let mut blitted = Engine::new(&d, 256, 128);
+    let non_copy_dst = output_texture(&d, 256, 128, wgpu::TextureUsages::empty());
+    for dx in [0., -3., 4.] {
+        let mut scene = Scene::new();
+        for j in 0..8 {
+            scene.fill(
+                Fill::NonZero,
+                Affine::translate((dx + 32. * j as f64, 0.)),
+                Color::BLACK,
+                None,
+                &kurbo::Rect::new(0., 0., 28., 120.),
+            );
+        }
+        let p = blitted.present(&d, &non_copy_dst, scene.clone());
+        blitted.finish(p, true);
+        let p = full.present(&d, &b, scene);
+        full.finish(p, true);
+        assert!(read(&d, &non_copy_dst) == read(&d, &b));
+        if dx != 0. {
+            assert!(blitted.stats.history_copy_pixels > 0);
         }
     }
 }
@@ -2243,4 +2299,365 @@ fn gpu_clipped_document_text_scroll_reuses_every_boundary_and_edit() {
     }
     assert_eq!(local.stats.scroll_frames - base_scrolls, 20);
     assert_eq!(local.stats.full_frames - base_full, 1);
+}
+
+#[test]
+fn rounded_box_classifies_straight_bands_corner_cutouts_and_rejects_irregular_paths() {
+    use kurbo::{BezPath, Point, Rect, RoundedRect, Shape};
+
+    use super::scroll::{RoundedClip, rounded_box};
+
+    // Plain rectangle has no CurveTo and is handled by local_rectangle instead.
+    assert!(rounded_box(&Rect::new(0., 0., 64., 40.).to_path(0.1)).is_none());
+
+    // Uniform RoundedRect (starts on top straight edge with ClosePath).
+    let rr = RoundedRect::new(0., 0., 64., 40., 14.).to_path(0.1);
+    let parsed = rounded_box(&rr).expect("recognize RoundedRect");
+    let tx = Affine::translate((64., 40.));
+    // Disjoint outside outer box (e.g. adjacent row seam expanded by MARGIN=2).
+    assert_eq!(
+        parsed.classify(tx, Rect::new(0., 80., 1280., 81.)),
+        Some(RoundedClip::Empty)
+    );
+    // 2x2 diagonal corner overlap lies strictly outside the r=14 arc convex hull.
+    for corner_clip in [
+        Rect::new(64., 40., 66., 42.),
+        Rect::new(126., 40., 128., 42.),
+        Rect::new(126., 78., 128., 80.),
+        Rect::new(64., 78., 66., 80.),
+    ] {
+        assert_eq!(parsed.classify(tx, corner_clip), Some(RoundedClip::Empty));
+    }
+    // Middle vertical straight band [y0+14 .. y1-14] reduces to an exact FullRect.
+    assert_eq!(
+        parsed.classify(tx, Rect::new(0., 56., 1280., 57.)),
+        Some(RoundedClip::FullRect(Rect::new(64., 56., 128., 57.)))
+    );
+    // Middle horizontal straight band [x0+14 .. x1-14] reduces to an exact FullRect.
+    assert_eq!(
+        parsed.classify(tx, Rect::new(80., 40., 110., 80.)),
+        Some(RoundedClip::FullRect(Rect::new(80., 40., 110., 80.)))
+    );
+    // Corner-overlapping clip stays Curved.
+    assert_eq!(
+        parsed.classify(tx, Rect::new(64., 40., 78., 54.)),
+        Some(RoundedClip::Curved)
+    );
+    // Fractional placement never reduces to integer FullRect.
+    assert_eq!(
+        parsed.classify(
+            Affine::translate((64.5, 40.)),
+            Rect::new(0., 56., 1280., 57.)
+        ),
+        Some(RoundedClip::Curved)
+    );
+
+    // Apace CssBox-style path: starts at MoveTo(0, r) with TL arc first and no ClosePath,
+    // plus mixed sharp bottom corners (top-rounded tab).
+    let mut tab = BezPath::new();
+    for (idx, el) in kurbo::Arc::new(
+        Point::new(10., 10.),
+        kurbo::Vec2::new(10., 10.),
+        std::f64::consts::PI,
+        std::f64::consts::FRAC_PI_2,
+        0.,
+    )
+    .path_elements(0.1)
+    .enumerate()
+    {
+        assert!(idx > 0 || matches!(el, kurbo::PathEl::MoveTo(_)));
+        tab.push(el);
+    }
+    for el in kurbo::Arc::new(
+        Point::new(54., 10.),
+        kurbo::Vec2::new(10., 10.),
+        1.5 * std::f64::consts::PI,
+        std::f64::consts::FRAC_PI_2,
+        0.,
+    )
+    .path_elements(0.1)
+    {
+        match el {
+            kurbo::PathEl::MoveTo(p) => tab.line_to(p),
+            other => tab.push(other),
+        }
+    }
+    tab.line_to((64., 40.));
+    tab.line_to((0., 40.));
+    let parsed_tab = rounded_box(&tab).expect("recognize CssBox top-rounded tab");
+    // Bottom band [30..40] has sharp corners so the entire bottom strip reduces to FullRect!
+    assert_eq!(
+        parsed_tab.classify(Affine::IDENTITY, Rect::new(0., 38., 64., 40.)),
+        Some(RoundedClip::FullRect(Rect::new(0., 38., 64., 40.)))
+    );
+
+    // Each arc is monotone, but the opposite corners cross. The center
+    // has nonzero winding even though it lies in both midpoint cutouts.
+    let mut crossing = BezPath::new();
+    crossing.move_to((0., 90.));
+    crossing.curve_to((90., 90.), (90., 90.), (90., 0.));
+    crossing.line_to((100., 0.));
+    crossing.line_to((100., 10.));
+    crossing.curve_to((10., 10.), (10., 10.), (10., 100.));
+    crossing.line_to((0., 100.));
+    crossing.close_path();
+    assert_ne!(crossing.winding(Point::new(50., 50.)), 0);
+    assert!(rounded_box(&crossing).is_none());
+
+    // Reject concave notch, anticlockwise contour, and multi-contour ring with hole.
+    let mut notched = tab.clone();
+    notched.line_to((12., 20.));
+    assert!(rounded_box(&notched).is_none());
+
+    let mut hole = rr.clone();
+    hole.move_to((16., 16.));
+    hole.line_to((16., 24.));
+    hole.line_to((48., 24.));
+    hole.line_to((48., 16.));
+    hole.close_path();
+    assert!(rounded_box(&hole).is_none());
+}
+
+#[test]
+#[ignore = "requires a GPU adapter and system fonts"]
+fn gpu_ring_scroll_wraps_thousands_of_frames_switches_ports_and_recovers() {
+    use glory_render::Action;
+    use glory_ui::{text, view};
+
+    let d = device();
+
+    // Part 1: 2,048 continuous scroll frames across >25 full ring wrap revolutions
+    // on an inset scrollport with fixed Header + fixed Footer, direction reversals,
+    // non-row-aligned steps, translucent rounded cards, nested clips, and color edits.
+    let mut local = Engine::new(&d, 256, 128);
+    let mut full = Engine::new(&d, 256, 128);
+    full.shadow = true;
+    let a = texture(&d, 256, 128);
+    let b = texture(&d, 256, 128);
+
+    let build_scene = |scroll_y: i32, frame_idx: usize, count: usize| {
+        let mut s = Scene::new();
+        // Fixed backdrop, header (0..16), and footer (108..128).
+        s.fill(
+            Fill::NonZero,
+            Affine::IDENTITY,
+            Color::from_rgb8(242, 246, 250),
+            None,
+            &kurbo::Rect::new(0., 0., 256., 128.),
+        );
+        s.fill(
+            Fill::NonZero,
+            Affine::IDENTITY,
+            Color::from_rgb8(28, 36, 52),
+            None,
+            &kurbo::Rect::new(0., 0., 256., 16.),
+        );
+        s.fill(
+            Fill::NonZero,
+            Affine::IDENTITY,
+            Color::from_rgb8(42, 52, 68),
+            None,
+            &kurbo::Rect::new(0., 108., 256., 128.),
+        );
+        // Inset scrollport [12, 16, 244, 108] (height = 92px).
+        let port = kurbo::Rect::new(12., 16., 244., 108.);
+        s.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &port);
+        s.fill(
+            Fill::NonZero,
+            Affine::IDENTITY,
+            Color::from_rgb8(230, 238, 246),
+            None,
+            &port,
+        );
+        // Virtualize visible rows in a tall 40,000px list so y can scroll thousands of pixels.
+        let first_row = ((scroll_y - 40).max(0) / 26) as usize;
+        let last_row = (((scroll_y + 120) / 26) as usize + 1).min(count);
+        for row in first_row..last_row {
+            let y = 18. + (row as i32 * 26 - scroll_y) as f64;
+            for col in 0..4usize {
+                let idx = row * 4 + col;
+                let x = 16. + col as f64 * 56.;
+                let card = kurbo::Rect::new(0., 0., 52., 22.);
+                let hot = frame_idx.is_multiple_of(37) && row == first_row + 1 && col == 2;
+                let color = if hot {
+                    Color::from_rgba8(230, 64, 88, 210)
+                } else {
+                    Color::from_rgba8(
+                        (50 + (idx * 37) % 160) as u8,
+                        (70 + (idx * 53) % 140) as u8,
+                        (110 + (idx * 29) % 130) as u8,
+                        196,
+                    )
+                };
+                s.push_clip_layer(
+                    Fill::NonZero,
+                    Affine::translate((x, y)),
+                    &RoundedRect::new(0., 0., 52., 22., 6.),
+                );
+                s.fill(
+                    Fill::NonZero,
+                    Affine::translate((x, y)),
+                    color,
+                    None,
+                    &RoundedRect::new(0., 0., 52., 22., 6.),
+                );
+                s.fill(
+                    Fill::NonZero,
+                    Affine::translate((x + 6., y + 6.)),
+                    Color::from_rgba8(255, 255, 255, 180),
+                    None,
+                    &card.inset(-16.),
+                );
+                s.pop_layer();
+            }
+        }
+        s.pop_layer();
+        s
+    };
+
+    let mut y = 0i32;
+    let mut row_count = 1600usize;
+    let deltas = [1, 1, 1, 7, 13, 1, -3, 5, 11, -7, 1, 8, 1, -1, 3, 9];
+    for frame_idx in 0..2048usize {
+        if frame_idx > 0 {
+            let step = deltas[frame_idx % deltas.len()];
+            y = (y + step).clamp(0, 32_000);
+            if y == 32_000 || y == 0 {
+                y = 240;
+            }
+        }
+        // Delete trailing virtual row while scrolling mid-stream.
+        if frame_idx == 512 {
+            row_count -= 1;
+        }
+        let scene = build_scene(y, frame_idx, row_count);
+        let prev_scrolls = local.stats.scroll_frames;
+        let pending = local.present(&d, &a, scene.clone());
+        // Inject a failed presentation mid-wrap and verify full clean recovery.
+        if frame_idx == 1024 {
+            local.finish(pending, false);
+            let retry = local.present(&d, &a, scene.clone());
+            local.finish(retry, true);
+            assert_eq!(local.stats.damage_pixels, 256 * 128);
+        } else {
+            local.finish(pending, true);
+            if local.stats.scroll_frames > prev_scrolls {
+                assert_eq!(
+                    local.stats.history_copy_pixels, 0,
+                    "ring scroll should avoid history copy at frame {frame_idx}"
+                );
+            }
+        }
+        // Verify 0-LSB pixel parity across multiple wrap seams, edits, reversals, and recovery.
+        {
+            let ref_pending = full.present(&d, &b, scene);
+            full.finish(ref_pending, true);
+            let actual = read(&d, &a);
+            let expected = read(&d, &b);
+            if let Some(i) = actual.iter().zip(&expected).position(|(a, b)| a != b) {
+                panic!(
+                    "ring wrap mismatch at frame {frame_idx} (y={y}) pixel ({}, {}) channel {}: {} vs {} {:?}",
+                    i / 4 % 256,
+                    i / 4 / 256,
+                    i % 4,
+                    actual[i],
+                    expected[i],
+                    local.stats
+                );
+            }
+        }
+    }
+    assert!(local.stats.scroll_frames > 1950);
+
+    // Part 2: Dynamic resize mid-wrap + two independent document text scrollports alternating.
+    local.resize(&d, 320, 140);
+    full.resize(&d, 320, 140);
+    let a2 = texture(&d, 320, 140);
+    let b2 = texture(&d, 320, 140);
+    let app = super::super::WindowApp::new();
+    let renderer = app.renderer();
+    renderer.set_viewport(320, 140, 1.).unwrap();
+    renderer.set_css(
+        "html,body{margin:0;padding:0;background:white} \
+         .wrap{display:flex;flex-direction:row;width:320px;height:140px} \
+         .port{width:152px;height:120px;margin:4px;background:#eef3f8;overflow:auto;scrollbar-width:none} \
+         .item{width:140px;height:22px;margin:2px;background:#cde0f5;border-radius:5px}",
+    );
+    let scope = app.app().scope();
+    let left_port = scope.cage(None);
+    let right_port = scope.cage(None);
+    let make_items = |prefix: &'static str| {
+        (
+            view().class("item").fill(text().content(prefix)),
+            view().class("item").fill(text().content("Row B")),
+            view().class("item").fill(text().content("Row C")),
+            view().class("item").fill(text().content("Row D")),
+            view().class("item").fill(text().content("Row E")),
+            view().class("item").fill(text().content("Row F")),
+            view().class("item").fill(text().content("Row G")),
+            view().class("item").fill(text().content("Row H")),
+        )
+    };
+    app.mount(
+        view().class("wrap").fill((
+            view()
+                .class("port")
+                .node_ref(left_port)
+                .fill(make_items("Left A")),
+            view()
+                .class("port")
+                .node_ref(right_port)
+                .fill(make_items("Right A")),
+        )),
+    )
+    .unwrap();
+
+    let mut ly = 0.0;
+    let mut ry = 0.0;
+    let mut port_switch_unwraps = 0usize;
+    for step in 0..18usize {
+        if step > 0 {
+            // Scroll left port for 4 steps, then right port for 4 steps, then back to left port.
+            if (1..=4).contains(&step) || (9..=13).contains(&step) {
+                ly += if step.is_multiple_of(3) { 5.0 } else { 2.0 };
+                scope
+                    .action(Action::ScrollTo {
+                        node: left_port.get().unwrap(),
+                        x: 0.,
+                        y: ly,
+                    })
+                    .unwrap();
+            } else {
+                ry += if step.is_multiple_of(2) { 4.0 } else { 3.0 };
+                scope
+                    .action(Action::ScrollTo {
+                        node: right_port.get().unwrap(),
+                        x: 0.,
+                        y: ry,
+                    })
+                    .unwrap();
+            }
+            app.app().flush().unwrap();
+        }
+        let mut recorder = Recorder::new(local.take_recording(), &mut local.textures, &d);
+        renderer.paint(&mut recorder);
+        let recorded = recorder.finish();
+        let p = local.present(&d, &a2, recorded);
+        local.finish(p, true);
+        if local.stats.history_copy_pixels == 320 * 140 {
+            port_switch_unwraps += 1;
+        } else if step > 0 {
+            assert_eq!(local.stats.history_copy_pixels, 0, "step {step}");
+        }
+        let mut scene = Scene::new();
+        renderer.paint(&mut scene);
+        let p = full.present(&d, &b2, scene);
+        full.finish(p, true);
+        assert!(
+            read(&d, &a2) == read(&d, &b2),
+            "dual scrollport mismatch at step {step} (ly={ly}, ry={ry}): {:?}",
+            local.stats
+        );
+    }
+    assert!(port_switch_unwraps >= 2);
 }

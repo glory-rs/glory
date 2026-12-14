@@ -51,15 +51,12 @@ impl ScrollScratch {
 
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Scroll {
-    port: Rect,
-    delta: Vec2,
+    pub(super) port: Rect,
+    pub(super) delta: Vec2,
     pub exposed: Rect,
 }
 
-pub(super) fn rectangle(path: &kurbo::BezPath, tx: Affine) -> Option<Rect> {
-    if tx != Affine::translate(tx.translation()) {
-        return None;
-    }
+pub(super) fn local_rectangle(path: &kurbo::BezPath) -> Option<Rect> {
     // Filling implicitly closes Apace's four-point rectangle.
     let (p0, p1, p2, p3) = match path.elements() {
         [
@@ -84,8 +81,411 @@ pub(super) fn rectangle(path: &kurbo::BezPath, tx: Affine) -> Option<Rect> {
     {
         return None;
     }
-    let r = Rect::new(p0.x, p0.y, p2.x, p2.y) + tx.translation();
+    Some(Rect::new(p0.x, p0.y, p2.x, p2.y))
+}
+
+pub(super) fn rectangle(path: &kurbo::BezPath, tx: Affine) -> Option<Rect> {
+    if tx != Affine::translate(tx.translation()) {
+        return None;
+    }
+    let r = local_rectangle(path)? + tx.translation();
     (r == r.expand()).then_some(r)
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(super) struct RoundedBox {
+    raw_outer: Rect,
+    outer: Rect,
+    tl: Vec2,
+    tr: Vec2,
+    br: Vec2,
+    bl: Vec2,
+    cut_tl: Vec2,
+    cut_tr: Vec2,
+    cut_br: Vec2,
+    cut_bl: Vec2,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) enum RoundedClip {
+    Empty,
+    FullRect(Rect),
+    Curved,
+}
+
+impl RoundedBox {
+    pub(super) fn classify(&self, tx: Affine, clip: Rect) -> Option<RoundedClip> {
+        let t = tx.translation();
+        if tx != Affine::translate(t) || !t.is_finite() {
+            return None;
+        }
+        let f32_outer = Rect::new(
+            f64::from((self.raw_outer.x0 + t.x) as f32),
+            f64::from((self.raw_outer.y0 + t.y) as f32),
+            f64::from((self.raw_outer.x1 + t.x) as f32),
+            f64::from((self.raw_outer.y1 + t.y) as f32),
+        );
+        let clip_px = clip.expand();
+        let px_hit = f32_outer.expand().intersect(clip_px);
+        if px_hit.is_zero_area() {
+            return Some(RoundedClip::Empty);
+        }
+        let outer = self.outer + t;
+        if self.cut_tl.x > 0.
+            && self.cut_tl.y > 0.
+            && px_hit.x1 <= (outer.x0 + self.cut_tl.x).floor()
+            && px_hit.y1 <= (outer.y0 + self.cut_tl.y).floor()
+        {
+            return Some(RoundedClip::Empty);
+        }
+        if self.cut_tr.x > 0.
+            && self.cut_tr.y > 0.
+            && px_hit.x0 >= (outer.x1 - self.cut_tr.x).ceil()
+            && px_hit.y1 <= (outer.y0 + self.cut_tr.y).floor()
+        {
+            return Some(RoundedClip::Empty);
+        }
+        if self.cut_br.x > 0.
+            && self.cut_br.y > 0.
+            && px_hit.x0 >= (outer.x1 - self.cut_br.x).ceil()
+            && px_hit.y0 >= (outer.y1 - self.cut_br.y).ceil()
+        {
+            return Some(RoundedClip::Empty);
+        }
+        if self.cut_bl.x > 0.
+            && self.cut_bl.y > 0.
+            && px_hit.x1 <= (outer.x0 + self.cut_bl.x).floor()
+            && px_hit.y0 >= (outer.y1 - self.cut_bl.y).ceil()
+        {
+            return Some(RoundedClip::Empty);
+        }
+        if t.round() == t
+            && t.x.abs().max(t.y.abs()) <= 65536.
+            && clip == clip_px
+            && outer == outer.expand()
+        {
+            let hit = outer.intersect(clip);
+            if hit.is_zero_area() {
+                return Some(RoundedClip::Empty);
+            }
+            let corners = [
+                (
+                    self.tl,
+                    Rect::new(
+                        outer.x0,
+                        outer.y0,
+                        outer.x0 + self.tl.x,
+                        outer.y0 + self.tl.y,
+                    ),
+                ),
+                (
+                    self.tr,
+                    Rect::new(
+                        outer.x1 - self.tr.x,
+                        outer.y0,
+                        outer.x1,
+                        outer.y0 + self.tr.y,
+                    ),
+                ),
+                (
+                    self.br,
+                    Rect::new(
+                        outer.x1 - self.br.x,
+                        outer.y1 - self.br.y,
+                        outer.x1,
+                        outer.y1,
+                    ),
+                ),
+                (
+                    self.bl,
+                    Rect::new(
+                        outer.x0,
+                        outer.y1 - self.bl.y,
+                        outer.x0 + self.bl.x,
+                        outer.y1,
+                    ),
+                ),
+            ];
+            if corners.into_iter().all(|(r, box_r)| {
+                (r.x == 0. && r.y == 0.) || hit.intersect(box_r.expand()).is_zero_area()
+            }) {
+                return Some(RoundedClip::FullRect(hit));
+            }
+        }
+        Some(RoundedClip::Curved)
+    }
+}
+
+pub(super) fn rounded_box(path: &kurbo::BezPath) -> Option<RoundedBox> {
+    use kurbo::{PathEl, Point};
+
+    const EPS: f64 = 1e-11;
+    let elems = path.elements();
+    if !(5..=20).contains(&elems.len()) || !path.is_finite() {
+        return None;
+    }
+    let PathEl::MoveTo(p0) = elems[0] else {
+        return None;
+    };
+    let mut raw_x0 = p0.x;
+    let mut raw_y0 = p0.y;
+    let mut raw_x1 = p0.x;
+    let mut raw_y1 = p0.y;
+    let mut has_curve = false;
+    let mut include = |p: Point| {
+        raw_x0 = raw_x0.min(p.x);
+        raw_y0 = raw_y0.min(p.y);
+        raw_x1 = raw_x1.max(p.x);
+        raw_y1 = raw_y1.max(p.y);
+    };
+    for (idx, el) in elems[1..].iter().enumerate() {
+        match *el {
+            PathEl::LineTo(p) => include(p),
+            PathEl::CurveTo(c1, c2, p) => {
+                has_curve = true;
+                include(c1);
+                include(c2);
+                include(p);
+            }
+            PathEl::ClosePath if idx + 2 == elems.len() => {}
+            _ => return None,
+        }
+    }
+    if !has_curve {
+        return None;
+    }
+    let snap = |v: f64| {
+        if (v - v.round()).abs() <= EPS {
+            v.round()
+        } else {
+            v
+        }
+    };
+    let outer = Rect::new(snap(raw_x0), snap(raw_y0), snap(raw_x1), snap(raw_y1));
+    if outer.x0 >= outer.x1
+        || outer.y0 >= outer.y1
+        || [outer.x0, outer.y0, outer.x1, outer.y1]
+            .into_iter()
+            .any(|v| v.abs() > 250_000.)
+    {
+        return None;
+    }
+    let Rect { x0, y0, x1, y1 } = outer;
+    struct Walk {
+        outer: Rect,
+        radii: [Vec2; 4],
+        start_zone: Option<u8>,
+        prev_zone: Option<u8>,
+        steps: u8,
+        shoelace: f64,
+    }
+    impl Walk {
+        fn check_corner_exit(&self, zone: u8, pt: Point) -> bool {
+            const EPS: f64 = 1e-11;
+            match zone {
+                0 => (pt.y - self.outer.y0).abs() <= EPS,
+                2 => (pt.x - self.outer.x1).abs() <= EPS,
+                4 => (pt.y - self.outer.y1).abs() <= EPS,
+                6 => (pt.x - self.outer.x0).abs() <= EPS,
+                _ => true,
+            }
+        }
+        fn check_corner_entry(&self, zone: u8, pt: Point) -> bool {
+            const EPS: f64 = 1e-11;
+            match zone {
+                0 => (pt.x - self.outer.x0).abs() <= EPS,
+                2 => (pt.y - self.outer.y0).abs() <= EPS,
+                4 => (pt.x - self.outer.x1).abs() <= EPS,
+                6 => (pt.y - self.outer.y1).abs() <= EPS,
+                _ => true,
+            }
+        }
+        fn advance_zone(&mut self, zone: u8, a: Point) -> Option<()> {
+            if let Some(prev) = self.prev_zone {
+                let delta = (zone + 8 - prev) % 8;
+                if delta > 2 {
+                    return None;
+                }
+                if delta > 0 {
+                    if prev.is_multiple_of(2) && !self.check_corner_exit(prev, a) {
+                        return None;
+                    }
+                    if zone.is_multiple_of(2) && !self.check_corner_entry(zone, a) {
+                        return None;
+                    }
+                    self.steps = self.steps.checked_add(delta)?;
+                    if self.steps > 8 {
+                        return None;
+                    }
+                }
+            } else {
+                if zone.is_multiple_of(2) && !self.check_corner_entry(zone, a) {
+                    return None;
+                }
+                self.start_zone = Some(zone);
+            }
+            self.prev_zone = Some(zone);
+            Some(())
+        }
+        fn process_line(&mut self, a: Point, b: Point) -> Option<()> {
+            const EPS: f64 = 1e-11;
+            if (b - a).hypot() <= EPS {
+                return Some(());
+            }
+            let Rect { x0, y0, x1, y1 } = self.outer;
+            let zone = if (a.y - y0).abs() <= EPS && (b.y - y0).abs() <= EPS && b.x >= a.x - EPS {
+                self.radii[0].x = self.radii[0].x.max((a.x - x0).max(0.));
+                self.radii[1].x = self.radii[1].x.max((x1 - b.x).max(0.));
+                1
+            } else if (a.x - x1).abs() <= EPS && (b.x - x1).abs() <= EPS && b.y >= a.y - EPS {
+                self.radii[1].y = self.radii[1].y.max((a.y - y0).max(0.));
+                self.radii[2].y = self.radii[2].y.max((y1 - b.y).max(0.));
+                3
+            } else if (a.y - y1).abs() <= EPS && (b.y - y1).abs() <= EPS && a.x >= b.x - EPS {
+                self.radii[2].x = self.radii[2].x.max((x1 - a.x).max(0.));
+                self.radii[3].x = self.radii[3].x.max((b.x - x0).max(0.));
+                5
+            } else if (a.x - x0).abs() <= EPS && (b.x - x0).abs() <= EPS && a.y >= b.y - EPS {
+                self.radii[3].y = self.radii[3].y.max((y1 - a.y).max(0.));
+                self.radii[0].y = self.radii[0].y.max((b.y - y0).max(0.));
+                7
+            } else {
+                return None;
+            };
+            self.advance_zone(zone, a)?;
+            self.shoelace += a.x * b.y - b.x * a.y;
+            Some(())
+        }
+    }
+
+    let mut walk = Walk {
+        outer,
+        radii: [Vec2::ZERO; 4],
+        start_zone: None,
+        prev_zone: None,
+        steps: 0,
+        shoelace: 0.0,
+    };
+    let mut cuts = [Vec2::ZERO; 4];
+    let mut curve_counts = [0u8; 4];
+    let mut cur = p0;
+
+    for el in &elems[1..] {
+        match *el {
+            PathEl::LineTo(b) => {
+                walk.process_line(cur, b)?;
+                cur = b;
+            }
+            PathEl::CurveTo(c1, c2, b) => {
+                if (b - cur).hypot() <= EPS {
+                    return None;
+                }
+                let pts = [cur, c1, c2, b];
+                if pts
+                    .iter()
+                    .any(|p| p.x < x0 - EPS || p.x > x1 + EPS || p.y < y0 - EPS || p.y > y1 + EPS)
+                {
+                    return None;
+                }
+                let inc_x =
+                    c1.x >= cur.x - EPS && c2.x >= c1.x - EPS && b.x >= c2.x - EPS && b.x > cur.x;
+                let dec_x =
+                    c1.x <= cur.x + EPS && c2.x <= c1.x + EPS && b.x <= c2.x + EPS && b.x < cur.x;
+                let inc_y =
+                    c1.y >= cur.y - EPS && c2.y >= c1.y - EPS && b.y >= c2.y - EPS && b.y > cur.y;
+                let dec_y =
+                    c1.y <= cur.y + EPS && c2.y <= c1.y + EPS && b.y <= c2.y + EPS && b.y < cur.y;
+                let corner = match (inc_x, dec_x, inc_y, dec_y) {
+                    (true, false, false, true) => 0usize,
+                    (true, false, true, false) => 1usize,
+                    (false, true, true, false) => 2usize,
+                    (false, true, false, true) => 3usize,
+                    _ => return None,
+                };
+                walk.advance_zone((corner * 2) as u8, cur)?;
+                let max_x = pts.iter().map(|p| p.x).fold(f64::NEG_INFINITY, f64::max);
+                let min_x = pts.iter().map(|p| p.x).fold(f64::INFINITY, f64::min);
+                let max_y = pts.iter().map(|p| p.y).fold(f64::NEG_INFINITY, f64::max);
+                let min_y = pts.iter().map(|p| p.y).fold(f64::INFINITY, f64::min);
+                match corner {
+                    0 => {
+                        walk.radii[0].x = walk.radii[0].x.max(max_x - x0);
+                        walk.radii[0].y = walk.radii[0].y.max(max_y - y0);
+                    }
+                    1 => {
+                        walk.radii[1].x = walk.radii[1].x.max(x1 - min_x);
+                        walk.radii[1].y = walk.radii[1].y.max(max_y - y0);
+                    }
+                    2 => {
+                        walk.radii[2].x = walk.radii[2].x.max(x1 - min_x);
+                        walk.radii[2].y = walk.radii[2].y.max(y1 - min_y);
+                    }
+                    3 => {
+                        walk.radii[3].x = walk.radii[3].x.max(max_x - x0);
+                        walk.radii[3].y = walk.radii[3].y.max(y1 - min_y);
+                    }
+                    _ => unreachable!(),
+                }
+                curve_counts[corner] = curve_counts[corner].saturating_add(1);
+                if curve_counts[corner] == 1 {
+                    let m01 = cur.midpoint(c1);
+                    let m12 = c1.midpoint(c2);
+                    let m23 = c2.midpoint(b);
+                    let mid = m01.midpoint(m12).midpoint(m12.midpoint(m23));
+                    cuts[corner] = match corner {
+                        0 => Vec2::new((mid.x - x0 - 1e-3).max(0.), (mid.y - y0 - 1e-3).max(0.)),
+                        1 => Vec2::new((x1 - mid.x - 1e-3).max(0.), (mid.y - y0 - 1e-3).max(0.)),
+                        2 => Vec2::new((x1 - mid.x - 1e-3).max(0.), (y1 - mid.y - 1e-3).max(0.)),
+                        3 => Vec2::new((mid.x - x0 - 1e-3).max(0.), (y1 - mid.y - 1e-3).max(0.)),
+                        _ => unreachable!(),
+                    };
+                } else {
+                    cuts[corner] = Vec2::ZERO;
+                }
+                walk.shoelace += cur.x * b.y - b.x * cur.y;
+                cur = b;
+            }
+            PathEl::ClosePath => {}
+            _ => return None,
+        }
+    }
+    walk.process_line(cur, p0)?;
+    let (Some(first), Some(last)) = (walk.start_zone, walk.prev_zone) else {
+        return None;
+    };
+    if last.is_multiple_of(2) && !walk.check_corner_exit(last, p0) {
+        return None;
+    }
+    let radii = walk.radii;
+    let wrap = (first + 8 - last) % 8;
+    let complete =
+        (wrap == 0 && walk.steps == 8) || ((1..=2).contains(&wrap) && walk.steps + wrap == 8);
+    // Adjacent edges can be ordered even when diagonally opposite arcs
+    // cross. Only use corner cutouts if their bounding boxes are disjoint.
+    let overlap = |a: Vec2, b: Vec2| a.x + b.x > outer.width() && a.y + b.y > outer.height();
+    if !complete
+        || walk.shoelace <= 0.
+        || overlap(radii[0], radii[2])
+        || overlap(radii[1], radii[3])
+        || radii[0].x + radii[1].x > outer.width() + 1e-6
+        || radii[3].x + radii[2].x > outer.width() + 1e-6
+        || radii[0].y + radii[3].y > outer.height() + 1e-6
+        || radii[1].y + radii[2].y > outer.height() + 1e-6
+    {
+        return None;
+    }
+    Some(RoundedBox {
+        raw_outer: Rect::new(raw_x0, raw_y0, raw_x1, raw_y1),
+        outer,
+        tl: radii[0],
+        tr: radii[1],
+        br: radii[2],
+        bl: radii[3],
+        cut_tl: cuts[0],
+        cut_tr: cuts[1],
+        cut_br: cuts[2],
+        cut_bl: cuts[3],
+    })
 }
 
 // Temporarily normalize only the translation, so equality includes every
@@ -121,10 +521,13 @@ fn moved(before: &Cmd, after: &mut Cmd) -> Option<Vec2> {
 
 // Horizontal shifts can change the rasterizer's row coverage rounding for
 // curved edges. Only translate plain rectangles horizontally.
-fn horizontal_safe(cmd: &Cmd) -> bool {
+pub(super) fn horizontal_safe(cmd: &Cmd) -> bool {
     match cmd {
-        Cmd::Fill(f) => rectangle(&f.shape, f.transform).is_some(),
+        Cmd::Fill(f) => {
+            matches!(f.brush, Paint::Solid(_)) && rectangle(&f.shape, f.transform).is_some()
+        }
         Cmd::PushClipLayer(c) => rectangle(&c.clip, c.transform).is_some(),
+        Cmd::PopLayer => true,
         _ => false,
     }
 }

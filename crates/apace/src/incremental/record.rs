@@ -412,3 +412,58 @@ pub(super) fn replay(s: &mut impl PaintScene, c: &Cmd) {
         Cmd::BoxShadow(b) => s.draw_box_shadow(b.transform, b.rect, b.brush, b.radius, b.std_dev),
     }
 }
+
+pub(super) fn replay_shifted(s: &mut impl PaintScene, c: &Cmd, shift: Vec2) {
+    if shift == Vec2::ZERO {
+        return replay(s, c);
+    }
+    match c {
+        Cmd::Fill(f) => s.fill(
+            f.fill,
+            f.transform.then_translate(shift),
+            &f.brush,
+            f.brush_transform,
+            &f.shape,
+        ),
+        Cmd::Stroke(t) => s.stroke(
+            &t.style,
+            t.transform.then_translate(shift),
+            &t.brush,
+            t.brush_transform,
+            &t.shape,
+        ),
+        Cmd::PushLayer(l) => s.push_layer(
+            l.fill,
+            l.blend,
+            l.alpha,
+            l.transform.then_translate(shift),
+            &l.clip,
+            l.filter.clone(),
+            l.backdrop_filter.clone(),
+        ),
+        Cmd::PushClipLayer(l) => {
+            s.push_clip_layer(l.fill, l.transform.then_translate(shift), &l.clip)
+        }
+        Cmd::PopLayer => s.pop_layer(),
+        Cmd::GlyphRun(g) => s.draw_glyphs(
+            &g.font_data,
+            g.font_size,
+            g.hint,
+            &g.normalized_coords,
+            g.embolden,
+            &g.style,
+            &g.brush,
+            g.brush_alpha,
+            g.transform.then_translate(shift),
+            g.glyph_transform,
+            g.glyphs.iter().copied(),
+        ),
+        Cmd::BoxShadow(b) => s.draw_box_shadow(
+            b.transform.then_translate(shift),
+            b.rect,
+            b.brush,
+            b.radius,
+            b.std_dev,
+        ),
+    }
+}
