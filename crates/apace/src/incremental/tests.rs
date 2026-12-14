@@ -1459,6 +1459,62 @@ fn repair_input(rows: &[Arc<Scene>], y: usize) -> record::Recording {
 }
 
 #[test]
+fn grouped_recolor_repairs_only_translated_fill_and_exposed_strip() {
+    use anyrender::recording::RenderCommand as Cmd;
+
+    use super::damage::Frame;
+    use super::scroll::{Scroll, ScrollScratch};
+    let surface = kurbo::Rect::new(0., 0., 256., 128.);
+    let rows = repair_rows();
+    let mut changed = rows.clone();
+    let Cmd::Fill(f) = &mut Arc::make_mut(&mut changed[2]).commands[3] else {
+        panic!()
+    };
+    f.brush = Color::WHITE.into();
+    let input = repair_input(&rows, 16);
+    let mut old = Frame::new_reusing(input.scene, input.groups, None, surface);
+    let mut scratch = ScrollScratch::default();
+    for (lists, y) in [(&changed, 24), (&rows, 16), (&changed, 17)] {
+        let mut next = repair_input(lists, y);
+        let index = next.groups[2].start + 3;
+        let reference = Frame::new(next.scene.clone(), surface);
+        for move_fill in [true, false] {
+            let mut bad = repair_input(lists, y);
+            let Cmd::Fill(f) = &mut bad.scene.commands[index + 1] else {
+                panic!()
+            };
+            if move_fill {
+                f.transform = f.transform.then_translate((1., 0.).into());
+            } else {
+                f.brush = Color::BLACK.into();
+            }
+            let before = old.bounds.clone();
+            assert!(
+                Scroll::grouped_with(&mut old, &bad.scene, &mut bad.groups, surface, &mut scratch)
+                    .is_none()
+            );
+            assert_eq!(old.bounds, before);
+        }
+        let (scroll, matched) = Scroll::grouped_with(
+            &mut old,
+            &next.scene,
+            &mut next.groups,
+            surface,
+            &mut scratch,
+        )
+        .unwrap();
+        assert_eq!(matched, next.groups.len() - 1);
+        assert_eq!(old.bounds, reference.bounds);
+        assert_eq!(
+            scratch.grouped_regions(scroll),
+            [reference.bounds[index].unwrap(), scroll.exposed]
+        );
+        old.scene = next.scene;
+        old.groups = next.groups;
+    }
+}
+
+#[test]
 fn small_scroll_anchors_measure_damage_once_before_accepting_repair() {
     use anyrender::recording::RenderCommand as Cmd;
     use kurbo::Shape;
@@ -1552,7 +1608,7 @@ fn gpu_scroll_repair_matches_full_across_rows_replacements_and_deletions() {
     let a = texture(&d, 256, 128);
     let b = texture(&d, 256, 128);
     let rows = repair_rows();
-    for mixed in [false, true] {
+    for (mixed, recolor_only) in [(false, false), (true, false), (true, true)] {
         local.invalidate();
         for (i, y) in [16, 24, 32, 40, 48, 56, 64, 72, 64, 56, 48, 40, 32, 24, 16]
             .into_iter()
@@ -1561,14 +1617,16 @@ fn gpu_scroll_repair_matches_full_across_rows_replacements_and_deletions() {
             let mut lists = rows.clone();
             if mixed && i % 2 == 1 {
                 let list = Arc::make_mut(&mut lists[2]);
-                if i == 5 || i == 9 {
+                if !recolor_only && (i == 5 || i == 9) {
                     list.commands.pop();
                 } else {
                     let Cmd::Fill(f) = &mut list.commands[3] else {
                         panic!()
                     };
                     f.brush = Color::from_rgba8(220, 30, 45, 137).into();
-                    f.transform = f.transform.then_translate((7., -3.).into());
+                    if !recolor_only {
+                        f.transform = f.transform.then_translate((7., -3.).into());
+                    }
                 }
             }
             let input = repair_input(&lists, y);
@@ -1585,7 +1643,11 @@ fn gpu_scroll_repair_matches_full_across_rows_replacements_and_deletions() {
                     local.stats
                 );
                 assert!(local.stats.scroll_groups > 0);
-                if !mixed {
+                if recolor_only && i == 9 {
+                    // The padded edit touches the top strip after reversal.
+                    assert_eq!(local.stats.regions, 2);
+                    assert!(local.stats.damage_pixels < 192 * 16);
+                } else if !mixed {
                     assert_eq!(local.stats.damage_pixels, 192 * 8);
                 } else {
                     assert!(local.stats.damage_pixels < 192 * 40);

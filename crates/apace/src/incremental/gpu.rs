@@ -452,7 +452,7 @@ impl Engine {
             None
         };
         let reused = reused.or_else(|| {
-            grouped.map(|(s, _)| (Damage::Regions(self.scroll_scratch.exposed(s.exposed)), 0))
+            grouped.map(|(s, _)| (Damage::Regions(self.scroll_scratch.grouped_regions(s)), 0))
         });
         let mut repaired = None;
         let (mut frame, mut damage, skipped_comparisons) = if let Some((damage, count)) = reused {
