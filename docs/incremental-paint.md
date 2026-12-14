@@ -64,11 +64,14 @@ unchanged. These counters do not measure display completion.
    retained color texture, restore the base within each damage clip, then
    replay intersecting commands in order, including unchanged content that
    overlaps the damage. Validated reusable frames encode directly into the
-   Vello GPU scene without cloning recorded Bezier paths, using axis-aligned
-   rectangle clip and fill fast paths for integer rectangles and omitting the
-   full-surface depth attachment on partial passes. Control commands and
-   unknown bounds always replay. Zero damage skips scene encoding and drawing.
-   See the scrolling and output rules below for the additional transfer paths.
+   Vello GPU scene without cloning recorded Bezier paths, intersecting
+   rectangular clips lazily on the CPU, reducing straight-band rounded-box
+   strips and clips to `fill_rect` / rectangular clips, culling exterior
+   rounded-corner cutouts, deduplicating full-region opaque initial fills,
+   and omitting the full-surface depth attachment on partial passes. Control
+   commands and unknown bounds always replay. Zero damage skips scene encoding
+   and drawing. See the scrolling and output rules below for the additional
+   transfer paths.
 4. Commit history only after the presentation API returns success. An
    acquisition or handoff error invalidates history. wgpu_context handles
    recoverable swapchain reconfiguration internally while the independent
@@ -153,12 +156,19 @@ before falling back. Horizontal reuse is limited to integer-aligned solid
 rectangles and rectangular clips. Horizontal shifts of overlapping rounded
 fills produced one-channel rounding differences in GPU readback.
 
-The first qualifying scroll lazily allocates a second retained texture.
-Copy the translated overlap and stationary surroundings into that texture,
-then redraw the exposed strip. Swap the two roles for subsequent scrolls.
-Failed output discards the history before another draw. An additional
-1280×720 four-byte texture costs 3,686,400 logical bytes and survives until
-resize or surface teardown. Small scrollports may still be bandwidth-bound.
+On `COPY_DST` surfaces, scrolling advances a logical-to-physical ring offset
+inside the active scrollport instead of copying the retained texture each
+frame (`history_copy_pixels` stays zero and no spare texture is allocated on
+single-scrollport workloads). Partial patch uploads and Hybrid repairs map
+damage slices into their wrapped physical coordinates, and final presentation
+unwraps the scrollport plus any stationary surroundings directly into the
+acquired destination texture via partitioned non-overlapping native copies.
+Switching to a different active scrollport while wrapped, or presenting to a
+destination without `COPY_DST`, lazily allocates the spare retained texture to
+unwrap or translate history (`Scroll::copy`) before continuing. Failed output
+discards the history and ring offset before another draw. When allocated, an
+additional 1280×720 four-byte spare texture costs 3,686,400 logical bytes and
+survives until resize or surface teardown.
 
 Retainable frames encode rendering and final output together. Use a native
 texture copy when the surface supports COPY_DST, otherwise a shader blit.
