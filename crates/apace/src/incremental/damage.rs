@@ -4,7 +4,7 @@ use anyrender::recording::RenderCommand as Cmd;
 use anyrender::{Paint, Scene};
 use kurbo::{Affine, BezPath, Rect, Shape, Vec2};
 
-use super::record::Group;
+use super::record::{Group, LocalBound};
 
 pub(super) const MAX_COMMANDS: usize = 32_768;
 // A single SVG path or glyph run can dominate a short command stream.
@@ -29,15 +29,16 @@ impl Damage {
 
 // Preorder spans allow a jump over nested clips without visiting their children.
 // Keep the damage bounds of both control commands unbounded for structural edits.
-struct ClipSpan {
-    start: usize,
-    end: usize,
-    next: usize,
-    coverage: Rect,
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct ClipSpan {
+    pub(super) start: usize,
+    pub(super) end: usize,
+    pub(super) next: usize,
+    pub(super) coverage: Rect,
 }
 
 pub(super) struct Frame {
-    spans: Vec<ClipSpan>,
+    pub(super) spans: Vec<ClipSpan>,
     pub scene: Scene,
     pub groups: Vec<Group>,
     // None means a control command or unbounded draw. Never cull it.
@@ -49,7 +50,7 @@ fn pixel_bounds(rect: Rect) -> Rect {
     rect.inflate(MARGIN, MARGIN).expand()
 }
 
-fn coverage(path: &BezPath, tx: Affine, surface: Rect) -> Option<Rect> {
+pub(super) fn coverage(path: &BezPath, tx: Affine, surface: Rect) -> Option<Rect> {
     if !path.is_finite() {
         return None;
     }
@@ -144,7 +145,8 @@ impl Frame {
                     if !prior.scroll_bounds.is_empty() && prior.scroll_bounds.len() == len {
                         old_cursor += rel + 1;
                         next_group += 1;
-                        let parent = clips.last().map(|&idx| spans[idx].coverage);
+                        let spans_checkpoint = spans.len();
+                        let clips_checkpoint = clips.len();
                         let mut group_elements = 0;
                         let mut ok = true;
                         for (local, command) in prior
@@ -154,6 +156,7 @@ impl Frame {
                         {
                             group_elements += match command {
                                 Cmd::Fill(f) => f.shape.elements().len(),
+                                Cmd::PushClipLayer(c) => c.clip.elements().len(),
                                 Cmd::GlyphRun(g) => g.glyphs.len(),
                                 _ => 0,
                             };
@@ -162,12 +165,13 @@ impl Frame {
                                 ok = false;
                                 break;
                             }
-                            let bound = match (local, command) {
-                                (Some(rect), Cmd::Fill(f)) => {
+                            let parent = clips.last().map(|&idx| spans[idx].coverage);
+                            let bound = match (*local, command) {
+                                (LocalBound::Fill(rect), Cmd::Fill(f)) => {
                                     let Some(r) =
-                                        project_translated_coverage(*rect, f.transform, surface)
+                                        project_translated_coverage(rect, f.transform, surface)
                                             .or_else(|| {
-                                                project_coverage(*rect, f.transform, surface)
+                                                project_coverage(rect, f.transform, surface)
                                             })
                                     else {
                                         ok = false;
@@ -175,7 +179,36 @@ impl Frame {
                                     };
                                     Some(parent.map_or(r, |c| r.intersect(c)))
                                 }
-                                (None, Cmd::GlyphRun(_)) => parent,
+                                (LocalBound::Clip(rect), Cmd::PushClipLayer(c)) => {
+                                    let Some(r) =
+                                        project_translated_coverage(rect, c.transform, surface)
+                                            .or_else(|| {
+                                                project_coverage(rect, c.transform, surface)
+                                            })
+                                    else {
+                                        ok = false;
+                                        break;
+                                    };
+                                    clips.push(spans.len());
+                                    spans.push(ClipSpan {
+                                        start: bounds.len(),
+                                        end: 0,
+                                        next: 0,
+                                        coverage: parent.map_or(r, |c| r.intersect(c)),
+                                    });
+                                    None
+                                }
+                                (LocalBound::Pop, Cmd::PopLayer) => {
+                                    if clips.len() <= clips_checkpoint {
+                                        ok = false;
+                                        break;
+                                    }
+                                    let idx = clips.pop().expect("checked group clip depth");
+                                    spans[idx].end = bounds.len() + 1;
+                                    spans[idx].next = spans.len();
+                                    None
+                                }
+                                (LocalBound::Unbounded, Cmd::GlyphRun(_)) => parent,
                                 _ => {
                                     ok = false;
                                     break;
@@ -183,13 +216,15 @@ impl Frame {
                             };
                             bounds.push(bound);
                         }
-                        if ok {
+                        if ok && clips.len() == clips_checkpoint {
                             elements += group_elements;
                             i = group.end;
                             continue;
                         }
-                        // Roll back partial group bounds on unexpected command mismatch.
+                        // Roll back partial group bounds and spans on unexpected mismatch.
                         bounds.truncate(i);
+                        spans.truncate(spans_checkpoint);
+                        clips.truncate(clips_checkpoint);
                         if !reusable {
                             break;
                         }
@@ -260,16 +295,6 @@ impl Frame {
             bounds,
             reusable: reusable && clips.is_empty(),
         }
-    }
-
-    // The innermost enclosing span already includes ancestor clipping
-    // and the antialiasing margin. None means an unbounded glyph run.
-    pub(super) fn enclosing_clip(&self, index: usize) -> Option<Rect> {
-        self.spans
-            .iter()
-            .rev()
-            .find(|s| s.start < index && index < s.end)
-            .map(|s| s.coverage)
     }
 
     #[cfg(test)]
@@ -465,7 +490,7 @@ mod tests {
         let source = std::sync::Arc::new(scene);
         let mut old = Frame::new((*source).clone(), SCREEN);
         let mut group = Group::new(0, &source, kurbo::Vec2::ZERO);
-        group.scroll_bounds.push(Some(SCREEN));
+        group.scroll_bounds.push(LocalBound::Fill(SCREEN));
         old.groups.push(group);
         for x in [12., 999_841., f64::INFINITY, f64::NAN] {
             let delta = kurbo::Vec2::new(x, 0.);
@@ -502,7 +527,7 @@ mod tests {
         assert!(old.reusable);
         let mut group = Group::new(0, &source, kurbo::Vec2::ZERO);
         // A mismatched second entry forces fallback after the large first path.
-        group.scroll_bounds = vec![Some(path.bounding_box()), None];
+        group.scroll_bounds = vec![LocalBound::Fill(path.bounding_box()), LocalBound::Unbounded];
         old.groups.push(group);
         let frame = Frame::new_reusing(
             (*source).clone(),

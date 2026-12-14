@@ -36,6 +36,14 @@ pub(super) fn register(
     Ok(id)
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum LocalBound {
+    Fill(Rect),
+    Clip(Rect),
+    Pop,
+    Unbounded,
+}
+
 // Weak identity cannot alias a later allocation while the marker exists.
 // Keep the source immutable and let Apace retire it independently.
 pub(super) struct Group {
@@ -44,7 +52,7 @@ pub(super) struct Group {
     pub(super) source: Weak<Scene>,
     pub(super) delta: Vec2,
     // Lazily derived from the immutable list on its first vertical scroll.
-    pub(super) scroll_bounds: Vec<Option<Rect>>,
+    pub(super) scroll_bounds: Vec<LocalBound>,
 }
 
 impl Group {

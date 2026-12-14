@@ -4,8 +4,8 @@ use anyrender::recording::RenderCommand as Cmd;
 use anyrender::{Paint, Scene};
 use kurbo::{Affine, Rect, Shape, Vec2};
 
-use super::damage::{Frame, MAX_COMMANDS, merge, project_translated_coverage};
-use super::record::Group;
+use super::damage::{Frame, MAX_COMMANDS, coverage, merge, project_translated_coverage};
+use super::record::{Group, LocalBound};
 use super::wgpu;
 
 #[derive(Default)]
@@ -16,6 +16,8 @@ pub(super) struct ScrollScratch {
     output: Vec<Rect>,
     bounds: Vec<Option<Rect>>,
     reuse_pairs: Vec<(usize, usize)>,
+    group_clips: Vec<Rect>,
+    span_updates: Vec<(usize, Rect)>,
 }
 
 impl ScrollScratch {
@@ -42,6 +44,8 @@ impl ScrollScratch {
             self.bounds = Vec::new();
         }
         self.reuse_pairs.clear();
+        self.group_clips.clear();
+        self.span_updates.clear();
     }
 }
 
@@ -91,6 +95,7 @@ fn moved(before: &Cmd, after: &mut Cmd) -> Option<Vec2> {
         (Cmd::Fill(a), Cmd::Fill(b)) if matches!(a.brush, Paint::Solid(_)) => {
             (a.transform, &mut b.transform)
         }
+        (Cmd::PushClipLayer(a), Cmd::PushClipLayer(b)) => (a.transform, &mut b.transform),
         (Cmd::GlyphRun(a), Cmd::GlyphRun(b)) => (a.transform, &mut b.transform),
         _ => return None,
     };
@@ -107,10 +112,147 @@ fn moved(before: &Cmd, after: &mut Cmd) -> Option<Vec2> {
     let equal = before == after;
     match after {
         Cmd::Fill(f) => f.transform = saved,
+        Cmd::PushClipLayer(c) => c.transform = saved,
         Cmd::GlyphRun(g) => g.transform = saved,
         _ => unreachable!(),
     }
     equal.then_some(delta)
+}
+
+// Horizontal shifts can change the rasterizer's row coverage rounding for
+// curved edges. Only translate plain rectangles horizontally.
+fn horizontal_safe(cmd: &Cmd) -> bool {
+    match cmd {
+        Cmd::Fill(f) => rectangle(&f.shape, f.transform).is_some(),
+        Cmd::PushClipLayer(c) => rectangle(&c.clip, c.transform).is_some(),
+        _ => false,
+    }
+}
+
+// Length of one balanced top-level draw or PushClipLayer..PopLayer subtree.
+fn unit_len(cmds: &[Cmd]) -> Option<usize> {
+    match cmds.first()? {
+        Cmd::PushClipLayer(_) => {
+            let mut depth = 1usize;
+            for (idx, cmd) in cmds[1..].iter().enumerate() {
+                match cmd {
+                    Cmd::PushClipLayer(_) => depth += 1,
+                    Cmd::PopLayer => {
+                        depth -= 1;
+                        if depth == 0 {
+                            return Some(idx + 2);
+                        }
+                    }
+                    Cmd::PushLayer(_) => return None,
+                    _ => {}
+                }
+            }
+            None
+        }
+        Cmd::PopLayer | Cmd::PushLayer(_) => None,
+        _ => Some(1),
+    }
+}
+
+fn tail_unit_len(cmds: &[Cmd]) -> Option<usize> {
+    match cmds.last()? {
+        Cmd::PopLayer => {
+            let mut depth = 1usize;
+            for (rev_idx, cmd) in cmds[..cmds.len() - 1].iter().rev().enumerate() {
+                match cmd {
+                    Cmd::PopLayer => depth += 1,
+                    Cmd::PushClipLayer(_) => {
+                        depth -= 1;
+                        if depth == 0 {
+                            return Some(rev_idx + 2);
+                        }
+                    }
+                    Cmd::PushLayer(_) => return None,
+                    _ => {}
+                }
+            }
+            None
+        }
+        Cmd::PushClipLayer(_) | Cmd::PushLayer(_) => None,
+        _ => Some(1),
+    }
+}
+
+// Check that two balanced command slices translate by the same delta.
+fn slice_moved(before: &[Cmd], after: &mut [Cmd], expected: Option<Vec2>) -> Option<Vec2> {
+    if before.is_empty() || before.len() != after.len() {
+        return None;
+    }
+    let mut motion = expected;
+    let mut depth = 0usize;
+    for (a, b) in before.iter().zip(after.iter_mut()) {
+        if depth > 0 && matches!((a, &*b), (Cmd::PopLayer, Cmd::PopLayer)) {
+            depth -= 1;
+            continue;
+        }
+        let delta = moved(a, b)?;
+        if delta.x != 0. && !horizontal_safe(a) {
+            return None;
+        }
+        if motion.is_some_and(|m| m != delta) {
+            return None;
+        }
+        motion = Some(delta);
+        if matches!(a, Cmd::PushClipLayer(_)) {
+            depth += 1;
+        }
+    }
+    (depth == 0).then_some(motion?)
+}
+
+// Each matched unit consumes the same command count in both streams.
+fn vertical_prefix(before: &[Cmd], after: &mut [Cmd]) -> Option<(Vec2, usize)> {
+    let mut count = 0;
+    let mut motion = None;
+    while let (Some(lb), Some(la)) = (unit_len(&before[count..]), unit_len(&after[count..])) {
+        if lb != la {
+            break;
+        }
+        let Some(delta) = slice_moved(
+            &before[count..count + lb],
+            &mut after[count..count + la],
+            motion,
+        ) else {
+            break;
+        };
+        if delta.x != 0. {
+            break;
+        }
+        motion = Some(delta);
+        count += lb;
+    }
+    Some((motion?, count))
+}
+
+// Only the leading unmatched units and the gap between matched runs need repair.
+struct Alignment {
+    delta: Vec2,
+    old_lead: usize,
+    new_lead: usize,
+    old_gap: std::ops::Range<usize>,
+    new_gap: std::ops::Range<usize>,
+    count: usize,
+}
+
+fn unit_damage_rect(cmds: &[Cmd], bounds: &[Option<Rect>], port: Rect) -> Option<Rect> {
+    if cmds.len() == 1 {
+        let Cmd::Fill(f) = &cmds[0] else {
+            return None;
+        };
+        if !matches!(f.brush, Paint::Solid(_)) {
+            return None;
+        }
+        return bounds.first()?.map(|r| r.intersect(port));
+    }
+    let Cmd::PushClipLayer(c) = &cmds[0] else {
+        return None;
+    };
+    coverage(&c.clip, c.transform, port)
 }
 
 fn stationary(
@@ -118,6 +260,7 @@ fn stationary(
     bound: Option<Rect>,
     clips: &mut Vec<Rect>,
     fixed: &mut Vec<(Rect, bool)>,
+    allow_backdrop: bool,
 ) -> Option<()> {
     let port = *clips.last()?;
     match command {
@@ -126,11 +269,13 @@ fn stationary(
             clips.pop()?;
         }
         Cmd::Fill(f)
-            if matches!(f.brush, Paint::Solid(_))
-                && rectangle(&f.shape, f.transform).is_some_and(|r| r.intersect(port) == port) =>
+            if allow_backdrop
+                && matches!(f.brush, Paint::Solid(_))
+                && let Some(r) = rectangle(&f.shape, f.transform) =>
         {
-            // A uniform backdrop is invariant only within its clip.
-            fixed.push((port, true));
+            // A uniform solid backdrop behind the scrollport is invariant
+            // whenever its clipped coverage fills the final scrollport.
+            fixed.push((r.intersect(port), true));
         }
         _ => fixed.push((bound?, false)),
     }
@@ -145,9 +290,24 @@ fn exact(x: f64) -> bool {
     x.abs() <= 250_000. && (x * 65536.).fract() == 0.
 }
 
-fn original_bounds(command: &Cmd) -> Option<Option<Rect>> {
+fn local_shape_box(path: &kurbo::BezPath) -> Option<Rect> {
+    if !path.is_finite() {
+        return None;
+    }
+    let r = path.bounding_box();
+    ([r.x0, r.y0, r.x1, r.y1]
+        .into_iter()
+        .all(|v| v.abs() <= 250_000.))
+    .then_some(r)
+}
+
+fn original_bounds(command: &Cmd) -> Option<LocalBound> {
+    if matches!(command, Cmd::PopLayer) {
+        return Some(LocalBound::Pop);
+    }
     let tx = match command {
         Cmd::Fill(f) if matches!(f.brush, Paint::Solid(_)) => f.transform,
+        Cmd::PushClipLayer(c) => c.transform,
         Cmd::GlyphRun(g) if matches!(g.brush, Paint::Solid(_)) => g.transform,
         _ => return None,
     };
@@ -155,22 +315,14 @@ fn original_bounds(command: &Cmd) -> Option<Option<Rect>> {
     if tx != Affine::translate(t) || !exact(t.x) || !exact(t.y) {
         return None;
     }
-    let Cmd::Fill(fill) = command else {
-        return Some(None);
-    };
-    if !fill.shape.is_finite() {
-        return None;
-    }
-    let r = fill.shape.bounding_box();
-    if ![r.x0, r.y0, r.x1, r.y1]
-        .into_iter()
-        .all(|v| v.abs() <= 250_000.)
-    {
-        return None;
-    }
     // Curves can have fractional extrema very close to an integer.
     // Preserve the original local box and round only after translation.
-    Some(Some(r))
+    match command {
+        Cmd::Fill(f) => local_shape_box(&f.shape).map(LocalBound::Fill),
+        Cmd::PushClipLayer(c) => local_shape_box(&c.clip).map(LocalBound::Clip),
+        Cmd::GlyphRun(_) => Some(LocalBound::Unbounded),
+        _ => None,
+    }
 }
 
 fn vertical_delta(prior: &Group, group: &Group) -> Option<Vec2> {
@@ -193,24 +345,131 @@ fn repair_gap(
     delta: Vec2,
     regions: &mut Vec<Rect>,
 ) -> Option<()> {
-    let solid = |cmd: &Cmd| matches!(cmd, Cmd::Fill(f) if matches!(f.brush, Paint::Solid(_)));
-    if !before.iter().all(solid) || !after.iter().all(solid) {
-        return None;
-    }
-    for i in 0..before.len().max(after.len()) {
-        if let (Some(a), Some(b)) = (before.get(i), after.get_mut(i))
-            && moved(a, b) == Some(delta)
+    // Strip unchanged translated prefix and suffix units first so shifted
+    // tails, sibling glyph runs, and balanced clipped rows need zero repair.
+    let mut b_start = 0;
+    let mut b_end = before.len();
+    let mut a_start = 0;
+    let mut a_end = after.len();
+    while b_start < b_end && a_start < a_end {
+        let ub = unit_len(&before[b_start..b_end])?;
+        let ua = unit_len(&after[a_start..a_end])?;
+        if ub != ua
+            || slice_moved(
+                &before[b_start..b_start + ub],
+                &mut after[a_start..a_start + ua],
+                Some(delta),
+            ) != Some(delta)
         {
-            continue;
+            break;
         }
-        if let Some(r) = old.get(i) {
-            merge(
-                regions,
-                (r.as_ref()?.intersect(port) + delta).intersect(port),
-            );
+        b_start += ub;
+        a_start += ua;
+    }
+    while b_end > b_start && a_end > a_start {
+        let ub = tail_unit_len(&before[b_start..b_end])?;
+        let ua = tail_unit_len(&after[a_start..a_end])?;
+        if ub != ua
+            || slice_moved(
+                &before[b_end - ub..b_end],
+                &mut after[a_end - ua..a_end],
+                Some(delta),
+            ) != Some(delta)
+        {
+            break;
         }
-        if let Some(r) = new.get(i) {
-            merge(regions, r.as_ref()?.intersect(port));
+        b_end -= ub;
+        a_end -= ua;
+    }
+    let before = &before[b_start..b_end];
+    let old = &old[b_start..b_end];
+    let after = &mut after[a_start..a_end];
+    let new = &new[a_start..a_end];
+    let mut bi = 0usize;
+    let mut ai = 0usize;
+    while bi < before.len() || ai < after.len() {
+        let ub = (bi < before.len())
+            .then(|| unit_len(&before[bi..]))
+            .flatten();
+        let ua = (ai < after.len()).then(|| unit_len(&after[ai..])).flatten();
+        if bi < before.len() && ub.is_none() || ai < after.len() && ua.is_none() {
+            return None;
+        }
+        if let (Some(lb), Some(la)) = (ub, ua) {
+            if lb == la
+                && slice_moved(&before[bi..bi + lb], &mut after[ai..ai + la], Some(delta))
+                    == Some(delta)
+            {
+                bi += lb;
+                ai += la;
+                continue;
+            }
+            // Bounded lookahead resyncs unchanged middle rows when a boundary
+            // deletion or insertion coincides with an interior edit.
+            let mut scan = bi + lb;
+            let mut take_before_only = false;
+            for _ in 0..4 {
+                let Some(step) = (scan < before.len())
+                    .then(|| unit_len(&before[scan..]))
+                    .flatten()
+                else {
+                    break;
+                };
+                if step == la
+                    && slice_moved(
+                        &before[scan..scan + step],
+                        &mut after[ai..ai + la],
+                        Some(delta),
+                    ) == Some(delta)
+                {
+                    take_before_only = true;
+                    break;
+                }
+                scan += step;
+            }
+            if take_before_only {
+                let r = unit_damage_rect(&before[bi..bi + lb], &old[bi..bi + lb], port)?;
+                merge(regions, (r + delta).intersect(port));
+                bi += lb;
+                continue;
+            }
+            let mut scan = ai + la;
+            let mut take_after_only = false;
+            for _ in 0..4 {
+                let Some(step) = (scan < after.len())
+                    .then(|| unit_len(&after[scan..]))
+                    .flatten()
+                else {
+                    break;
+                };
+                if lb == step
+                    && slice_moved(
+                        &before[bi..bi + lb],
+                        &mut after[scan..scan + step],
+                        Some(delta),
+                    ) == Some(delta)
+                {
+                    take_after_only = true;
+                    break;
+                }
+                scan += step;
+            }
+            if take_after_only {
+                let r = unit_damage_rect(&after[ai..ai + la], &new[ai..ai + la], port)?;
+                merge(regions, r);
+                ai += la;
+                continue;
+            }
+        }
+        if let Some(lb) = ub {
+            let r = unit_damage_rect(&before[bi..bi + lb], &old[bi..bi + lb], port)?;
+            merge(regions, (r + delta).intersect(port));
+            bi += lb;
+        }
+        if let Some(la) = ua {
+            let r = unit_damage_rect(&after[ai..ai + la], &new[ai..ai + la], port)?;
+            merge(regions, r);
+            ai += la;
         }
     }
     Some(())
@@ -263,6 +522,7 @@ impl Scroll {
         }
         scratch.clear_bounded();
         let mut cursor = 0;
+        let mut span_cursor = 0usize;
         scratch.clips.push(surface);
         let mut motion = None;
         let mut count = 0;
@@ -272,13 +532,35 @@ impl Scroll {
         let fixed = &mut scratch.fixed;
         let regions = &mut scratch.regions;
         let bounds = &mut scratch.bounds;
-        let mut gap = |range: std::ops::Range<usize>, clips: &mut Vec<Rect>| {
+        let group_clips = &mut scratch.group_clips;
+        let span_updates = &mut scratch.span_updates;
+        // Follow stationary clip spans in paint order as well. A reverse
+        // search per group would rescan every later row's nested clips.
+        let mut gap = |range: std::ops::Range<usize>,
+                       clips: &mut Vec<Rect>,
+                       coverage_stack: &mut Vec<Rect>,
+                       span_cursor: &mut usize,
+                       allow_backdrop: bool| {
             for i in range {
                 let cmd = &input.commands[i];
                 if *cmd != old.scene.commands[i] {
                     return None;
                 }
-                stationary(cmd, old.bounds[i], clips, fixed)?;
+                stationary(cmd, old.bounds[i], clips, fixed, allow_backdrop)?;
+                match cmd {
+                    Cmd::PushClipLayer(_) => {
+                        let span = old.spans.get(*span_cursor)?;
+                        if span.start != i {
+                            return None;
+                        }
+                        coverage_stack.push(span.coverage);
+                        *span_cursor += 1;
+                    }
+                    Cmd::PopLayer => {
+                        coverage_stack.pop()?;
+                    }
+                    _ => {}
+                }
             }
             Some(())
         };
@@ -288,47 +570,110 @@ impl Scroll {
                 continue;
             }
             let delta = vertical_delta(prior, group)?;
-            gap(cursor..group.start, clips)?;
+            gap(
+                cursor..group.start,
+                clips,
+                group_clips,
+                &mut span_cursor,
+                motion.is_none(),
+            )?;
             let port = *clips.last()?;
             if motion.is_some_and(|m| m != (port, delta)) {
                 return None;
             }
             motion = Some((port, delta));
-            let clip = old.enclosing_clip(group.start);
+            let outer_depth = group_clips.len();
             let local_bounds = if prior.scroll_bounds.is_empty() {
                 let source = group.source.upgrade()?;
-                group.scroll_bounds = source
-                    .commands
-                    .iter()
-                    .map(original_bounds)
-                    .collect::<Option<Vec<_>>>()?;
+                let mut clip_depth = 0usize;
+                let mut parsed = Vec::with_capacity(source.commands.len());
+                for cmd in &source.commands {
+                    let b = original_bounds(cmd)?;
+                    match b {
+                        LocalBound::Clip(_) => clip_depth += 1,
+                        LocalBound::Pop => {
+                            if clip_depth == 0 {
+                                return None;
+                            }
+                            clip_depth -= 1;
+                        }
+                        _ => {}
+                    }
+                    parsed.push(b);
+                }
+                if clip_depth != 0 {
+                    return None;
+                }
+                group.scroll_bounds = parsed;
                 &group.scroll_bounds
             } else {
                 &prior.scroll_bounds
             };
             bounds.extend_from_slice(&old.bounds[cursor..group.start]);
-            for ((local, before), command) in local_bounds
+            for (offset, ((local, before), command)) in local_bounds
                 .iter()
                 .zip(&old.bounds[group.start..group.end])
                 .zip(&input.commands[group.start..group.end])
+                .enumerate()
             {
-                let after = match local {
-                    Some(rect) => {
+                let cmd_idx = group.start + offset;
+                let active_clip = group_clips.last().copied();
+                let after = match *local {
+                    LocalBound::Fill(rect) => {
                         let Cmd::Fill(f) = command else { return None };
-                        let r = project_translated_coverage(*rect, f.transform, surface)?;
-                        Some(clip.map_or(r, |c| r.intersect(c)))
+                        let r = project_translated_coverage(rect, f.transform, surface)?;
+                        let cov = Some(active_clip.map_or(r, |c| r.intersect(c)));
+                        if !enough_damage {
+                            if let (Some(a), Some(b)) = (*before, cov) {
+                                merge(regions, a);
+                                merge(regions, b);
+                            } else {
+                                enough_damage = true;
+                            }
+                        }
+                        cov
                     }
-                    None => clip,
-                };
-                if !enough_damage {
-                    if let (Some(a), Some(b)) = (*before, after) {
-                        merge(regions, a);
-                        merge(regions, b);
-                    } else {
+                    LocalBound::Clip(rect) => {
+                        let Cmd::PushClipLayer(c) = command else {
+                            return None;
+                        };
+                        if old.spans.get(span_cursor).map(|s| s.start) != Some(cmd_idx) {
+                            return None;
+                        }
+                        let r = project_translated_coverage(rect, c.transform, surface)?;
+                        let cov = active_clip.map_or(r, |c| r.intersect(c));
+                        span_updates.push((span_cursor, cov));
+                        span_cursor += 1;
+                        group_clips.push(cov);
                         enough_damage = true;
+                        None
                     }
-                }
+                    LocalBound::Pop => {
+                        if group_clips.len() <= outer_depth || !matches!(command, Cmd::PopLayer) {
+                            return None;
+                        }
+                        group_clips.pop()?;
+                        None
+                    }
+                    LocalBound::Unbounded => {
+                        if !matches!(command, Cmd::GlyphRun(_)) {
+                            return None;
+                        }
+                        if !enough_damage {
+                            if let (Some(a), Some(b)) = (*before, active_clip) {
+                                merge(regions, a);
+                                merge(regions, b);
+                            } else {
+                                enough_damage = true;
+                            }
+                        }
+                        active_clip
+                    }
+                };
                 bounds.push(after);
+            }
+            if group_clips.len() != outer_depth {
+                return None;
             }
             cursor = group.end;
             count += group.end - group.start;
@@ -337,17 +682,26 @@ impl Scroll {
             enough_damage |= Self::worth_copying(regions.iter().map(Rect::area).sum(), surface);
         }
         let motion = motion?;
-        gap(cursor..input.commands.len(), clips)?;
-        if !enough_damage {
+        gap(
+            cursor..input.commands.len(),
+            clips,
+            group_clips,
+            &mut span_cursor,
+            false,
+        )?;
+        if !enough_damage || !group_clips.is_empty() || span_cursor != old.spans.len() {
             return None;
         }
         let scroll = Self::finish(motion, count, fixed, surface)?;
         bounds.extend_from_slice(&old.bounds[cursor..]);
-        // A rejected candidate must leave every visible bound intact.
+        // A rejected candidate must leave every visible bound and span intact.
         for (prior, group) in old.groups.iter_mut().zip(groups) {
             if group.scroll_bounds.is_empty() {
                 group.scroll_bounds = std::mem::take(&mut prior.scroll_bounds);
             }
+        }
+        for &(idx, cov) in &*span_updates {
+            old.spans[idx].coverage = cov;
         }
         std::mem::swap(&mut old.bounds, bounds);
         Some((scroll, moved_groups))
@@ -396,16 +750,15 @@ impl Scroll {
         scratch.clear_bounded();
         scratch.clips.push(surface);
         for (cmd, &bound) in a[..start].iter().zip(&old.bounds[..start]) {
-            stationary(cmd, bound, &mut scratch.clips, &mut scratch.fixed)?;
+            stationary(cmd, bound, &mut scratch.clips, &mut scratch.fixed, true)?;
         }
         let port = *scratch.clips.last()?;
         for (cmd, &bound) in a[end..].iter().zip(&old.bounds[end..]) {
-            stationary(cmd, bound, &mut scratch.clips, &mut scratch.fixed)?;
+            stationary(cmd, bound, &mut scratch.clips, &mut scratch.fixed, false)?;
         }
 
         // Marker lists are capped at 64. Never match a prior list twice.
-        // Between anchors, compare actual draws to localize a change within
-        // a rebuilt row. No control commands may occur inside this run.
+        // Between anchors, compare actual draws and balanced clipped subtrees.
         let mut old_cursor = 0usize;
         let mut prev = start;
         let mut next = start;
@@ -445,14 +798,11 @@ impl Scroll {
             if prior.scroll_bounds.len() == len {
                 reuse_pairs.push((old_idx, new_idx));
             } else {
-                for (before, after) in a[prior.start..prior.end]
-                    .iter()
-                    .zip(&mut b[group.start..group.end])
-                {
-                    if moved(before, after)? != delta {
-                        return None;
-                    }
-                }
+                slice_moved(
+                    &a[prior.start..prior.end],
+                    &mut b[group.start..group.end],
+                    Some(delta),
+                )?;
                 if let Some(source) = group.source.upgrade()
                     && let Some(cached) = source
                         .commands
@@ -465,10 +815,14 @@ impl Scroll {
                 }
             }
             if !enough_damage {
-                for (before, after) in old.bounds[prior.start..prior.end]
+                for ((before, after), cmd) in old.bounds[prior.start..prior.end]
                     .iter()
                     .zip(&new.bounds[group.start..group.end])
+                    .zip(&a[prior.start..prior.end])
                 {
+                    if matches!(cmd, Cmd::PopLayer) {
+                        continue;
+                    }
                     if let (Some(r0), Some(r1)) = (*before, *after) {
                         merge(moved_regions, r0);
                         merge(moved_regions, r1);
@@ -537,6 +891,7 @@ impl Scroll {
         scratch.clips.push(surface);
         let mut motion = None;
         let mut count = 0;
+        let mut moving_clip_depth = 0usize;
         for (i, (a, b)) in old
             .scene
             .commands
@@ -545,25 +900,260 @@ impl Scroll {
             .enumerate()
         {
             let port = *scratch.clips.last()?;
-            if a == b {
-                stationary(a, new.bounds[i], &mut scratch.clips, &mut scratch.fixed)?;
+            if moving_clip_depth > 0 {
+                if matches!((a, &*b), (Cmd::PopLayer, Cmd::PopLayer)) {
+                    moving_clip_depth -= 1;
+                    count += 1;
+                    continue;
+                }
+                let delta = moved(a, b)?;
+                if delta.x != 0. && !horizontal_safe(a) {
+                    return None;
+                }
+                if motion.is_some_and(|m| m != (port, delta)) {
+                    return None;
+                }
+                if matches!(a, Cmd::PushClipLayer(_)) {
+                    moving_clip_depth += 1;
+                }
+                count += 1;
+            } else if a == b {
+                stationary(
+                    a,
+                    new.bounds[i],
+                    &mut scratch.clips,
+                    &mut scratch.fixed,
+                    motion.is_none(),
+                )?;
             } else {
                 let delta = moved(a, b)?;
-                // Horizontal shifts can change the rasterizer's row coverage
-                // rounding for curved edges. Only translate plain rectangles.
-                if delta.x != 0.
-                    && !matches!(a,Cmd::Fill(f) if rectangle(&f.shape,f.transform).is_some())
-                {
+                if delta.x != 0. && !horizontal_safe(a) {
                     return None;
                 }
                 if motion.is_some_and(|m| m != (port, delta)) {
                     return None;
                 }
                 motion = Some((port, delta));
+                if matches!(a, Cmd::PushClipLayer(_)) {
+                    moving_clip_depth = 1;
+                }
                 count += 1;
             }
         }
+        if moving_clip_depth != 0 {
+            return None;
+        }
         Self::finish(motion?, count, &scratch.fixed, surface)
+    }
+
+    pub fn detect_or_repair_with(
+        old: &Frame,
+        new: &mut Frame,
+        surface: Rect,
+        damage_pixels: u64,
+        scratch: &mut ScrollScratch,
+    ) -> Option<(Self, Vec<Rect>)> {
+        if let Some(scroll) = Self::detect_with(old, new, surface, scratch) {
+            let regions = scratch.exposed(scroll.exposed);
+            return Some((scroll, regions));
+        }
+        Self::detect_boundary_with(old, new, surface, damage_pixels, scratch)
+    }
+
+    fn detect_boundary_with(
+        old: &Frame,
+        new: &mut Frame,
+        surface: Rect,
+        damage_pixels: u64,
+        scratch: &mut ScrollScratch,
+    ) -> Option<(Self, Vec<Rect>)> {
+        if !old.reusable || !new.reusable {
+            return None;
+        }
+        let a = &old.scene.commands;
+        let b = &mut new.scene.commands;
+        scratch.clear_bounded();
+        scratch.clips.push(surface);
+        let mut start = 0usize;
+        while start < a.len() && start < b.len() && a[start] == b[start] {
+            stationary(
+                &a[start],
+                new.bounds[start],
+                &mut scratch.clips,
+                &mut scratch.fixed,
+                true,
+            )?;
+            start += 1;
+        }
+        let port = *scratch.clips.last()?;
+        let (end_a, end_b) = if let Some(old_span) = old
+            .spans
+            .iter()
+            .rev()
+            .find(|s| s.start < start && start < s.end)
+        {
+            let new_span = new.spans.iter().find(|s| s.start == old_span.start)?;
+            let ea = old_span.end.checked_sub(1)?;
+            let eb = new_span.end.checked_sub(1)?;
+            if ea < start || eb < start || a[ea..] != b[eb..] {
+                return None;
+            }
+            for (cmd, &bound) in a[ea..].iter().zip(&old.bounds[ea..]) {
+                stationary(cmd, bound, &mut scratch.clips, &mut scratch.fixed, false)?;
+            }
+            (ea, eb)
+        } else {
+            let mut ea = a.len();
+            let mut eb = b.len();
+            while ea > start
+                && eb > start
+                && !matches!(
+                    a[ea - 1],
+                    Cmd::PushClipLayer(_) | Cmd::PopLayer | Cmd::PushLayer(_)
+                )
+                && a[ea - 1] == b[eb - 1]
+            {
+                ea -= 1;
+                eb -= 1;
+            }
+            for (cmd, &bound) in a[ea..].iter().zip(&old.bounds[ea..]) {
+                stationary(cmd, bound, &mut scratch.clips, &mut scratch.fixed, false)?;
+            }
+            (ea, eb)
+        };
+        if scratch.clips.len() != 1 {
+            return None;
+        }
+        let prefix = vertical_prefix(&a[start..end_a], &mut b[start..end_b]);
+        let p_count = prefix.map_or(0, |(_, count)| count);
+        let p_end = start + p_count;
+        let mut s_b = end_a;
+        let mut s_a = end_b;
+        let mut s_motion = None;
+        let mut s_count = 0usize;
+        while s_b > start && s_a > start {
+            let Some(ub) = tail_unit_len(&a[start..s_b]) else {
+                break;
+            };
+            let Some(ua) = tail_unit_len(&b[start..s_a]) else {
+                break;
+            };
+            if ub != ua {
+                break;
+            }
+            let Some(d) = slice_moved(&a[s_b - ub..s_b], &mut b[s_a - ua..s_a], s_motion) else {
+                break;
+            };
+            if d.x != 0. || d.y == 0. {
+                break;
+            }
+            s_motion = Some(d);
+            s_count += ub;
+            s_b -= ub;
+            s_a -= ua;
+        }
+        // Uniform row backgrounds at a culled top edge can alias across one
+        // row pitch on their first command before their text diverges. Select
+        // the dominant motion instead of letting a 1-command alias win.
+        let mut best = match (prefix, s_motion) {
+            (Some((dp, _)), Some(ds)) if dp == ds => {
+                // Both scans stop on unit boundaries and each matched pair
+                // has equal length. Trim overlap on the shorter side once.
+                let suffix = s_count.min(end_a.min(end_b) - p_end);
+                Some(Alignment {
+                    delta: dp,
+                    old_lead: start,
+                    new_lead: start,
+                    old_gap: p_end..end_a - suffix,
+                    new_gap: p_end..end_b - suffix,
+                    count: p_count + suffix,
+                })
+            }
+            (Some((dp, _)), _) if p_count >= s_count => Some(Alignment {
+                delta: dp,
+                old_lead: start,
+                new_lead: start,
+                old_gap: p_end..end_a,
+                new_gap: p_end..end_b,
+                count: p_count,
+            }),
+            (_, Some(ds)) => Some(Alignment {
+                delta: ds,
+                old_lead: start,
+                new_lead: start,
+                old_gap: start..s_b,
+                new_gap: start..s_a,
+                count: s_count,
+            }),
+            _ => None,
+        };
+        // When rows enter and leave together, neither edge may be aligned.
+        // Probe up to four whole units on either side of the leading edge.
+        if best.as_ref().is_none_or(|x| x.count < 4) {
+            for skip_old in [true, false] {
+                let mut offset = start;
+                for _ in 0..4 {
+                    let remaining = if skip_old {
+                        &a[offset..end_a]
+                    } else {
+                        &b[offset..end_b]
+                    };
+                    let Some(step) = unit_len(remaining) else {
+                        break;
+                    };
+                    offset += step;
+                    let (old_lead, new_lead) = if skip_old {
+                        (offset, start)
+                    } else {
+                        (start, offset)
+                    };
+                    if let Some((delta, count)) =
+                        vertical_prefix(&a[old_lead..end_a], &mut b[new_lead..end_b])
+                        && best.as_ref().is_none_or(|x| count > x.count)
+                    {
+                        best = Some(Alignment {
+                            delta,
+                            old_lead,
+                            new_lead,
+                            old_gap: old_lead + count..end_a,
+                            new_gap: new_lead + count..end_b,
+                            count,
+                        });
+                    }
+                }
+            }
+        }
+        let Alignment {
+            delta,
+            old_lead,
+            new_lead,
+            old_gap,
+            new_gap,
+            count,
+        } = best?;
+        let scroll = Self::finish((port, delta), count, &scratch.fixed, surface)?;
+        if old_lead > start || new_lead > start {
+            repair_gap(
+                (&a[start..old_lead], &old.bounds[start..old_lead]),
+                (&mut b[start..new_lead], &new.bounds[start..new_lead]),
+                port,
+                delta,
+                &mut scratch.output,
+            )?;
+        }
+        repair_gap(
+            (&a[old_gap.clone()], &old.bounds[old_gap]),
+            (&mut b[new_gap.clone()], &new.bounds[new_gap]),
+            port,
+            delta,
+            &mut scratch.output,
+        )?;
+        merge(&mut scratch.output, scroll.exposed);
+        let area = scratch.output.iter().map(Rect::area).sum::<f64>();
+        if area > port.area() * 0.4 || area >= damage_pixels as f64 {
+            return None;
+        }
+        Some((scroll, std::mem::take(&mut scratch.output)))
     }
 
     fn finish(

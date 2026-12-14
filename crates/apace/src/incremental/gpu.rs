@@ -1,8 +1,10 @@
-use anyrender::{PaintScene, Scene};
+use anyrender::recording::RenderCommand as Cmd;
+use anyrender::{Paint, PaintScene, Scene};
 use anyrender_vello_hybrid::{ImageManager, VelloHybridScenePainter};
 use kurbo::{Affine, Rect};
 use peniko::{Color, Fill};
 use rustc_hash::FxHashMap;
+use vello_common::paint::PaintType;
 use vello_gpu::{RenderSize, Renderer, Resources, TargetInit};
 use wgpu_context::DeviceHandle;
 
@@ -286,12 +288,18 @@ impl Engine {
             Some(s)
         } else if present
             && !self.shadow
-            && Scroll::worth_copying(damage.pixels(surface) as f64, surface)
+            && let damage_pixels = damage.pixels(surface)
+            && Scroll::worth_copying(damage_pixels as f64, surface)
         {
             previous.as_ref().and_then(|old| {
-                let scroll =
-                    Scroll::detect_with(old, &mut frame, surface, &mut self.scroll_scratch)?;
-                damage = Damage::Regions(self.scroll_scratch.exposed(scroll.exposed));
+                let (scroll, regions) = Scroll::detect_or_repair_with(
+                    old,
+                    &mut frame,
+                    surface,
+                    damage_pixels,
+                    &mut self.scroll_scratch,
+                )?;
+                damage = Damage::Regions(regions);
                 Some(scroll)
             })
         } else {
@@ -382,33 +390,40 @@ impl Engine {
             stats.patch_bytes = bytes;
             stats.patch_upload_bytes = uploaded;
         } else if regions.is_none_or(|r| !r.is_empty()) {
-            self.encode(handle, color, &mut encoder, regions.is_some(), |painter| {
-                for region in regions.unwrap_or(std::slice::from_ref(&surface)) {
-                    if regions.is_some() {
-                        painter.push_clip_layer(Fill::NonZero, Affine::IDENTITY, region);
+            let partial = regions.is_some();
+            if frame.reusable && !self.shadow {
+                self.encode_reusable(
+                    handle,
+                    color,
+                    &mut encoder,
+                    &frame,
+                    regions,
+                    surface,
+                    &mut stats.replayed,
+                );
+            } else {
+                self.encode(handle, color, &mut encoder, partial, |painter| {
+                    for region in regions.unwrap_or(std::slice::from_ref(&surface)) {
+                        if partial {
+                            painter.push_clip_layer(Fill::NonZero, Affine::IDENTITY, region);
+                        }
+                        // Match Hybrid's opaque window base, including after a deletion.
+                        painter.fill(Fill::NonZero, Affine::IDENTITY, Color::WHITE, None, region);
+                        let replay = |command: &_| {
+                            record::replay(painter, command);
+                            stats.replayed += 1;
+                        };
+                        if partial {
+                            frame.visit_region(*region, replay);
+                        } else {
+                            frame.scene.commands.iter().for_each(replay);
+                        }
+                        if partial {
+                            painter.pop_layer();
+                        }
                     }
-                    // Match Hybrid's opaque window base, including after a deletion.
-                    painter.fill(
-                        Fill::NonZero,
-                        Affine::IDENTITY,
-                        Color::WHITE,
-                        None,
-                        &surface,
-                    );
-                    let replay = |command: &_| {
-                        record::replay(painter, command);
-                        stats.replayed += 1;
-                    };
-                    if regions.is_some() {
-                        frame.visit_region(*region, replay);
-                    } else {
-                        frame.scene.commands.iter().for_each(replay);
-                    }
-                    if regions.is_some() {
-                        painter.pop_layer();
-                    }
-                }
-            });
+                });
+            }
         }
         if let Some(view) = retained {
             let dest = target;
@@ -449,6 +464,110 @@ impl Engine {
         handle.queue.submit([encoder.finish()]);
     }
 
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "borrows split Engine fields alongside the command encoder"
+    )]
+    fn encode_reusable(
+        &mut self,
+        handle: &DeviceHandle,
+        target: &wgpu::TextureView,
+        encoder: &mut wgpu::CommandEncoder,
+        frame: &Frame,
+        regions: Option<&[Rect]>,
+        surface: Rect,
+        replayed: &mut usize,
+    ) {
+        let partial = regions.is_some();
+        for region in regions.unwrap_or(std::slice::from_ref(&surface)) {
+            if partial {
+                self.scene.reset_transform();
+                self.scene.push_clip_rect(region);
+            }
+            // Match Hybrid's opaque window base without flattening a BezPath.
+            self.scene.reset_transform();
+            self.scene.set_paint(PaintType::Solid(Color::WHITE));
+            self.scene.reset_paint_transform();
+            self.scene.fill_rect(region);
+            let mut replay = |command: &Cmd| {
+                match command {
+                    Cmd::Fill(f) => {
+                        if let Paint::Solid(c) = f.brush
+                            && let Some(r) = super::scroll::rectangle(&f.shape, f.transform)
+                        {
+                            self.scene.reset_transform();
+                            self.scene.set_paint(PaintType::Solid(c));
+                            self.scene.reset_paint_transform();
+                            self.scene.fill_rect(&r);
+                        } else {
+                            let paint = match &f.brush {
+                                Paint::Solid(c) => PaintType::Solid(*c),
+                                Paint::Gradient(g) => PaintType::Gradient(g.clone()),
+                                _ => unreachable!("validated reusable fill"),
+                            };
+                            self.scene.set_transform(f.transform);
+                            self.scene.set_fill_rule(f.fill);
+                            self.scene.set_paint(paint);
+                            self.scene
+                                .set_paint_transform(f.brush_transform.unwrap_or(Affine::IDENTITY));
+                            self.scene.fill_path(&f.shape);
+                        }
+                    }
+                    Cmd::PushClipLayer(l) => {
+                        if let Some(r) = super::scroll::rectangle(&l.clip, l.transform) {
+                            self.scene.reset_transform();
+                            self.scene.push_clip_rect(&r);
+                        } else {
+                            self.scene.set_transform(l.transform);
+                            self.scene.set_fill_rule(l.fill);
+                            self.scene.push_clip_path(&l.clip);
+                        }
+                    }
+                    Cmd::PopLayer => self.scene.pop_clip(),
+                    Cmd::Stroke(t) => {
+                        let Paint::Solid(c) = t.brush else {
+                            unreachable!("validated reusable stroke");
+                        };
+                        self.scene.set_transform(t.transform);
+                        self.scene.set_stroke(t.style.clone());
+                        self.scene.set_paint(PaintType::Solid(c));
+                        self.scene
+                            .set_paint_transform(t.brush_transform.unwrap_or(Affine::IDENTITY));
+                        self.scene.stroke_path(&t.shape);
+                    }
+                    Cmd::GlyphRun(_) => {
+                        let manager = ImageManager::new(
+                            &mut self.renderer,
+                            &mut self.resources,
+                            &handle.device,
+                            &handle.queue,
+                            encoder,
+                            &mut self.images,
+                        );
+                        let mut painter = VelloHybridScenePainter::new(
+                            &mut self.scene,
+                            manager,
+                            &mut self.textures,
+                            handle,
+                        );
+                        record::replay(&mut painter, command);
+                    }
+                    _ => unreachable!("validated reusable command"),
+                }
+                *replayed += 1;
+            };
+            if partial {
+                frame.visit_region(*region, &mut replay);
+            } else {
+                frame.scene.commands.iter().for_each(&mut replay);
+            }
+            if partial {
+                self.scene.pop_clip();
+            }
+        }
+        self.flush_scene(handle, target, encoder, partial);
+    }
+
     fn encode(
         &mut self,
         handle: &DeviceHandle,
@@ -469,6 +588,16 @@ impl Engine {
             VelloHybridScenePainter::new(&mut self.scene, manager, &mut self.textures, handle);
         paint(&mut painter);
         drop(painter);
+        self.flush_scene(handle, target, encoder, partial);
+    }
+
+    fn flush_scene(
+        &mut self,
+        handle: &DeviceHandle,
+        target: &wgpu::TextureView,
+        encoder: &mut wgpu::CommandEncoder,
+        partial: bool,
+    ) {
         let mut bindings = vello_gpu::TextureBindings::new();
         for (id, view) in &self.textures {
             bindings.insert(vello_common::TextureId(id.into_ffi()), view.clone());
@@ -487,7 +616,7 @@ impl Engine {
                 encoder,
                 &self.size,
                 target,
-                Some(&self.depth),
+                (!partial).then_some(&self.depth),
                 &bindings,
                 init,
             )
