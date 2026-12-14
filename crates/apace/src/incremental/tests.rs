@@ -1333,8 +1333,8 @@ fn repair_requires_ordered_motion_and_an_unchanged_clip_and_backdrop() {
         f
     };
     let rows = repair_rows();
-    let old = frame(repair_input(&rows, 24));
-    let repair = |input| Scroll::repair(&old, &mut frame(input), surface, 32768);
+    let mut old = frame(repair_input(&rows, 24));
+    let mut repair = |input| Scroll::repair(&mut old, &mut frame(input), surface, Some(32768));
     let (_, matched, regions) = repair(repair_input(&rows, 32)).unwrap();
     assert_eq!(matched, 4);
     assert_eq!(regions, [kurbo::Rect::new(32., 104., 224., 112.)]);

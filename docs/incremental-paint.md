@@ -483,10 +483,12 @@ path uses the same two retained GPU textures and still projects bounds
 per command. It skips repeated path analysis and command equality checks.
 
 When rows enter or leave the viewport or a list is rebuilt, construct a
-fresh frame with its own validated clip spans and bounds. For damage covering
-at least 15% of the surface, try to align the old and new lists in paint
-order by their weak identities. Each retained list must pass a command by
-command translation check. The unchanged prefix and suffix must still
+fresh frame with its own validated clip spans and bounds, reusing cached
+local `scroll_bounds` for unchanged immutable lists. Try `Scroll::repair`
+before running a full `damage_with_stats` comparison: align the old and new
+lists in paint order by their weak identities, reuse validated `scroll_bounds`
+on previously verified lists, and fall back to a command-by-command
+translation check on first sight. The unchanged prefix and suffix must still
 prove a single rectangular port with no interfering overlay. The moving
 run cannot contain clip commands.
 
