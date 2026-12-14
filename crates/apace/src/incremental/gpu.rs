@@ -245,42 +245,40 @@ impl Engine {
             frame.groups = groups;
             (frame, damage, count)
         } else {
-            let fast_repair = try_groups;
-            let mut frame = if fast_repair {
+            let mut measured = None;
+            let mut frame = if try_groups {
                 Frame::new_reusing(input, groups, previous.as_ref(), surface)
             } else {
                 let mut frame = Frame::new(input, surface);
                 frame.groups = groups;
                 frame
             };
-            if fast_repair
+            if try_groups
                 && let Some(old) = previous.as_mut()
                 && let Some((scroll, matched, regions)) =
-                    Scroll::repair(old, &mut frame, surface, None)
+                    Scroll::repair(old, &mut frame, surface, |old, new| {
+                        let diff = new.damage_with_stats(Some(old), surface);
+                        let pixels = diff.0.pixels(surface);
+                        measured = Some(diff);
+                        pixels
+                    })
             {
                 repaired = Some((scroll, matched));
                 (frame, Damage::Regions(regions), 0)
             } else {
-                let (damage, count) = frame.damage_with_stats(previous.as_ref(), surface);
+                let (damage, count) =
+                    measured.unwrap_or_else(|| frame.damage_with_stats(previous.as_ref(), surface));
                 (frame, damage, count)
             }
         };
-        let mut scroll_groups = grouped.or(repaired).map_or(0, |(_, n)| n);
+        let scroll_groups = grouped.or(repaired).map_or(0, |(_, n)| n);
         let scroll = if let Some((s, _)) = grouped.or(repaired) {
             Some(s)
         } else if present
             && !self.shadow
             && Scroll::worth_copying(damage.pixels(surface) as f64, surface)
         {
-            previous.as_mut().and_then(|old| {
-                if try_groups
-                    && let Some((scroll, matched, regions)) =
-                        Scroll::repair(old, &mut frame, surface, Some(damage.pixels(surface)))
-                {
-                    scroll_groups = matched;
-                    damage = Damage::Regions(regions);
-                    return Some(scroll);
-                }
+            previous.as_ref().and_then(|old| {
                 let scroll = Scroll::detect(old, &mut frame, surface)?;
                 damage = Damage::Regions(vec![scroll.exposed]);
                 Some(scroll)

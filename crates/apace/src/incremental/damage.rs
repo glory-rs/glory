@@ -45,15 +45,21 @@ pub(super) struct Frame {
     pub reusable: bool,
 }
 
-pub(super) fn pixel_bounds(rect: Rect) -> Rect {
+fn pixel_bounds(rect: Rect) -> Rect {
     rect.inflate(MARGIN, MARGIN).expand()
 }
 
 fn coverage(path: &BezPath, tx: Affine, surface: Rect) -> Option<Rect> {
-    if !tx.is_finite() || !path.is_finite() {
+    if !path.is_finite() {
         return None;
     }
-    let local = path.bounding_box();
+    project_coverage(path.bounding_box(), tx, surface)
+}
+
+pub(super) fn project_coverage(local: Rect, tx: Affine, surface: Rect) -> Option<Rect> {
+    if !tx.is_finite() || !local.is_finite() {
+        return None;
+    }
     // Reject catastrophic cancellation, e.g. a huge translated path whose
     // final bounds alone look small after the transform.
     let [a, b, c, d, e, f] = tx.as_coeffs();
@@ -113,26 +119,30 @@ impl Frame {
                         old_cursor += rel + 1;
                         next_group += 1;
                         let parent = clips.last().map(|&idx| spans[idx].coverage);
+                        let mut group_elements = 0;
                         let mut ok = true;
                         for (local, command) in prior
                             .scroll_bounds
                             .iter()
                             .zip(&scene.commands[group.start..group.end])
                         {
-                            elements += match command {
+                            group_elements += match command {
                                 Cmd::Fill(f) => f.shape.elements().len(),
                                 Cmd::GlyphRun(g) => g.glyphs.len(),
                                 _ => 0,
                             };
-                            if elements > MAX_ELEMENTS {
+                            if elements + group_elements > MAX_ELEMENTS {
                                 reusable = false;
                                 ok = false;
                                 break;
                             }
                             let bound = match (local, command) {
                                 (Some(rect), Cmd::Fill(f)) => {
-                                    let r = pixel_bounds(*rect + f.transform.translation())
-                                        .intersect(surface);
+                                    let Some(r) = project_coverage(*rect, f.transform, surface)
+                                    else {
+                                        ok = false;
+                                        break;
+                                    };
                                     Some(parent.map_or(r, |c| r.intersect(c)))
                                 }
                                 (None, Cmd::GlyphRun(_)) => parent,
@@ -144,6 +154,7 @@ impl Frame {
                             bounds.push(bound);
                         }
                         if ok {
+                            elements += group_elements;
                             i = group.end;
                             continue;
                         }
@@ -416,6 +427,62 @@ mod tests {
 
     use super::*;
     const SCREEN: Rect = Rect::new(0., 0., 160., 120.);
+
+    #[test]
+    fn cached_bounds_apply_the_same_coordinate_guards_as_fresh_bounds() {
+        let mut scene = Scene::new();
+        scene.fill(Fill::NonZero, Affine::IDENTITY, Color::BLACK, None, &SCREEN);
+        let source = std::sync::Arc::new(scene);
+        let mut old = Frame::new((*source).clone(), SCREEN);
+        let mut group = Group::new(0, &source, kurbo::Vec2::ZERO);
+        group.scroll_bounds.push(Some(SCREEN));
+        old.groups.push(group);
+        for x in [12., 999_841., f64::INFINITY, f64::NAN] {
+            let delta = kurbo::Vec2::new(x, 0.);
+            let mut input = (*source).clone();
+            let Cmd::Fill(f) = &mut input.commands[0] else {
+                unreachable!()
+            };
+            f.transform = Affine::translate(delta);
+            let fresh = Frame::new(input.clone(), SCREEN);
+            let cached = Frame::new_reusing(
+                input,
+                vec![Group::new(0, &source, delta)],
+                Some(&old),
+                SCREEN,
+            );
+            assert_eq!(cached.reusable, x == 12.);
+            assert_eq!(cached.reusable, fresh.reusable);
+            assert_eq!(cached.bounds, fresh.bounds);
+        }
+    }
+
+    #[test]
+    fn rejected_cached_group_charges_its_elements_only_once() {
+        let mut scene = Scene::new();
+        let mut path = BezPath::new();
+        path.move_to((0., 0.));
+        for i in 0..MAX_ELEMENTS / 2 {
+            path.line_to(((i % 100) as f64, 1.));
+        }
+        scene.fill(Fill::NonZero, Affine::IDENTITY, Color::BLACK, None, &path);
+        scene.fill(Fill::NonZero, Affine::IDENTITY, Color::BLACK, None, &SCREEN);
+        let source = std::sync::Arc::new(scene);
+        let mut old = Frame::new((*source).clone(), SCREEN);
+        assert!(old.reusable);
+        let mut group = Group::new(0, &source, kurbo::Vec2::ZERO);
+        // A mismatched second entry forces fallback after the large first path.
+        group.scroll_bounds = vec![Some(path.bounding_box()), None];
+        old.groups.push(group);
+        let frame = Frame::new_reusing(
+            (*source).clone(),
+            vec![Group::new(0, &source, kurbo::Vec2::ZERO)],
+            Some(&old),
+            SCREEN,
+        );
+        assert!(frame.reusable);
+        assert_eq!(frame.bounds, old.bounds);
+    }
 
     #[test]
     fn region_replay_skips_nested_clips_and_resumes_at_siblings() {

@@ -484,8 +484,10 @@ per command. It skips repeated path analysis and command equality checks.
 
 When rows enter or leave the viewport or a list is rebuilt, construct a
 fresh frame with its own validated clip spans and bounds, reusing cached
-local `scroll_bounds` for unchanged immutable lists. Try `Scroll::repair`
-before running a full `damage_with_stats` comparison: align the old and new
+local `scroll_bounds` for unchanged immutable lists. Cached and fresh
+bounds use the same finite-coordinate and precision checks. A failed
+cache match discards speculative bounds and element counts together.
+Try `Scroll::repair` once before a full comparison. Align the old and new
 lists in paint order by their weak identities, reuse validated `scroll_bounds`
 on previously verified lists, and fall back to a command-by-command
 translation check on first sight. The unchanged prefix and suffix must still
@@ -497,8 +499,10 @@ draw, repair both the old pixels at their translated destination and the
 current coverage, clipped to the port. Include the exposed strip and
 merge overlapping regions before replaying the complete stack. The copy
 still omits only the exposed strip. Reject a repair that would repaint
-more than 40% of the port or save no redraw area. The existing linear
-detector and ordinary damage path remain available on rejection.
+more than 40% of the port. If the moving lists alone do not reach the
+15% surface threshold, measure full damage and require the repair to save
+area and the damage to reach that threshold. Reuse this measurement if
+repair fails. The linear detector remains available on rejection.
 Horizontal scrolling retains its rectangle-only rule.
 
 `DamageStats::scroll_groups` counts moving lists verified by either grouped
