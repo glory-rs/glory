@@ -74,15 +74,88 @@ fn coverage(path: &BezPath, tx: Affine, surface: Rect) -> Option<Rect> {
 
 impl Frame {
     pub fn new(scene: Scene, surface: Rect) -> Self {
+        Self::new_reusing(scene, Vec::new(), None, surface)
+    }
+
+    pub fn new_reusing(
+        scene: Scene,
+        groups: Vec<Group>,
+        previous: Option<&Self>,
+        surface: Rect,
+    ) -> Self {
         let mut bounds = Vec::with_capacity(scene.commands.len().min(MAX_COMMANDS));
         let mut clips: Vec<usize> = Vec::new();
         let mut spans: Vec<ClipSpan> = Vec::new();
         let mut reusable = scene.commands.len() <= MAX_COMMANDS;
         let mut elements = 0;
-        for command in &scene.commands {
+        let old_groups = previous.filter(|p| p.reusable).map(|p| p.groups.as_slice());
+        let mut next_group = 0usize;
+        let mut old_cursor = 0usize;
+        let mut i = 0usize;
+        while i < scene.commands.len() {
             if !reusable {
                 break;
             }
+            if let Some(prev_groups) = old_groups {
+                while next_group < groups.len() && groups[next_group].start < i {
+                    next_group += 1;
+                }
+                if let Some(group) = groups.get(next_group)
+                    && group.start == i
+                    && group.end <= scene.commands.len()
+                    && let Some(rel) = prev_groups[old_cursor..]
+                        .iter()
+                        .position(|p| p.source.ptr_eq(&group.source))
+                {
+                    let prior = &prev_groups[old_cursor + rel];
+                    let len = group.end - group.start;
+                    if !prior.scroll_bounds.is_empty() && prior.scroll_bounds.len() == len {
+                        old_cursor += rel + 1;
+                        next_group += 1;
+                        let parent = clips.last().map(|&idx| spans[idx].coverage);
+                        let mut ok = true;
+                        for (local, command) in prior
+                            .scroll_bounds
+                            .iter()
+                            .zip(&scene.commands[group.start..group.end])
+                        {
+                            elements += match command {
+                                Cmd::Fill(f) => f.shape.elements().len(),
+                                Cmd::GlyphRun(g) => g.glyphs.len(),
+                                _ => 0,
+                            };
+                            if elements > MAX_ELEMENTS {
+                                reusable = false;
+                                ok = false;
+                                break;
+                            }
+                            let bound = match (local, command) {
+                                (Some(rect), Cmd::Fill(f)) => {
+                                    let r = pixel_bounds(*rect + f.transform.translation())
+                                        .intersect(surface);
+                                    Some(parent.map_or(r, |c| r.intersect(c)))
+                                }
+                                (None, Cmd::GlyphRun(_)) => parent,
+                                _ => {
+                                    ok = false;
+                                    break;
+                                }
+                            };
+                            bounds.push(bound);
+                        }
+                        if ok {
+                            i = group.end;
+                            continue;
+                        }
+                        // Roll back partial group bounds on unexpected command mismatch.
+                        bounds.truncate(i);
+                        if !reusable {
+                            break;
+                        }
+                    }
+                }
+            }
+            let command = &scene.commands[i];
             elements += match command {
                 Cmd::Fill(f) => f.shape.elements().len(),
                 Cmd::PushClipLayer(c) => c.clip.elements().len(),
@@ -94,7 +167,7 @@ impl Frame {
                 reusable = false;
                 break;
             }
-            let parent = clips.last().map(|&i| spans[i].coverage);
+            let parent = clips.last().map(|&idx| spans[idx].coverage);
             let bound = match command {
                 Cmd::Fill(f) if matches!(f.brush, Paint::Solid(_) | Paint::Gradient(_)) => {
                     let rect = coverage(&f.shape, f.transform, surface)
@@ -117,9 +190,9 @@ impl Frame {
                     None
                 }
                 Cmd::PopLayer => {
-                    if let Some(i) = clips.pop() {
-                        spans[i].end = bounds.len() + 1;
-                        spans[i].next = spans.len();
+                    if let Some(idx) = clips.pop() {
+                        spans[idx].end = bounds.len() + 1;
+                        spans[idx].next = spans.len();
                     } else {
                         reusable = false;
                     }
@@ -137,10 +210,11 @@ impl Frame {
                 }
             };
             bounds.push(bound);
+            i += 1;
         }
         Self {
             scene,
-            groups: Vec::new(),
+            groups,
             spans,
             bounds,
             reusable: reusable && clips.is_empty(),
