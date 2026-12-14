@@ -15,7 +15,7 @@ pub(super) struct Scroll {
     pub exposed: Rect,
 }
 
-fn rectangle(path: &kurbo::BezPath, tx: Affine) -> Option<Rect> {
+pub(super) fn rectangle(path: &kurbo::BezPath, tx: Affine) -> Option<Rect> {
     let r = path.bounding_box();
     // Filling implicitly closes Apace's four-point rectangle.
     let expected = r.to_path(0.1);
@@ -114,6 +114,49 @@ fn original_bounds(command: &Cmd) -> Option<Option<Rect>> {
     Some(Some(r))
 }
 
+fn vertical_delta(prior: &Group, group: &Group) -> Option<Vec2> {
+    let delta = group.delta - prior.delta;
+    (delta.x == 0.
+        && delta.y != 0.
+        && [prior.delta, group.delta]
+            .into_iter()
+            .all(|v| v.round() == v && exact(v.x) && exact(v.y)))
+    .then_some(delta)
+}
+
+// A deletion affects the place where the old pixels will land, not the
+// old screen position. Include both sides of replacements; replay the whole
+// stack in each merged region so overlapping translucent draws remain correct.
+fn repair_gap(
+    (before, old): (&[Cmd], &[Option<Rect>]),
+    (after, new): (&mut [Cmd], &[Option<Rect>]),
+    port: Rect,
+    delta: Vec2,
+    regions: &mut Vec<Rect>,
+) -> Option<()> {
+    let solid = |cmd: &Cmd| matches!(cmd, Cmd::Fill(f) if matches!(f.brush, Paint::Solid(_)));
+    if !before.iter().all(solid) || !after.iter().all(solid) {
+        return None;
+    }
+    for i in 0..before.len().max(after.len()) {
+        if let (Some(a), Some(b)) = (before.get(i), after.get_mut(i))
+            && moved(a, b) == Some(delta)
+        {
+            continue;
+        }
+        if let Some(r) = old.get(i) {
+            merge(
+                regions,
+                (r.as_ref()?.intersect(port) + delta).intersect(port),
+            );
+        }
+        if let Some(r) = new.get(i) {
+            merge(regions, r.as_ref()?.intersect(port));
+        }
+    }
+    Some(())
+}
+
 impl Scroll {
     // Try this after recolor fails. Only an unchanged command topology can
     // reuse span indices and element budgets. All stationary gaps (including
@@ -168,17 +211,10 @@ impl Scroll {
         };
         for (index, group) in groups.iter_mut().enumerate() {
             let prior = &old.groups[index];
-            let delta = group.delta - prior.delta;
-            if delta == Vec2::ZERO {
+            if group.delta == prior.delta {
                 continue;
             }
-            if delta.x != 0.
-                || ![prior.delta, group.delta]
-                    .into_iter()
-                    .all(|v| v.round() == v && exact(v.x) && exact(v.y))
-            {
-                return None;
-            }
+            let delta = vertical_delta(prior, group)?;
             gap(cursor..group.start, &mut clips)?;
             let port = *clips.last()?;
             if motion.is_some_and(|m| m != (port, delta)) {
@@ -243,6 +279,103 @@ impl Scroll {
         }
         old.bounds = bounds;
         Some((scroll, moved_groups))
+    }
+
+    // A visible row can enter or leave, or a local edit can replace a list.
+    // Use the freshly validated frame (including its new clip spans). Only
+    // keep pixels justified by an ordered subsequence of translated lists.
+    pub fn repair(
+        old: &Frame,
+        new: &mut Frame,
+        surface: Rect,
+        original_pixels: u64,
+    ) -> Option<(Self, usize, Vec<Rect>)> {
+        if !old.reusable || !new.reusable {
+            return None;
+        }
+        let start = old.groups.first()?.start;
+        let end = old.groups.last()?.end;
+        let next_end = new.groups.last()?.end;
+        let a = &old.scene.commands;
+        let b = &mut new.scene.commands;
+        if start != new.groups.first()?.start
+            || a[..start] != b[..start]
+            || a[end..] != b[next_end..]
+        {
+            return None;
+        }
+        let mut clips = vec![surface];
+        let mut fixed = Vec::new();
+        for (cmd, &bound) in a[..start].iter().zip(&old.bounds[..start]) {
+            stationary(cmd, bound, &mut clips, &mut fixed)?;
+        }
+        let port = *clips.last()?;
+        for (cmd, &bound) in a[end..].iter().zip(&old.bounds[end..]) {
+            stationary(cmd, bound, &mut clips, &mut fixed)?;
+        }
+
+        // Marker lists are capped at 64. Never match a prior list twice.
+        // Between anchors, compare actual draws to localize a change within
+        // a rebuilt row. No control commands may occur inside this run.
+        let mut remaining = old.groups.as_slice();
+        let mut prev = start;
+        let mut next = start;
+        let mut motion = None;
+        let mut matched = 0;
+        let mut count = 0;
+        let mut regions = Vec::new();
+        for group in &new.groups {
+            let Some(index) = remaining
+                .iter()
+                .position(|g| g.source.ptr_eq(&group.source))
+            else {
+                continue;
+            };
+            let prior = &remaining[index];
+            if prior.end - prior.start != group.end - group.start {
+                return None;
+            }
+            remaining = &remaining[index + 1..];
+            let delta = vertical_delta(prior, group)?;
+            if motion.is_some_and(|d| d != delta) {
+                return None;
+            }
+            motion = Some(delta);
+            repair_gap(
+                (&a[prev..prior.start], &old.bounds[prev..prior.start]),
+                (&mut b[next..group.start], &new.bounds[next..group.start]),
+                port,
+                delta,
+                &mut regions,
+            )?;
+            for (before, after) in a[prior.start..prior.end]
+                .iter()
+                .zip(&mut b[group.start..group.end])
+            {
+                if moved(before, after)? != delta {
+                    return None;
+                }
+            }
+            matched += 1;
+            count += group.end - group.start;
+            prev = prior.end;
+            next = group.end;
+        }
+        let delta = motion?;
+        let scroll = Self::finish((port, delta), count, fixed, surface)?;
+        repair_gap(
+            (&a[prev..end], &old.bounds[prev..end]),
+            (&mut b[next..next_end], &new.bounds[next..next_end]),
+            port,
+            delta,
+            &mut regions,
+        )?;
+        merge(&mut regions, scroll.exposed);
+        let area = regions.iter().map(Rect::area).sum::<f64>();
+        if area >= original_pixels as f64 || area > port.area() * 0.4 {
+            return None;
+        }
+        Some((scroll, matched, regions))
     }
 
     pub fn worth_copying(area: f64, surface: Rect) -> bool {

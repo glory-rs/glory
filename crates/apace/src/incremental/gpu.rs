@@ -22,6 +22,7 @@ pub(super) struct Engine {
     recording: record::Recording,
     retained: Option<wgpu::TextureView>,
     spare: Option<wgpu::TextureView>,
+    patches: super::patch::Patches,
     blitter: Option<wgpu::util::TextureBlitter>,
     pub stats: DamageStats,
     pub shadow: bool,
@@ -63,6 +64,7 @@ impl Engine {
             recording: Default::default(),
             retained: None,
             spare: None,
+            patches: Default::default(),
             blitter: None,
             stats: Default::default(),
             shadow: false,
@@ -108,6 +110,31 @@ impl Engine {
         }
     }
 
+    #[cfg_attr(feature = "shell-cpu", allow(dead_code))]
+    pub fn reuse_static(&mut self) -> bool {
+        if self.shadow || self.retained.is_none() || self.history.is_none() {
+            return false;
+        }
+        self.stats.skipped_frames += 1;
+        self.stats.unrecorded_frames += 1;
+        true
+    }
+
+    pub fn unchanged(&self, input: &record::Recording) -> bool {
+        !self.shadow
+            && self.retained.is_some()
+            && self
+                .history
+                .as_ref()
+                .is_some_and(|old| old.identical(&input.scene, &input.groups))
+    }
+
+    pub fn skip(&mut self, input: record::Recording) {
+        // Keep the submitted frame as the reference, including its spatial index.
+        self.recycle(input.scene, input.groups);
+        self.stats.skipped_frames += 1;
+    }
+
     pub fn failed(&mut self) {
         self.invalidate();
         self.stats.failed_frames += 1;
@@ -150,22 +177,33 @@ impl Engine {
         target: &wgpu::TextureView,
         input: Scene,
     ) -> Pending {
-        self.draw_inner(handle, target, input.into(), false)
+        self.draw_inner(handle, target.texture(), Some(target), input.into(), false)
     }
 
+    #[cfg(test)]
     pub fn present(
         &mut self,
         handle: &DeviceHandle,
         target: &wgpu::TextureView,
         input: impl Into<record::Recording>,
     ) -> Pending {
-        self.draw_inner(handle, target, input.into(), true)
+        self.draw_inner(handle, target.texture(), Some(target), input.into(), true)
+    }
+
+    pub fn present_texture(
+        &mut self,
+        handle: &DeviceHandle,
+        target: &wgpu::Texture,
+        recording: record::Recording,
+    ) -> Pending {
+        self.draw_inner(handle, target, None, recording, true)
     }
 
     fn draw_inner(
         &mut self,
         handle: &DeviceHandle,
-        target: &wgpu::TextureView,
+        target: &wgpu::Texture,
+        supplied_view: Option<&wgpu::TextureView>,
         recording: record::Recording,
         present: bool,
     ) -> Pending {
@@ -211,25 +249,31 @@ impl Engine {
             let (damage, count) = frame.damage_with_stats(previous.as_ref(), surface);
             (frame, damage, count)
         };
+        let mut scroll_groups = grouped.map_or(0, |(_, n)| n);
         let scroll = if let Some((s, _)) = grouped {
             Some(s)
         } else if present
             && !self.shadow
             && Scroll::worth_copying(damage.pixels(surface) as f64, surface)
         {
-            previous
-                .as_ref()
-                .and_then(|old| Scroll::detect(old, &mut frame, surface))
+            previous.as_ref().and_then(|old| {
+                if try_groups
+                    && let Some((scroll, matched, regions)) =
+                        Scroll::repair(old, &mut frame, surface, damage.pixels(surface))
+                {
+                    scroll_groups = matched;
+                    damage = Damage::Regions(regions);
+                    return Some(scroll);
+                }
+                let scroll = Scroll::detect(old, &mut frame, surface)?;
+                damage = Damage::Regions(vec![scroll.exposed]);
+                Some(scroll)
+            })
         } else {
             None
         };
         if let Some(old) = previous.filter(|_| frame.reusable) {
             self.recycle(old.scene, old.groups);
-        }
-        if let Some(s) = scroll
-            && grouped.is_none()
-        {
-            damage = Damage::Regions(vec![s.exposed]);
         }
         #[cfg(test)]
         {
@@ -242,13 +286,15 @@ impl Engine {
             skipped_recordings: skipped,
             commands: frame.scene.commands.len(),
             replayed: 0,
+            patch_bytes: 0,
+            patch_upload_bytes: 0,
             damage_pixels: damage.pixels(surface),
             regions: match &damage {
                 Damage::Full => 1,
                 Damage::Regions(r) => r.len(),
             },
             blit_pixels: if direct { 0 } else { surface.area() as u64 },
-            scroll_groups: grouped.map_or(0, |(_, n)| n),
+            scroll_groups,
             scroll_frames: self.stats.scroll_frames + u64::from(scroll.is_some()),
             history_copy_pixels: scroll.map_or(0, |s| (surface.area() - s.exposed.area()) as u64),
             direct_frames: self.stats.direct_frames + u64::from(direct),
@@ -287,12 +333,30 @@ impl Engine {
             s.copy(&mut encoder, current.texture(), next.texture());
             self.spare = Some(std::mem::replace(current, next));
         }
-        let color = retained.as_ref().unwrap_or(target);
+        let view = std::cell::OnceCell::new();
+        let target_view = || {
+            supplied_view
+                .unwrap_or_else(|| view.get_or_init(|| target.create_view(&Default::default())))
+        };
+        let color = match &retained {
+            Some(view) => view,
+            None => target_view(),
+        };
         #[cfg(test)]
         if self.linear_replay {
             frame.disable_clip_skips();
         }
-        if regions.is_none_or(|r| !r.is_empty()) {
+        if let Some(r) = regions
+            && !r.is_empty()
+            && retained.is_some()
+            && let Some((count, bytes, uploaded)) =
+                self.patches
+                    .encode(handle, &mut encoder, color.texture(), &frame, r)
+        {
+            stats.replayed = count;
+            stats.patch_bytes = bytes;
+            stats.patch_upload_bytes = uploaded;
+        } else if regions.is_none_or(|r| !r.is_empty()) {
             self.encode(handle, color, &mut encoder, regions.is_some(), |painter| {
                 for region in regions.unwrap_or(std::slice::from_ref(&surface)) {
                     if regions.is_some() {
@@ -322,7 +386,7 @@ impl Engine {
             });
         }
         if let Some(view) = retained {
-            let dest = target.texture();
+            let dest = target;
             if dest.usage().contains(wgpu::TextureUsages::COPY_DST) {
                 encoder.copy_texture_to_texture(
                     view.texture().as_image_copy(),
@@ -334,7 +398,7 @@ impl Engine {
                 let blitter = self
                     .blitter
                     .get_or_insert_with(|| wgpu::util::TextureBlitter::new(&handle.device, FORMAT));
-                blitter.copy(&handle.device, &mut encoder, &view, target);
+                blitter.copy(&handle.device, &mut encoder, &view, target_view());
             }
             self.retained = Some(view);
         }

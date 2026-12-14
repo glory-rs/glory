@@ -164,6 +164,17 @@ impl Frame {
 
     // Partial replay is only used after validating a balanced command stream.
     pub fn visit_region(&self, region: Rect, mut draw: impl FnMut(&Cmd)) {
+        self.try_visit_region(region, |cmd| {
+            draw(cmd);
+            Some(())
+        });
+    }
+
+    pub(super) fn try_visit_region(
+        &self,
+        region: Rect,
+        mut draw: impl FnMut(&Cmd) -> Option<()>,
+    ) -> Option<()> {
         debug_assert!(self.reusable);
         let mut i = 0;
         let mut clip = 0;
@@ -179,10 +190,17 @@ impl Frame {
                 clip += 1;
             }
             if self.bounds[i].is_none_or(|r| !r.intersect(region).is_zero_area()) {
-                draw(&self.scene.commands[i]);
+                draw(&self.scene.commands[i])?;
             }
             i += 1;
         }
+        Some(())
+    }
+
+    pub fn identical(&self, scene: &Scene, groups: &[Group]) -> bool {
+        self.reusable
+            && self.scene.commands.len() == scene.commands.len()
+            && self.compare(scene, groups, |_, _, _| None).is_some()
     }
 
     // The recorder's spare scene can be two frames old. Compare markers
@@ -416,6 +434,10 @@ mod tests {
             (build(&[(&left, 0.)], Color::BLACK, 0.), 0),
             (build(&both, Color::BLACK, 1.), 0),
         ] {
+            assert_eq!(
+                old.identical(&new.scene, &new.groups),
+                old.scene.commands == new.scene.commands
+            );
             let linear = Frame::new(new.scene.clone(), SCREEN);
             assert_eq!(
                 new.damage_with_stats(Some(&old), SCREEN),
@@ -569,6 +591,7 @@ mod tests {
         let mut s = Scene::new();
         s.draw_box_shadow(Affine::IDENTITY, SCREEN, Color::WHITE, 4., 4.);
         let shadow = Frame::new(s, SCREEN);
+        assert!(!shadow.identical(&shadow.scene, &[]));
         assert_eq!(shadow.damage(Some(&shadow), SCREEN), Damage::Full);
     }
 }

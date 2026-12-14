@@ -1806,6 +1806,21 @@ pub struct Shell {
     event_loop: Option<EventLoop>,
     error: Rc<RefCell<Option<ShellError>>>,
 }
+// Older pinned engines may still schedule a follow-up frame.
+#[allow(dead_code)]
+trait RedrawPoll {
+    fn poll_for_redraw(&mut self) -> bool;
+    fn redraw_with_reuse(&mut self, reuse: fn(&mut SelectedRenderer) -> bool);
+}
+impl RedrawPoll for apace_shell::View<SelectedRenderer> {
+    fn redraw_with_reuse(&mut self, _: fn(&mut SelectedRenderer) -> bool) {
+        self.redraw();
+    }
+    fn poll_for_redraw(&mut self) -> bool {
+        self.poll()
+    }
+}
+
 fn prepare(view: &mut apace_shell::View<SelectedRenderer>) {
     if let Some(theme) = view.window.theme() {
         queue_color_scheme(
@@ -1938,6 +1953,30 @@ impl Shell {
     pub fn damage_stats(&self, id: WindowId) -> Option<incremental::DamageStats> {
         self.inner.windows.get(&id)?.renderer.damage_stats()
     }
+    /// Drive one application tick. Always forward OS redraw events through
+    /// ApplicationHandler, since an exposed window needs a fresh surface.
+    /// Returns None for a closed window and true only for a successful GPU
+    /// handoff. A hidden, blocked, unchanged or failed draw returns false.
+    /// Errors are collected by the usual shell event loop.
+    #[cfg(all(feature = "shell-incremental", not(feature = "shell-cpu")))]
+    pub fn redraw_if_changed(&mut self, id: WindowId) -> Option<bool> {
+        let view = self.inner.windows.get_mut(&id)?;
+        prepare(view);
+        view.poll_for_redraw();
+        let submitted =
+            |s: incremental::DamageStats| s.full_frames + s.partial_frames + s.reused_frames;
+        let before = view.renderer.damage_stats().map_or(0, submitted);
+        view.renderer.set_conditional(true);
+        view.redraw_with_reuse(SelectedRenderer::reuse_static);
+        // Hidden and resource-blocked views never enter the renderer.
+        view.renderer.set_conditional(false);
+        Some(
+            view.renderer
+                .damage_stats()
+                .is_some_and(|s| submitted(s) > before),
+        )
+    }
+
     /// Measure damage while forcing full draws. Returns false for a closed window.
     #[cfg(all(feature = "shell-incremental", not(feature = "shell-cpu")))]
     pub fn set_damage_shadow(&mut self, id: WindowId, enabled: bool) -> bool {
@@ -2161,7 +2200,7 @@ impl ApplicationHandler for Shell {
             if matches!(event, WindowEvent::RedrawRequested) {
                 // Read queued scroll/resize inputs and commit the current
                 // virtual window before the shell paints this frame.
-                view.poll();
+                view.poll_for_redraw();
             } else if !matches!(
                 event,
                 WindowEvent::PointerMoved { .. }

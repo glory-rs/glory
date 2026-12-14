@@ -25,7 +25,47 @@ impl FrameInfo {
             && self.scale == other.scale
     }
 }
+// Keep builds using earlier Apace releases functional. An inherent
+// BaseDocument method takes precedence when the engine supports it.
+#[allow(dead_code)]
+trait PaintBackgroundFallback {
+    fn set_paint_background(&mut self, _: EngineId, _: Option<[u8; 4]>) -> Option<bool> {
+        None
+    }
+}
+impl PaintBackgroundFallback for BaseDocument {}
+
 impl Renderer {
+    /// Override a View's solid background paint until cleared with `None`.
+    /// This host-local color is independent of CSS, including !important and
+    /// transitions. It leaves classes, computed style, geometry and the
+    /// semantic tree unchanged. Background images still paint above it.
+    /// Returns whether the override changed. Older engines return Unsupported.
+    pub fn set_paint_background(
+        &self,
+        id: NodeId,
+        color: Option<glory_render::style::Color>,
+    ) -> Result<bool, Error> {
+        let mut state = self.0.borrow_mut();
+        if !matches!(
+            state.mapper.tree().node(id)?.descriptor.view().props,
+            glory_render::Props::View
+        ) {
+            return Err(Error::InvalidProps("paint background requires a View"));
+        }
+        let dom = &mut state.dom;
+        let engine = dom.main(id)?;
+        let rgba = color.map(|glory_render::style::Color(r, g, b, a)| [r, g, b, a]);
+        let changed = dom
+            .doc
+            .set_paint_background(engine, rgba)
+            .ok_or(Error::Unsupported("native paint background"))?;
+        if changed {
+            dom.invalidate_pixels();
+        }
+        Ok(changed)
+    }
+
     pub fn frame_info(&self) -> FrameInfo {
         let state = self.0.borrow();
         frame_info(&state)

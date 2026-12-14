@@ -1,6 +1,7 @@
 //! Opt-in retained Hybrid surface. Only a successful queue handoff commits history.
 mod damage;
 mod gpu;
+mod patch;
 mod record;
 mod scroll;
 use std::any::Any;
@@ -21,11 +22,16 @@ const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Bgra8Unorm;
 
 /// Per-surface totals and last successful frame. A handoff does not confirm display.
+#[non_exhaustive]
 #[derive(Debug, Default, Clone, Copy)]
 pub struct DamageStats {
     pub full_frames: u64,
     pub partial_frames: u64,
     pub reused_frames: u64,
+    /// Identical application ticks that did not acquire a surface or submit.
+    pub skipped_frames: u64,
+    /// Subset of skipped frames proven unchanged before scene recording.
+    pub unrecorded_frames: u64,
     pub failed_frames: u64,
     /// Partial frames repaired from a translated previous frame.
     pub scroll_frames: u64,
@@ -51,6 +57,10 @@ pub struct DamageStats {
     pub skipped_comparisons: usize,
     /// Commands issued across all damage clips, excluding the base and repair clips.
     pub replayed: usize,
+    /// Padded bytes copied from patch buffers to the history texture.
+    pub patch_bytes: usize,
+    /// Padded patch bytes written by the CPU this frame, excluding cache hits.
+    pub patch_upload_bytes: usize,
 }
 
 struct Active {
@@ -62,6 +72,7 @@ struct Active {
 #[derive(Default)]
 pub(super) struct RetainedWindow {
     active: Option<Active>,
+    pub(super) conditional: bool,
 }
 
 impl RetainedWindow {
@@ -73,6 +84,14 @@ impl RetainedWindow {
     }
     pub fn stats(&self) -> Option<DamageStats> {
         Some(self.active.as_ref()?.engine.stats)
+    }
+    #[cfg_attr(feature = "shell-cpu", allow(dead_code))]
+    pub fn reuse_static(&mut self) -> bool {
+        self.conditional
+            && self
+                .active
+                .as_mut()
+                .is_some_and(|a| a.engine.reuse_static())
     }
     pub fn invalidate(&mut self) {
         if let Some(a) = &mut self.active {
@@ -168,16 +187,34 @@ impl WindowRenderer for RetainedWindow {
         let Some(Active { surface, engine }) = &mut self.active else {
             return;
         };
-        if surface.ensure_current_surface_texture().is_err() {
+        let conditional = std::mem::take(&mut self.conditional);
+        if !conditional && surface.ensure_current_surface_texture().is_err() {
             engine.failed();
             return;
         }
-        let target = surface.target_texture_view().expect("acquired surface");
         let device = &surface.device_handle;
         let mut recorder = Recorder::new(engine.take_recording(), &mut engine.textures, device);
         draw(&mut recorder);
         let scene = recorder.finish();
-        let pending = engine.present(device, &target, scene);
+        if conditional {
+            if engine.unchanged(&scene) {
+                engine.skip(scene);
+                return;
+            }
+            if surface.ensure_current_surface_texture().is_err() {
+                engine.failed();
+                return;
+            }
+        }
+        // This surface was created without an intermediate texture.
+        // A transfer-only destination needs no texture view.
+        let target = surface
+            .ensure_current_surface_texture()
+            .expect("acquired surface")
+            .texture
+            .clone();
+        let device = &surface.device_handle;
+        let pending = engine.present_texture(device, &target, scene);
         engine.finish(pending, surface.maybe_blit_and_present().is_ok());
     }
 }
