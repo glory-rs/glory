@@ -306,12 +306,12 @@ impl Scroll {
         }
         let mut clips = vec![surface];
         let mut fixed = Vec::new();
-        for i in 0..start {
-            stationary(&a[i], old.bounds[i], &mut clips, &mut fixed)?;
+        for (cmd, &bound) in a[..start].iter().zip(&old.bounds[..start]) {
+            stationary(cmd, bound, &mut clips, &mut fixed)?;
         }
         let port = *clips.last()?;
-        for i in end..a.len() {
-            stationary(&a[i], old.bounds[i], &mut clips, &mut fixed)?;
+        for (cmd, &bound) in a[end..].iter().zip(&old.bounds[end..]) {
+            stationary(cmd, bound, &mut clips, &mut fixed)?;
         }
 
         // Marker lists are capped at 64. Never match a prior list twice.
@@ -332,6 +332,9 @@ impl Scroll {
                 continue;
             };
             let prior = &remaining[index];
+            if prior.end - prior.start != group.end - group.start {
+                return None;
+            }
             remaining = &remaining[index + 1..];
             let delta = vertical_delta(prior, group)?;
             if motion.is_some_and(|d| d != delta) {

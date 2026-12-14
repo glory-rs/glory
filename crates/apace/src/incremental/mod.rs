@@ -22,6 +22,7 @@ const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Bgra8Unorm;
 
 /// Per-surface totals and last successful frame. A handoff does not confirm display.
+#[non_exhaustive]
 #[derive(Debug, Default, Clone, Copy)]
 pub struct DamageStats {
     pub full_frames: u64,
@@ -84,6 +85,7 @@ impl RetainedWindow {
     pub fn stats(&self) -> Option<DamageStats> {
         Some(self.active.as_ref()?.engine.stats)
     }
+    #[cfg_attr(feature = "shell-cpu", allow(dead_code))]
     pub fn reuse_static(&mut self) -> bool {
         self.conditional
             && self

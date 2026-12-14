@@ -110,6 +110,7 @@ impl Engine {
         }
     }
 
+    #[cfg_attr(feature = "shell-cpu", allow(dead_code))]
     pub fn reuse_static(&mut self) -> bool {
         if self.shadow || self.retained.is_none() || self.history.is_none() {
             return false;
