@@ -62,7 +62,11 @@ pub(super) fn mount(app: &WindowApp) -> glory_ui::Result {
                 ),
         )),
     )?;
+    // Open once with a declarative active descendant, then with an explicit action.
     let opened = app.app().scope().cage(false);
+    let explicit = app.app().scope().cage(false);
+    let popup_target = app.app().scope().cage(None);
+    let popup_scope = app.app().scope().downgrade();
     let trigger_id = SemanticId::new("key-popup-trigger")?;
     let popup_id = SemanticId::new("key-popup-list")?;
     let last_id = SemanticId::new("key-popup-last")?;
@@ -78,12 +82,29 @@ pub(super) fn mount(app: &WindowApp) -> glory_ui::Result {
                         combobox: Some(ComboboxKind::Select),
                         popup: Some(PopupKind::Listbox),
                         expanded: Some(*open),
-                        active_descendant: open.then(|| last_id.clone()),
+                        active_descendant: (*open && !explicit.get()).then(|| last_id.clone()),
                         ..Default::default()
                     }))
                 }))
                 .on(EventKind::Activate, move |_| {
-                    opened.revise(|open| *open = !*open)
+                    opened.revise(|open| *open = !*open);
+                    if opened.get() {
+                        let scope = popup_scope.upgrade().unwrap();
+                        let node = popup_target.get().unwrap();
+                        if explicit.get() {
+                            scope.action(Action::RevealOption { node }).unwrap();
+                        }
+                        scope
+                            .request(glory_render::Query::Bounds(node), |reply| {
+                                let Ok(glory_render::QueryValue::Bounds(rect)) = reply else {
+                                    panic!("missing opening bounds");
+                                };
+                                assert!(rect.height > 0. && rect.width > 0., "{rect:?}");
+                            })
+                            .unwrap();
+                    } else {
+                        explicit.revise(|value| *value = true);
+                    }
                 }),
             view()
                 .class("key-popup-list")
@@ -106,6 +127,7 @@ pub(super) fn mount(app: &WindowApp) -> glory_ui::Result {
                 .fill(
                     button()
                         .class("key-popup-last")
+                        .node_ref(popup_target)
                         .label("Selected last result")
                         .focus(FocusMode::Programmatic)
                         .semantics(Some(Box::new(Semantics {

@@ -577,9 +577,23 @@ function gloryWry(config, factories) {
     try {
       if(batch.v!==config.v || batch.session!==config.session || BigInt(batch.sequence)!==sequence+1n) throw Error("batch identity/order");
       sequence=BigInt(batch.sequence);
-      for(const command of batch.commands) apply(command);
-      plots.refresh();
-      layers.sync(root);
+      // Queries and actions observe preceding edits, including newly opened popovers.
+      // Keep command order across interleaved edits without syncing per query.
+      let dirty=false, acted=false;
+      const sync = () => {
+        plots.refresh();
+        layers.sync(root);
+        dirty=acted=false;
+      };
+      for(const command of batch.commands) {
+        if(command.op==="action" || command.op==="query") {
+          if(dirty) sync();
+          if(command.op==="action") acted=true;
+        } else dirty=true;
+        apply(command);
+      }
+      // Actions such as scroll can move plot bounds and layer anchors.
+      if(dirty || acted) sync();
       flushActions();
       post({type:"ack",sequence:batch.sequence});
     } catch(error) {fault(error);}

@@ -145,8 +145,17 @@ Set `webview_data_directory` to supply a profile directory to Wry.
 On Windows, `webview_created` runs once before the native lifecycle opens.
 Use `native_ipc_prefix` only for messages handled by a separate WebView2
 listener. An empty prefix leaves all messages on the Glory IPC channel.
-On macOS and Linux, `file_drop` receives paths and drop coordinates on the
-UI loop while WebKit retains its normal HTML drag handling.
+Prefixes starting with `{` are rejected to protect Glory JSON messages.
+Navigation starts before the callback. Register `add_WebMessageReceived`
+before pumping messages to avoid missing early initialization messages.
+
+On macOS and Linux, `file_drop` receives absolute paths and logical coordinates
+(AppKit points or GDK logical pixels) on the UI loop. The shell discards
+relative paths and non-file URI strings without checking file existence.
+It rejects entire drops over 1024 entries or 1 MiB of path data.
+On macOS the drop also goes to WebKit. On Linux, Wry 0.58.2 can finish the
+GTK drop before invoking the handler, so HTML drop delivery is not guaranteed.
+Leave the hook unset if relying on WebKitGTK's default HTML behavior.
 
 ## Verification
 

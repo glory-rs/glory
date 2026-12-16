@@ -71,7 +71,8 @@ pub use tao::window::{Fullscreen, Window as NativeWindow};
 /// One-time platform setup for the main WebView.
 #[cfg(windows)]
 pub type WebViewCreated = Box<dyn FnOnce(&wry::WebView) -> Result<(), ShellError>>;
-/// File paths and physical pointer coordinates delivered on the UI loop.
+/// Absolute paths and logical drop coordinates on the UI loop (AppKit points
+/// on macOS, GDK logical pixels on Linux). Do not divide by the scale factor.
 #[cfg(not(windows))]
 pub type FileDropHandler = Box<dyn Fn(&wry::WebView, Vec<std::path::PathBuf>, (i32, i32))>;
 
@@ -80,9 +81,13 @@ pub struct Config {
     #[cfg(windows)]
     pub native_ipc_prefix: Option<&'static str>,
     /// Called once after creation. Does not change IPC routing.
+    /// Navigation has already started. Register `add_WebMessageReceived` synchronously
+    /// before any call that pumps messages (e.g. `wait_with_pump`) to catch early IPC.
     #[cfg(windows)]
     pub webview_created: Option<WebViewCreated>,
-    /// Observe filesystem drops without replacing WebKit's own HTML drag handling.
+    /// Receive absolute file paths. macOS forwards the drop to WebKit as well.
+    /// On Linux, Wry may finish the GTK drop before HTML receives it.
+    /// Drops exceeding 1024 entries or 1 MiB of path data are rejected as a whole.
     #[cfg(not(windows))]
     pub file_drop: Option<FileDropHandler>,
     /// Optional profile directory for the main WebView only.
@@ -129,6 +134,15 @@ impl Config {
         self.document().map(|_| ())
     }
     fn document(&self) -> Result<String, ShellError> {
+        #[cfg(windows)]
+        if self
+            .native_ipc_prefix
+            .is_some_and(|prefix| prefix.starts_with('{'))
+        {
+            return Err(ShellError(
+                "native IPC prefix overlaps Glory JSON messages".into(),
+            ));
+        }
         if !self.width.is_finite()
             || !self.height.is_finite()
             || self.width <= 0.
@@ -222,6 +236,21 @@ impl Drop for WindowApp {
         self.renderer.close();
         self.executor.close();
     }
+}
+
+// WebKitGTK also turns non-file URIs into PathBuf values. Filter them
+// without performing potentially blocking filesystem I/O on the UI thread.
+#[cfg(any(not(windows), test))]
+fn drop_paths(mut paths: Vec<std::path::PathBuf>) -> Option<Vec<std::path::PathBuf>> {
+    if paths.len() > 1024 {
+        return None;
+    }
+    let mut remaining = 1024 * 1024usize;
+    for path in &paths {
+        remaining = remaining.checked_sub(path.as_os_str().len())?;
+    }
+    paths.retain(|path| path.is_absolute() && !path.as_os_str().as_encoded_bytes().contains(&0));
+    (!paths.is_empty()).then_some(paths)
 }
 
 enum Message {
@@ -462,7 +491,7 @@ impl Shell {
             let proxy = self.event_loop.create_proxy();
             builder.with_drag_drop_handler(move |event| {
                 if let wry::DragDropEvent::Drop { paths, position } = event
-                    && !paths.is_empty()
+                    && let Some(paths) = drop_paths(paths)
                 {
                     let _ = proxy.send_event(Message::FileDrop(paths, position));
                 }
@@ -497,11 +526,6 @@ impl Shell {
         self.event_loop.run_return(|event,target,flow| {
             if exiting {*flow=ControlFlow::Exit;return;}
             *flow=deadline.map_or(ControlFlow::Wait,ControlFlow::WaitUntil);
-            #[cfg(not(windows))]
-            if let Event::UserEvent(Message::FileDrop(paths, position)) = event {
-                if let Some(drop) = &config.file_drop { drop(&webview, paths, position); }
-                return;
-            }
             if let Event::Opened {ref urls}=event && let Some(host)=&mut native {
                 let urls=urls.iter().filter(|url|url.as_str().len()<=8192).take(16).map(ToString::to_string).collect::<Vec<_>>();
                 if let Err(error)=host.opened_urls(&urls){result=Err(error);exiting=true;*flow=ControlFlow::Exit;return;}
@@ -519,6 +543,12 @@ impl Shell {
             let turn=(||->Result<bool,ShellError>{
                 if matches!(event,Event::UserEvent(Message::Wake)) {inbox.acknowledge();}
                 if !matches!(event,Event::MainEventsCleared|Event::UserEvent(_)|Event::NewEvents(_)) {return Ok(false);}
+                #[cfg(not(windows))]
+                if let Event::UserEvent(Message::FileDrop(paths, position)) = event
+                    && let Some(handler) = &config.file_drop
+                {
+                    handler(&webview, paths, position);
+                }
                 let now = Instant::now();
                 let window_throttled = window.is_minimized() || !window.is_visible();
                 update_deadline_for_host_state(&mut deadline, now, &mut last_turn, ready, window_throttled);
@@ -564,6 +594,43 @@ mod tests {
     use glory_render::Render;
 
     use super::*;
+
+    #[test]
+    fn drop_paths_filter_uris_and_reject_oversized_drops_without_partial_delivery() {
+        let local = std::env::current_dir().unwrap().join("file with spaces");
+        let uri = std::path::PathBuf::from("https://example.org/file");
+        assert!(drop_paths(vec![uri.clone(), "relative".into()]).is_none());
+        assert_eq!(
+            drop_paths(vec![uri, local.clone()]),
+            Some(vec![local.clone()])
+        );
+        assert_eq!(drop_paths(vec![local.clone(); 1024]).unwrap().len(), 1024);
+        assert!(drop_paths(vec![local.clone(); 1025]).is_none());
+        assert!(drop_paths(vec![local, "x".repeat(1024 * 1024).into()]).is_none());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn native_ipc_cannot_reserve_glory_json() {
+        for prefix in ["{", "{\"v\":"] {
+            assert!(
+                Config {
+                    native_ipc_prefix: Some(prefix),
+                    ..Default::default()
+                }
+                .document()
+                .is_err()
+            );
+        }
+        assert!(
+            Config {
+                native_ipc_prefix: Some(""),
+                ..Default::default()
+            }
+            .document()
+            .is_ok()
+        );
+    }
 
     #[test]
     fn turn_drains_bounded_ipc_batch_enabling_event_coalescing_and_resignals_remainder() {

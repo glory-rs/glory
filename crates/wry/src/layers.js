@@ -430,7 +430,10 @@ function createLayers({ origin, event, post, createMotion, revealOption }) {
         // An active descendant may already be set while the listbox is hidden.
         // Reveal it after opening, when its scroll viewport has real geometry.
         if (opening && item.preserve && panel.getAttribute("role") === "listbox") {
-          const option = named(anchor?.getAttribute("aria-activedescendant"));
+          const control = anchor?.hasAttribute("aria-activedescendant")
+            ? anchor
+            : anchor?.querySelector(`[role=combobox][aria-controls~="${CSS.escape(panel.id)}"][aria-activedescendant]`);
+          const option = named(control?.getAttribute("aria-activedescendant"));
           if (option?.closest("[role=listbox]") === panel) revealOption(option);
         }
         if (opening && !item.preserve) focus(first(panel, panel.dataset.glyLayerInitial));
