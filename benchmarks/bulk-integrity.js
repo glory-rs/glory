@@ -41,6 +41,8 @@ async page => {
  const stats=await page.evaluate(()=>window.__BENCH_STATS__?.()??null);
  if(JSON.stringify(stats)!==JSON.stringify(baseline))throw Error('clear retained live row state');
  if(stats?.profile==='html-display-v1'&&(stats.instances!==1||stats.targets!==7||stats.records!==1||stats.graph!==3||stats.owners!==2))throw Error('invalid display profile cleanup');
- if(stats?.profile==='html-display-keyed-v2'&&(stats.instances!==1||stats.targets!==7||stats.records!==1||stats.graph!==5||stats.owners!==2))throw Error('invalid keyed display profile cleanup');
+ // Selector adds two permanent nodes. Compare the full graph to its own
+ // baseline above, and require all row-owned state to be gone in either build.
+ if(stats?.profile==='html-display-keyed-v2'&&(stats.rows!==0||stats.labels!==0||stats.instances!==1||stats.targets!==7||stats.records!==1||![5,7].includes(stats.graph)||stats.owners!==2))throw Error('invalid keyed display profile cleanup');
  return {steps,geometry,cleanup:stats};
 }

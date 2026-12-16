@@ -35,7 +35,11 @@ export function defineTemplate(host, wire) {
     const prototype = roots.map(make);
     const id = host.templates.length;
     const rangeRoots = new Set(targets.filter(([path,type]) => path.length === 1 && type === 4).map(([path]) => path[0]));
-    host.templates.push({ roots: prototype, targets, rangeRoots });
+    const eventSlots = [];
+    for (let slot = 0; slot < targets.length; slot++) {
+        if (targets[slot][1] === 2) eventSlots.push(slot);
+    }
+    host.templates.push({ roots: prototype, targets, rangeRoots, eventSlots });
     return id;
 }
 export function childContainer(host, id, slot) {
@@ -66,6 +70,12 @@ function move(host, instance, parentId, parentSlot, beforeId, movement) {
     const anchor = beforeId === 0 ? null : host.instances.get(beforeId);
     const before = anchor ? (anchor.spans ? anchor.spans[0][0] : anchor.roots[0]) : end;
     if (before && before.parentNode !== parent) throw Error('foreign template insertion anchor');
+    // A fresh single root has no live focus or selection to preserve. Avoid
+    // document state reads while inserting a run of detached rows.
+    if (!instance.spans && instance.roots.length === 1 && !instance.roots[0].parentNode) {
+        parent.insertBefore(instance.roots[0], before);
+        return;
+    }
     const nodes = rangeNodes(instance);
     const connected = nodes.some(node => node.isConnected);
     const atomic = connected && parent.isConnected && typeof parent.moveBefore === 'function';
@@ -127,7 +137,7 @@ export function submit(host, borrowed, strings) {
                     return [start,node];
                 }) : null;
                 if (host.instances.has(id)) throw Error('duplicate template instance');
-                for (let slot = 0; slot < targets.length; slot++) if (template.targets[slot][1] === 2) host.events.set(targets[slot], { id, slot });
+                for (const slot of template.eventSlots) host.events.set(targets[slot], { id, slot });
                 host.instances.set(id, { roots, spans, targets, template });
             } else if (kind === 2) {
                 const instance = host.instances.get(id), definition = instance.template.targets[slot];
@@ -144,11 +154,13 @@ export function submit(host, borrowed, strings) {
                 move(host, host.instances.get(id), slot, records[i+3], records[i+4], movement);
             } else if (kind === 4) {
                 const instance = host.instances.get(id);
-                for (const node of rangeNodes(instance)) node.remove();
-                for (let slot = 0; slot < instance.targets.length; slot++) if (instance.template.targets[slot][1] === 2) host.events.delete(instance.targets[slot]);
-                instance.targets.fill(null);
-                instance.roots.length = 0;
-                if (instance.spans) instance.spans.length = 0;
+                // Remove before releasing the record so a failing native hook
+                // leaves the command prefix intact, even in a long clear.
+                if (!instance.spans && instance.roots.length === 1) instance.roots[0].remove();
+                else for (const node of rangeNodes(instance)) node.remove();
+                for (const slot of instance.template.eventSlots) host.events.delete(instance.targets[slot]);
+                // The instance owns its arrays exclusively. Drop the whole
+                // record rather than clearing every slot on the way out.
                 host.instances.delete(id);
             } else throw Error('unknown template operation');
             completed++;

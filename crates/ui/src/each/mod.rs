@@ -85,6 +85,8 @@ pub struct Each<S, F> {
 #[doc(hidden)]
 pub trait Mount: Clone + 'static {
     type Row<O: Ownership>: 'static;
+    /// Optional capacity hint for net growth. No rows have been mounted yet.
+    fn reserve_rows(&self, _additional: usize) {}
     fn mount<O: Ownership, W: Widget>(
         &self,
         factory: impl FnOnce(&CoreScope) -> W,
@@ -198,16 +200,30 @@ where
         let mut cache = crate::list::Cache::default();
         let mut revision = 0u64;
         scope.structural(move || {
-            let count = match host.source.refresh_with(|key| cache.row(key).is_some()) {
-                Ok(count) => count,
+            let swapped = match host.source.swapped_members(cache.order()) {
+                Ok(swapped) => swapped,
                 Err(error) => {
                     host.parent.report(error);
                     return;
                 }
             };
             revision = revision.checked_add(1).expect("list revision exhausted");
-            if let Err(error) = cache.reconcile(0..count, revision, &mut host) {
-                host.parent.report(crate::Error::List(error));
+            if let Some((a, b)) = swapped {
+                cache.swap_members(a, b, revision, &mut host);
+            } else {
+                let count = match host.source.refresh_with(|key| cache.row(key).is_some()) {
+                    Ok(count) => count,
+                    Err(error) => {
+                        host.parent.report(error);
+                        return;
+                    }
+                };
+                if count > cache.order().len() {
+                    host.parent.reserve_rows(count - cache.order().len());
+                }
+                if let Err(error) = cache.reconcile_each(count, revision, &mut host) {
+                    host.parent.report(crate::Error::List(error));
+                }
             }
             if let Some(error) = host.fault.take() {
                 if host.parent.clear_on_error() {

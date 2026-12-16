@@ -412,3 +412,84 @@ fn read_ahead_is_deduplicated_with_normal_publication_and_removed_on_owner_retir
     runtime.flush().unwrap();
     assert_eq!(selector.stats().unwrap().read_ahead, 0);
 }
+
+#[test]
+fn shared_key_promotion_preserves_subscriptions_and_pending_reads() {
+    let runtime = Runtime::new();
+    let owner = runtime.owner();
+    let source = owner.cage(None::<usize>);
+    let selector = owner.selector(source).unwrap();
+    let rows: Vec<_> = (0..4).map(|_| owner.child()).collect();
+    let handles: Vec<_> = rows
+        .iter()
+        .map(|row| row.enter(|| selector.selected(7)))
+        .collect();
+    let other = owner.child();
+    let next = other.enter(|| selector.selected(9));
+    runtime.flush().unwrap();
+    source.revise(|key| *key = Some(7));
+    for h in &handles {
+        assert!(h.get());
+    }
+    let mut rows = rows;
+    drop(rows.remove(1));
+    drop(rows.remove(0));
+    assert_eq!(selector.stats().unwrap().read_ahead, 2);
+    let before = runtime.stats().source_writes;
+    runtime.flush().unwrap();
+    assert_eq!(runtime.stats().source_writes - before, 2);
+    assert_eq!(handles[0].try_get(), Err(AccessError::Disposed));
+    assert_eq!(handles[1].try_get(), Err(AccessError::Disposed));
+    assert!(handles[2].get() && handles[3].get());
+    source.revise(|key| *key = Some(9));
+    assert!(next.get());
+    assert!(!handles[3].get());
+    let before = runtime.stats().source_writes;
+    runtime.flush().unwrap();
+    assert_eq!(runtime.stats().source_writes - before, 3);
+    assert_eq!(selector.stats().unwrap().read_ahead, 0);
+    drop(rows);
+    assert_eq!(selector.stats().unwrap().channels, 1);
+    drop(other);
+    assert_eq!(selector.stats().unwrap().buckets, 0);
+}
+
+#[test]
+fn retiring_pending_rows_repairs_moved_slots_and_a_net_zero_flush_rearms_them() {
+    let runtime = Runtime::new();
+    let owner = runtime.owner();
+    let source = owner.cage(None::<usize>);
+    let selector = owner.selector(source).unwrap();
+    let mut rows: Vec<_> = (0..64).map(|_| Some(owner.child())).collect();
+    let handles: Vec<_> = rows
+        .iter()
+        .enumerate()
+        .map(|(i, row)| row.as_ref().unwrap().enter(|| selector.selected(i)))
+        .collect();
+    runtime.flush().unwrap();
+    for cycle in 0..2 {
+        for (i, handle) in handles.iter().enumerate().rev() {
+            if rows[i].is_some() {
+                source.revise(|key| *key = Some(i));
+                assert!(handle.get());
+                assert!(handle.get());
+            }
+        }
+        if cycle == 0 {
+            // Removing the first entry moves the last into its slot. Remove
+            // that moved entry as well, then retire a non-edge entry.
+            for i in [63, 0, 36, 1] {
+                drop(rows[i].take());
+                assert_eq!(handles[i].try_get(), Err(AccessError::Disposed));
+            }
+        }
+        assert_eq!(selector.stats().unwrap().read_ahead, 60);
+        source.revise(|key| *key = None);
+        let before = runtime.stats().source_writes;
+        runtime.flush().unwrap();
+        assert_eq!(runtime.stats().source_writes - before, 60);
+        assert_eq!(selector.stats().unwrap().read_ahead, 0);
+    }
+    drop(rows);
+    assert_eq!(selector.stats().unwrap().channels, 0);
+}

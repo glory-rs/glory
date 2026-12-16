@@ -37,6 +37,11 @@ impl<T> Default for Arena<T> {
 }
 
 impl<T> Arena<T> {
+    pub fn reserve(&mut self, additional: usize) {
+        self.slots
+            .reserve(additional.saturating_sub(self.free.len()));
+    }
+
     pub fn insert(&mut self, value: T) -> Key {
         let slot = if let Some(slot) = self.free.pop() {
             self.slots[slot as usize].value = Some(value);

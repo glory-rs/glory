@@ -45,7 +45,50 @@ fn backend(value: JsValue) -> Error {
 fn error(value: impl std::fmt::Display) -> Error {
     Error(value.to_string())
 }
-type Handler = Rc<RefCell<Box<dyn FnMut()>>>;
+type Handler = Rc<RefCell<dyn FnMut()>>;
+
+// Small templates usually have only one or two click targets. Keep keyed
+// lookup for wide templates and return replaced captures to the caller.
+enum Handlers {
+    Inline([Option<(u16, Handler)>; 2]),
+    Many(HashMap<u16, Handler>),
+}
+impl Handlers {
+    fn insert(&mut self, slot: u16, handler: Handler) -> Option<Handler> {
+        match self {
+            Self::Inline(entries) => {
+                for entry in entries.iter_mut() {
+                    match entry {
+                        Some((key, old)) if *key == slot => {
+                            return Some(std::mem::replace(old, handler));
+                        }
+                        None => {
+                            *entry = Some((slot, handler));
+                            return None;
+                        }
+                        _ => {}
+                    }
+                }
+                let mut map = HashMap::with_capacity(3);
+                map.extend(entries.iter_mut().filter_map(Option::take));
+                map.insert(slot, handler);
+                *self = Self::Many(map);
+                None
+            }
+            Self::Many(map) => map.insert(slot, handler),
+        }
+    }
+    fn get(&self, slot: u16) -> Option<&Handler> {
+        match self {
+            Self::Inline(entries) => entries
+                .iter()
+                .flatten()
+                .find(|(key, _)| *key == slot)
+                .map(|(_, callback)| callback),
+            Self::Many(map) => map.get(&slot),
+        }
+    }
+}
 // Sparse-only apps do not retain a semantic renderer's methods or drop graph.
 trait SharedIslandSession {
     fn stop_input(&self);
@@ -87,7 +130,7 @@ struct Record {
     owner_parent: Option<InstanceId>,
     parent: Option<(u32, u16)>,
     placed: bool,
-    handlers: HashMap<u16, Handler>,
+    handlers: Handlers,
     bindings: Vec<BindingId>,
     node_count: usize,
     children: Vec<Scope>,
@@ -98,7 +141,8 @@ struct Declaration {
 }
 enum Op {
     Create(u32, u32, usize, usize),
-    Write(u32, u16, usize, usize, u32),
+    // End byte in the append-only text buffer and length in JS UTF-16 units.
+    Write(u32, u16, usize, u32),
     Flag(u32, u16, bool),
     Place(u32, Option<(u32, u16)>, Option<u32>),
     Retire(u32, usize, usize),
@@ -178,6 +222,13 @@ pub struct Stats {
 }
 
 impl App {
+    pub(crate) fn reserve_instances(&self, additional: usize) {
+        // The estimate is only a hint. Bound speculative growth even for
+        // huge lists that fail validation or mount only a short prefix.
+        let additional = additional.min(16 * 1024);
+        let _ = self.0.records.borrow_mut().try_reserve(additional);
+        let _ = self.0.owners.borrow_mut().try_reserve(additional);
+    }
     pub fn at_id(id: &str) -> Result<Self> {
         let root = web_sys::window()
             .and_then(|w| w.document())
@@ -401,12 +452,10 @@ impl State {
         if texts.len() + value.len() > 64 * 1024 * 1024 {
             return Err(error("template pending text budget"));
         }
-        let start = texts.len();
         texts.push_str(value);
         commands.push(Op::Write(
             id,
             slot,
-            start,
             texts.len(),
             value.encode_utf16().count() as u32,
         ));
@@ -475,7 +524,7 @@ impl State {
                 },
                 parent: None,
                 placed: false,
-                handlers: HashMap::new(),
+                handlers: Handlers::Inline([None, None]),
                 bindings: Vec::new(),
                 node_count,
                 children: Vec::new(),
@@ -537,12 +586,12 @@ impl State {
         result
     }
     fn flush_inner(&self) -> Result<()> {
-        let events = std::mem::take(&mut *self.events.borrow_mut());
-        for (id, slot) in events {
+        let mut events = std::mem::take(&mut *self.events.borrow_mut());
+        for (id, slot) in events.drain(..) {
             let callback = self.records.borrow().get(&id).and_then(|record| {
                 record
                     .handlers
-                    .get(&slot)
+                    .get(slot)
                     .map(|handler| (record.owner, handler.clone()))
             });
             if let Some((owner, callback)) = callback
@@ -552,6 +601,10 @@ impl State {
                     .enter(owner, || (callback.borrow_mut())())
                     .map_err(error)?;
             }
+        }
+        // A callback may have queued events for the next pump.
+        if self.events.borrow().is_empty() {
+            *self.events.borrow_mut() = events;
         }
         self.runtime.flush().map_err(error)?;
         if self.widgets.borrow().is_empty()
@@ -632,11 +685,13 @@ impl State {
         let mut texts = std::mem::take(&mut *self.texts.borrow_mut());
         const COMMANDS_PER_PACKET: usize = 4096;
         let mut words = Vec::with_capacity(commands.len().min(COMMANDS_PER_PACKET) * 8);
-        let mut strings = String::new();
+        // Writes are queued in text order. Borrow each packet's contiguous
+        // UTF-8 slice and restart the JS substring offsets for every packet.
+        let mut text_end = 0;
         let mut offset = 0;
         while offset < commands.len() {
             words.clear();
-            strings.clear();
+            let text_start = text_end;
             let mut units = 0u32;
             let mut nodes = 0;
             let first = offset;
@@ -650,14 +705,13 @@ impl State {
                         nodes += count;
                         record[..3].copy_from_slice(&[1, *id, *template])
                     }
-                    Op::Write(id, slot, from, to, count) => {
-                        let value = &texts[*from..*to];
-                        if strings.len() + value.len() > 64 * 1024 {
+                    Op::Write(id, slot, to, count) => {
+                        if *to - text_start > 64 * 1024 {
                             break;
                         }
                         let start = units;
                         units += count;
-                        strings.push_str(value);
+                        text_end = *to;
                         record[..5].copy_from_slice(&[2, *id, *slot as u32, start, units]);
                     }
                     Op::Place(id, parent, before) => {
@@ -684,7 +738,7 @@ impl State {
                 words.extend(record);
                 offset += 1;
             }
-            let reply = submit(&self.host, &words, &strings)
+            let reply = submit(&self.host, &words, &texts[text_start..text_end])
                 .map_err(backend)
                 .inspect_err(|e| self.fail(e.clone()))?;
             let accepted = reply
@@ -966,7 +1020,7 @@ impl Instance {
             .get_mut(&self.id)
             .unwrap()
             .handlers
-            .insert(slot, Rc::new(RefCell::new(Box::new(callback))));
+            .insert(slot, Rc::new(RefCell::new(callback)));
         drop(previous);
         Ok(())
     }

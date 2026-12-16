@@ -265,6 +265,11 @@ pub(crate) struct SparseRow<O: glory_ui::each::Ownership> {
 #[cfg(target_arch = "wasm32")]
 impl glory_ui::each::Mount for SparseContent {
     type Row<O: glory_ui::each::Ownership> = SparseRow<O>;
+    fn reserve_rows(&self, additional: usize) {
+        if let Ok(app) = self.app.upgrade() {
+            app.reserve_instances(additional);
+        }
+    }
     fn mount<O: glory_ui::each::Ownership, W: Widget>(
         &self,
         factory: impl FnOnce(&Scope) -> W,

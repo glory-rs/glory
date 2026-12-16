@@ -149,11 +149,6 @@ pub(super) struct Fields {
     indices: BTreeMap<Parent, Rc<EntryIndex>>,
     targets: BTreeMap<Key, Box<CachedTarget>>,
 }
-#[derive(Default)]
-pub(super) struct Removal {
-    pub aliases: Vec<Key>,
-    pub fields: Vec<FieldData>,
-}
 pub(super) struct ValuePath {
     pub value: Value,
     root: Key,
@@ -274,8 +269,9 @@ impl Fields {
             }
         }
     }
-    pub fn detach(&mut self, node: Key, owner: Key) -> Removal {
-        let mut removal = Removal::default();
+    // Move retired fields directly into the caller's deferred drop list.
+    pub fn detach(&mut self, node: Key, owner: Key, retired: &mut Vec<FieldData>) -> Vec<Key> {
+        let mut aliases = Vec::new();
         if let Some(mut id) = self.aliases.remove(&node) {
             if let Some(field) = self.slots.get(id.0) {
                 self.invalidate_target(field.root);
@@ -292,11 +288,11 @@ impl Fields {
                 self.unlink(field.parent, &field.segment);
                 match field.parent {
                     Parent::Root(_) => {
-                        removal.fields.push(field);
+                        retired.push(field);
                         break;
                     }
                     Parent::Field(parent) => {
-                        removal.fields.push(field);
+                        retired.push(field);
                         id = parent;
                     }
                 }
@@ -312,13 +308,13 @@ impl Fields {
                     pending.extend(field.children.values().copied());
                     for alias in field.aliases.values() {
                         self.aliases.remove(alias);
-                        removal.aliases.push(*alias);
+                        aliases.push(*alias);
                     }
-                    removal.fields.push(field);
+                    retired.push(field);
                 }
             }
         }
-        removal
+        aliases
     }
 }
 impl State {

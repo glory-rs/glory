@@ -1290,6 +1290,45 @@ fn deterministic_mixed_batches_match_plain_dynamic_diamond_evaluation() {
 }
 
 #[test]
+fn cleanup_runs_once_in_reverse_order_across_inline_capacity() {
+    let runtime = Runtime::new();
+    for count in 0..=6 {
+        let owner = runtime.owner();
+        let trace = Rc::new(RefCell::new(Vec::new()));
+        for index in 0..count {
+            let trace = trace.clone();
+            owner
+                .on_cleanup(move || trace.borrow_mut().push(index))
+                .unwrap();
+        }
+        owner.dispose();
+        owner.dispose();
+        assert!(trace.borrow().iter().copied().eq((0..count).rev()));
+    }
+}
+
+#[test]
+fn cleanup_without_parent_callbacks_runs_each_child_once_in_registration_order() {
+    let runtime = Runtime::new();
+    let parent = runtime.owner();
+    let first = parent.child();
+    let second = parent.child();
+    let trace = Rc::new(RefCell::new(Vec::new()));
+    for (owner, label) in [(&first, 1), (&second, 2)] {
+        for index in 0..2 {
+            let trace = trace.clone();
+            owner
+                .on_cleanup(move || trace.borrow_mut().push((label, index)))
+                .unwrap();
+        }
+    }
+    parent.dispose();
+    first.dispose();
+    second.dispose();
+    assert_eq!(*trace.borrow(), [(1, 1), (1, 0), (2, 1), (2, 0)]);
+}
+
+#[test]
 fn repeated_subtree_retirement_preserves_cleanup_order_and_reused_binding_identity() {
     let runtime = Rc::new(Runtime::new());
     let parent = runtime.owner();

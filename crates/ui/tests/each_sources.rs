@@ -61,6 +61,53 @@ fn keyed_members_remain_non_clone_and_field_updates_do_not_reconcile_order() {
 }
 
 #[test]
+fn direct_swaps_preserve_rows_and_fall_back_for_batched_edits() {
+    let app = App::memory();
+    let rows = app
+        .scope()
+        .keyed_list(vec![0, 1, 2, 3, 4], |id| *id)
+        .unwrap();
+    let made = Rc::new(Cell::new(0));
+    let calls = made.clone();
+    app.mount(each(rows).children(move |row| {
+        calls.set(calls.get() + 1);
+        text().content(row.key().to_string())
+    }))
+    .unwrap();
+    let root = app.tree().roots()[0];
+    let children = || app.tree().node(root).unwrap().children.to_vec();
+    let original = children();
+    let mut expected = original.clone();
+    for (a, b) in [(0, 4), (1, 2), (4, 3), (1, 3), (0, 1)] {
+        rows.swap(a, b).unwrap();
+        expected.swap(a, b);
+        app.flush().unwrap();
+        assert_eq!(children(), expected);
+    }
+    // The first two differences alone look like a swap.
+    for (a, b) in [(0, 1), (2, 4)] {
+        rows.swap(a, b).unwrap();
+        expected.swap(a, b);
+    }
+    app.flush().unwrap();
+    assert_eq!(children(), expected);
+    assert_eq!(made.get(), 5);
+
+    // Same keys and length, but a new membership must remount.
+    rows.replace(vec![0, 1, 2, 3, 4]).unwrap();
+    app.flush().unwrap();
+    assert_eq!(children(), original);
+    rows.remove_key(&3).unwrap();
+    rows.extend(vec![3]).unwrap();
+    app.flush().unwrap();
+    let final_rows = children();
+    assert_eq!(&final_rows[..3], &original[..3]);
+    assert_eq!(final_rows[3], original[4]);
+    assert_ne!(final_rows[4], original[3]);
+    assert_eq!(made.get(), 6);
+}
+
+#[test]
 fn values_vary_cage_and_bond_use_the_same_key_and_row_builder() {
     let app = App::memory();
     let source = app.scope().cage(vec![1usize, 2]);

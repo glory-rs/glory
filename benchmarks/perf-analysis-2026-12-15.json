@@ -1,0 +1,1553 @@
+{
+  "self": {
+    "rounds": 4,
+    "entries": 8,
+    "operations": {
+      "create_1k": {
+        "new": {
+          "ScriptDuration_ms": {
+            "count": 48,
+            "median": 5.5605,
+            "mean": 6.3019,
+            "p25": 5.087,
+            "p75": 7.1895,
+            "min": 4.342,
+            "max": 12.25,
+            "round_medians": [
+              6.36,
+              5.3,
+              5.6835,
+              5.3525
+            ]
+          },
+          "wall_ms": {
+            "count": 48,
+            "median": 38.7,
+            "mean": 39.0271,
+            "p25": 36.725,
+            "p75": 41.125,
+            "min": 33.5,
+            "max": 46.9,
+            "round_medians": [
+              37.3,
+              38.35,
+              40.15,
+              38.35
+            ]
+          }
+        },
+        "old": {
+          "ScriptDuration_ms": {
+            "count": 48,
+            "median": 5.231,
+            "mean": 5.5677,
+            "p25": 4.7567,
+            "p75": 5.5458,
+            "min": 4.405,
+            "max": 8.469,
+            "round_medians": [
+              5.1535,
+              5.3425,
+              5.2645,
+              5.228
+            ]
+          },
+          "wall_ms": {
+            "count": 48,
+            "median": 37.9,
+            "mean": 38.2938,
+            "p25": 35.8,
+            "p75": 39.475,
+            "min": 33.1,
+            "max": 45.3,
+            "round_medians": [
+              36.45,
+              37.9,
+              38.75,
+              37.4
+            ]
+          }
+        }
+      },
+      "replace_1k": {
+        "new": {
+          "ScriptDuration_ms": {
+            "count": 48,
+            "median": 9.5205,
+            "mean": 10.2701,
+            "p25": 8.9473,
+            "p75": 11.422,
+            "min": 8.017,
+            "max": 15.576,
+            "round_medians": [
+              9.3685,
+              9.0365,
+              9.926,
+              10.655
+            ]
+          },
+          "wall_ms": {
+            "count": 48,
+            "median": 36.9,
+            "mean": 36.7,
+            "p25": 34.75,
+            "p75": 39.05,
+            "min": 28.0,
+            "max": 47.3,
+            "round_medians": [
+              35.95,
+              36.1,
+              38.05,
+              38.2
+            ]
+          }
+        },
+        "old": {
+          "ScriptDuration_ms": {
+            "count": 48,
+            "median": 8.895,
+            "mean": 9.4656,
+            "p25": 8.3882,
+            "p75": 10.4045,
+            "min": 7.636,
+            "max": 15.229,
+            "round_medians": [
+              9.0495,
+              8.5015,
+              9.144,
+              8.895
+            ]
+          },
+          "wall_ms": {
+            "count": 48,
+            "median": 34.85,
+            "mean": 35.4063,
+            "p25": 33.225,
+            "p75": 37.85,
+            "min": 27.7,
+            "max": 44.6,
+            "round_medians": [
+              35.75,
+              33.4,
+              36.2,
+              36.1
+            ]
+          }
+        }
+      },
+      "update_10th": {
+        "new": {
+          "ScriptDuration_ms": {
+            "count": 48,
+            "median": 0.492,
+            "mean": 0.521,
+            "p25": 0.4425,
+            "p75": 0.5445,
+            "min": 0.323,
+            "max": 0.86,
+            "round_medians": [
+              0.4815,
+              0.501,
+              0.496,
+              0.4935
+            ]
+          },
+          "wall_ms": {
+            "count": 48,
+            "median": 21.4,
+            "mean": 21.9667,
+            "p25": 19.05,
+            "p75": 25.025,
+            "min": 13.5,
+            "max": 31.4,
+            "round_medians": [
+              20.1,
+              21.4,
+              21.95,
+              22.75
+            ]
+          }
+        },
+        "old": {
+          "ScriptDuration_ms": {
+            "count": 48,
+            "median": 0.466,
+            "mean": 0.5133,
+            "p25": 0.4145,
+            "p75": 0.5467,
+            "min": 0.298,
+            "max": 1.055,
+            "round_medians": [
+              0.505,
+              0.402,
+              0.493,
+              0.4665
+            ]
+          },
+          "wall_ms": {
+            "count": 48,
+            "median": 22.7,
+            "mean": 22.9979,
+            "p25": 19.9,
+            "p75": 26.175,
+            "min": 12.6,
+            "max": 31.5,
+            "round_medians": [
+              22.6,
+              24.45,
+              21.3,
+              23.3
+            ]
+          }
+        }
+      },
+      "select_row": {
+        "new": {
+          "ScriptDuration_ms": {
+            "count": 48,
+            "median": 0.1405,
+            "mean": 0.1416,
+            "p25": 0.1225,
+            "p75": 0.1577,
+            "min": 0.081,
+            "max": 0.192,
+            "round_medians": [
+              0.1295,
+              0.149,
+              0.138,
+              0.14
+            ]
+          },
+          "wall_ms": {
+            "count": 48,
+            "median": 22.65,
+            "mean": 22.3312,
+            "p25": 19.3,
+            "p75": 25.075,
+            "min": 13.0,
+            "max": 31.0,
+            "round_medians": [
+              24.7,
+              22.0,
+              20.8,
+              20.75
+            ]
+          }
+        },
+        "old": {
+          "ScriptDuration_ms": {
+            "count": 48,
+            "median": 0.146,
+            "mean": 0.1533,
+            "p25": 0.1305,
+            "p75": 0.173,
+            "min": 0.081,
+            "max": 0.267,
+            "round_medians": [
+              0.162,
+              0.133,
+              0.1495,
+              0.1535
+            ]
+          },
+          "wall_ms": {
+            "count": 48,
+            "median": 23.35,
+            "mean": 23.0146,
+            "p25": 20.15,
+            "p75": 25.2,
+            "min": 11.8,
+            "max": 32.9,
+            "round_medians": [
+              23.8,
+              24.7,
+              21.6,
+              21.5
+            ]
+          }
+        }
+      },
+      "swap_rows": {
+        "new": {
+          "ScriptDuration_ms": {
+            "count": 48,
+            "median": 0.3815,
+            "mean": 0.4194,
+            "p25": 0.3545,
+            "p75": 0.4255,
+            "min": 0.247,
+            "max": 0.904,
+            "round_medians": [
+              0.367,
+              0.3855,
+              0.382,
+              0.3705
+            ]
+          },
+          "wall_ms": {
+            "count": 48,
+            "median": 22.5,
+            "mean": 21.8667,
+            "p25": 18.2,
+            "p75": 24.975,
+            "min": 11.1,
+            "max": 31.7,
+            "round_medians": [
+              22.9,
+              20.15,
+              22.9,
+              21.8
+            ]
+          }
+        },
+        "old": {
+          "ScriptDuration_ms": {
+            "count": 48,
+            "median": 0.3755,
+            "mean": 0.4052,
+            "p25": 0.359,
+            "p75": 0.4227,
+            "min": 0.253,
+            "max": 0.697,
+            "round_medians": [
+              0.3705,
+              0.3725,
+              0.383,
+              0.378
+            ]
+          },
+          "wall_ms": {
+            "count": 48,
+            "median": 22.1,
+            "mean": 23.0771,
+            "p25": 19.65,
+            "p75": 26.45,
+            "min": 15.5,
+            "max": 31.4,
+            "round_medians": [
+              24.85,
+              21.35,
+              22.75,
+              21.5
+            ]
+          }
+        }
+      },
+      "remove_row": {
+        "new": {
+          "ScriptDuration_ms": {
+            "count": 48,
+            "median": 0.3515,
+            "mean": 0.3671,
+            "p25": 0.3023,
+            "p75": 0.415,
+            "min": 0.222,
+            "max": 0.56,
+            "round_medians": [
+              0.343,
+              0.3205,
+              0.3575,
+              0.3595
+            ]
+          },
+          "wall_ms": {
+            "count": 48,
+            "median": 22.2,
+            "mean": 22.2813,
+            "p25": 18.325,
+            "p75": 25.4,
+            "min": 14.6,
+            "max": 30.3,
+            "round_medians": [
+              23.5,
+              21.45,
+              24.25,
+              21.25
+            ]
+          }
+        },
+        "old": {
+          "ScriptDuration_ms": {
+            "count": 48,
+            "median": 0.361,
+            "mean": 0.3944,
+            "p25": 0.3447,
+            "p75": 0.4513,
+            "min": 0.221,
+            "max": 0.609,
+            "round_medians": [
+              0.361,
+              0.339,
+              0.3815,
+              0.3585
+            ]
+          },
+          "wall_ms": {
+            "count": 48,
+            "median": 19.35,
+            "mean": 20.3354,
+            "p25": 17.425,
+            "p75": 23.775,
+            "min": 10.3,
+            "max": 30.3,
+            "round_medians": [
+              18.75,
+              19.05,
+              23.45,
+              19.8
+            ]
+          }
+        }
+      },
+      "append_1k": {
+        "new": {
+          "ScriptDuration_ms": {
+            "count": 48,
+            "median": 5.044,
+            "mean": 5.3058,
+            "p25": 4.8855,
+            "p75": 5.494,
+            "min": 4.7,
+            "max": 7.531,
+            "round_medians": [
+              5.262,
+              4.9235,
+              5.297,
+              5.0215
+            ]
+          },
+          "wall_ms": {
+            "count": 48,
+            "median": 37.75,
+            "mean": 38.5188,
+            "p25": 34.325,
+            "p75": 41.575,
+            "min": 28.3,
+            "max": 56.7,
+            "round_medians": [
+              38.0,
+              38.3,
+              36.7,
+              36.8
+            ]
+          }
+        },
+        "old": {
+          "ScriptDuration_ms": {
+            "count": 48,
+            "median": 5.021,
+            "mean": 5.2505,
+            "p25": 4.8687,
+            "p75": 5.4117,
+            "min": 4.702,
+            "max": 7.685,
+            "round_medians": [
+              4.9605,
+              4.906,
+              5.3695,
+              5.0555
+            ]
+          },
+          "wall_ms": {
+            "count": 48,
+            "median": 36.2,
+            "mean": 38.2771,
+            "p25": 32.575,
+            "p75": 43.075,
+            "min": 27.6,
+            "max": 57.3,
+            "round_medians": [
+              36.2,
+              36.1,
+              36.95,
+              37.3
+            ]
+          }
+        }
+      },
+      "create_10k": {
+        "new": {
+          "ScriptDuration_ms": {
+            "count": 48,
+            "median": 52.0535,
+            "mean": 54.9008,
+            "p25": 45.1332,
+            "p75": 62.4687,
+            "min": 42.865,
+            "max": 90.148,
+            "round_medians": [
+              51.5165,
+              50.6875,
+              55.894,
+              52.397
+            ]
+          },
+          "wall_ms": {
+            "count": 48,
+            "median": 293.95,
+            "mean": 303.3021,
+            "p25": 246.65,
+            "p75": 340.075,
+            "min": 224.1,
+            "max": 436.5,
+            "round_medians": [
+              282.95,
+              293.4,
+              302.3,
+              290.7
+            ]
+          }
+        },
+        "old": {
+          "ScriptDuration_ms": {
+            "count": 48,
+            "median": 52.259,
+            "mean": 53.4117,
+            "p25": 44.9157,
+            "p75": 57.3285,
+            "min": 43.198,
+            "max": 80.509,
+            "round_medians": [
+              51.112,
+              54.548,
+              54.8195,
+              52.506
+            ]
+          },
+          "wall_ms": {
+            "count": 48,
+            "median": 294.4,
+            "mean": 295.8771,
+            "p25": 249.375,
+            "p75": 317.675,
+            "min": 220.0,
+            "max": 437.4,
+            "round_medians": [
+              292.3,
+              295.45,
+              296.9,
+              295.6
+            ]
+          }
+        }
+      },
+      "clear_1k": {
+        "new": {
+          "ScriptDuration_ms": {
+            "count": 48,
+            "median": 4.523,
+            "mean": 4.6644,
+            "p25": 3.9547,
+            "p75": 4.9215,
+            "min": 3.434,
+            "max": 7.443,
+            "round_medians": [
+              4.768,
+              4.82,
+              4.4895,
+              3.8245
+            ]
+          },
+          "wall_ms": {
+            "count": 48,
+            "median": 24.35,
+            "mean": 23.7854,
+            "p25": 21.225,
+            "p75": 26.65,
+            "min": 12.4,
+            "max": 31.1,
+            "round_medians": [
+              22.8,
+              23.65,
+              22.9,
+              27.4
+            ]
+          }
+        },
+        "old": {
+          "ScriptDuration_ms": {
+            "count": 48,
+            "median": 4.8085,
+            "mean": 4.9704,
+            "p25": 4.36,
+            "p75": 5.1682,
+            "min": 3.623,
+            "max": 8.126,
+            "round_medians": [
+              4.6215,
+              4.872,
+              4.913,
+              4.3385
+            ]
+          },
+          "wall_ms": {
+            "count": 48,
+            "median": 22.75,
+            "mean": 22.8083,
+            "p25": 20.2,
+            "p75": 25.65,
+            "min": 13.8,
+            "max": 29.8,
+            "round_medians": [
+              22.45,
+              22.45,
+              25.1,
+              22.15
+            ]
+          }
+        }
+      }
+    }
+  },
+  "profiles": {
+    "10-01": {
+      "files": 15,
+      "covered": 15,
+      "counts": {
+        "other": 50,
+        "wasm_stack": 100,
+        "host": 112,
+        "gc": 1
+      },
+      "top": [
+        [
+          "(program)",
+          50
+        ],
+        [
+          "submit",
+          34
+        ],
+        [
+          "cloneNode",
+          33
+        ],
+        [
+          "",
+          23
+        ],
+        [
+          "insertBefore",
+          15
+        ],
+        [
+          "wasm-function[157]",
+          11
+        ],
+        [
+          "move",
+          7
+        ],
+        [
+          "wasm-function[38]",
+          7
+        ],
+        [
+          "wasm-function[85]",
+          6
+        ],
+        [
+          "wasm-function[215]",
+          4
+        ]
+      ]
+    },
+    "10-02": {
+      "files": 15,
+      "covered": 15,
+      "counts": {
+        "other": 49,
+        "wasm_stack": 135,
+        "host": 197
+      },
+      "top": [
+        [
+          "remove",
+          90
+        ],
+        [
+          "(program)",
+          49
+        ],
+        [
+          "submit",
+          42
+        ],
+        [
+          "cloneNode",
+          28
+        ],
+        [
+          "",
+          18
+        ],
+        [
+          "insertBefore",
+          17
+        ],
+        [
+          "wasm-function[157]",
+          10
+        ],
+        [
+          "wasm-function[110]",
+          9
+        ],
+        [
+          "wasm-function[36]",
+          7
+        ],
+        [
+          "wasm-function[43]",
+          5
+        ]
+      ]
+    },
+    "10-04": {
+      "files": 25,
+      "covered": 25,
+      "counts": {
+        "other": 110,
+        "host": 50,
+        "wasm_stack": 92,
+        "gc": 1
+      },
+      "top": [
+        [
+          "(program)",
+          106
+        ],
+        [
+          "wasm-function[38]",
+          34
+        ],
+        [
+          "queueMicrotask",
+          13
+        ],
+        [
+          "host.listener",
+          12
+        ],
+        [
+          "wasm-function[130]",
+          10
+        ],
+        [
+          "submit",
+          9
+        ],
+        [
+          "wasm-function[137]",
+          7
+        ],
+        [
+          "real",
+          7
+        ],
+        [
+          "wasm-function[33]",
+          5
+        ],
+        [
+          "toggle",
+          5
+        ]
+      ]
+    },
+    "10-06": {
+      "files": 15,
+      "covered": 15,
+      "counts": {
+        "other": 53,
+        "wasm_stack": 20,
+        "host": 17
+      },
+      "top": [
+        [
+          "(program)",
+          53
+        ],
+        [
+          "wasm-function[165]",
+          10
+        ],
+        [
+          "remove",
+          7
+        ],
+        [
+          "queueMicrotask",
+          6
+        ],
+        [
+          "wasm-function[36]",
+          2
+        ],
+        [
+          "wasm-function[217]",
+          2
+        ],
+        [
+          "decode",
+          1
+        ],
+        [
+          "__wbg___wbindgen_number_get_934b640d0889af78",
+          1
+        ],
+        [
+          "wasm-to-js",
+          1
+        ],
+        [
+          "wasm-function[44]",
+          1
+        ]
+      ]
+    },
+    "10-07": {
+      "files": 15,
+      "covered": 15,
+      "counts": {
+        "other": 53,
+        "host": 1042,
+        "wasm_stack": 1089,
+        "gc": 195
+      },
+      "top": [
+        [
+          "cloneNode",
+          313
+        ],
+        [
+          "submit",
+          301
+        ],
+        [
+          "insertBefore",
+          234
+        ],
+        [
+          "(garbage collector)",
+          195
+        ],
+        [
+          "",
+          178
+        ],
+        [
+          "wasm-function[126]",
+          105
+        ],
+        [
+          "wasm-function[157]",
+          104
+        ],
+        [
+          "wasm-function[36]",
+          58
+        ],
+        [
+          "(program)",
+          53
+        ],
+        [
+          "wasm-function[34]",
+          47
+        ]
+      ]
+    },
+    "10-09": {
+      "files": 15,
+      "covered": 15,
+      "counts": {
+        "other": 64,
+        "wasm_stack": 316,
+        "host": 783
+      },
+      "top": [
+        [
+          "remove",
+          611
+        ],
+        [
+          "submit",
+          156
+        ],
+        [
+          "(program)",
+          64
+        ],
+        [
+          "wasm-function[47]",
+          46
+        ],
+        [
+          "wasm-function[36]",
+          20
+        ],
+        [
+          "wasm-function[142]",
+          19
+        ],
+        [
+          "wasm-function[76]",
+          18
+        ],
+        [
+          "wasm-function[110]",
+          14
+        ],
+        [
+          "",
+          14
+        ],
+        [
+          "wasm-function[49]",
+          12
+        ]
+      ]
+    },
+    "15-01": {
+      "files": 15,
+      "covered": 15,
+      "counts": {
+        "other": 50,
+        "wasm_stack": 108,
+        "host": 106,
+        "gc": 2
+      },
+      "top": [
+        [
+          "(program)",
+          50
+        ],
+        [
+          "cloneNode",
+          34
+        ],
+        [
+          "submit",
+          30
+        ],
+        [
+          "",
+          24
+        ],
+        [
+          "insertBefore",
+          16
+        ],
+        [
+          "wasm-function[157]",
+          8
+        ],
+        [
+          "wasm-function[85]",
+          6
+        ],
+        [
+          "wasm-function[218]",
+          5
+        ],
+        [
+          "wasm-function[83]",
+          4
+        ],
+        [
+          "wasm-function[265]",
+          4
+        ]
+      ]
+    },
+    "15-02": {
+      "files": 15,
+      "covered": 15,
+      "counts": {
+        "other": 49,
+        "wasm_stack": 131,
+        "host": 196
+      },
+      "top": [
+        [
+          "remove",
+          98
+        ],
+        [
+          "(program)",
+          48
+        ],
+        [
+          "submit",
+          32
+        ],
+        [
+          "cloneNode",
+          24
+        ],
+        [
+          "",
+          22
+        ],
+        [
+          "insertBefore",
+          18
+        ],
+        [
+          "wasm-function[36]",
+          12
+        ],
+        [
+          "wasm-function[85]",
+          7
+        ],
+        [
+          "wasm-function[38]",
+          7
+        ],
+        [
+          "wasm-function[102]",
+          5
+        ]
+      ]
+    },
+    "15-04": {
+      "files": 25,
+      "covered": 25,
+      "counts": {
+        "other": 122,
+        "host": 41,
+        "wasm_stack": 100
+      },
+      "top": [
+        [
+          "(program)",
+          118
+        ],
+        [
+          "wasm-function[38]",
+          44
+        ],
+        [
+          "queueMicrotask",
+          17
+        ],
+        [
+          "host.listener",
+          11
+        ],
+        [
+          "wasm-function[131]",
+          8
+        ],
+        [
+          "submit",
+          5
+        ],
+        [
+          "wasm-function[92]",
+          5
+        ],
+        [
+          "wasm-function[372]",
+          5
+        ],
+        [
+          "",
+          5
+        ],
+        [
+          "wasm-function[138]",
+          4
+        ]
+      ]
+    },
+    "15-06": {
+      "files": 15,
+      "covered": 15,
+      "counts": {
+        "other": 55,
+        "host": 13,
+        "wasm_stack": 23
+      },
+      "top": [
+        [
+          "(program)",
+          55
+        ],
+        [
+          "queueMicrotask",
+          6
+        ],
+        [
+          "wasm-function[165]",
+          6
+        ],
+        [
+          "remove",
+          5
+        ],
+        [
+          "wasm-function[217]",
+          3
+        ],
+        [
+          "wasm-function[36]",
+          2
+        ],
+        [
+          "",
+          2
+        ],
+        [
+          "host.listener",
+          2
+        ],
+        [
+          "real",
+          1
+        ],
+        [
+          "wasm-function[81]",
+          1
+        ]
+      ]
+    },
+    "15-07": {
+      "files": 15,
+      "covered": 15,
+      "counts": {
+        "other": 57,
+        "wasm_stack": 1041,
+        "host": 1002,
+        "gc": 191
+      },
+      "top": [
+        [
+          "submit",
+          276
+        ],
+        [
+          "cloneNode",
+          273
+        ],
+        [
+          "insertBefore",
+          228
+        ],
+        [
+          "",
+          207
+        ],
+        [
+          "(garbage collector)",
+          191
+        ],
+        [
+          "wasm-function[127]",
+          91
+        ],
+        [
+          "wasm-function[157]",
+          71
+        ],
+        [
+          "(program)",
+          57
+        ],
+        [
+          "wasm-function[34]",
+          49
+        ],
+        [
+          "wasm-function[36]",
+          49
+        ]
+      ]
+    },
+    "15-09": {
+      "files": 15,
+      "covered": 15,
+      "counts": {
+        "other": 60,
+        "host": 839,
+        "wasm_stack": 373
+      },
+      "top": [
+        [
+          "remove",
+          666
+        ],
+        [
+          "submit",
+          155
+        ],
+        [
+          "(program)",
+          60
+        ],
+        [
+          "wasm-function[47]",
+          45
+        ],
+        [
+          "wasm-function[75]",
+          39
+        ],
+        [
+          "wasm-function[110]",
+          24
+        ],
+        [
+          "wasm-function[142]",
+          22
+        ],
+        [
+          "wasm-function[151]",
+          21
+        ],
+        [
+          "",
+          19
+        ],
+        [
+          "wasm-function[36]",
+          16
+        ]
+      ]
+    }
+  },
+  "probe": [
+    {
+      "round": 0,
+      "variant": "prev",
+      "chrome": "158.0.8127.109",
+      "vals": {
+        "create": {
+          "count": 14,
+          "median": 5.1325,
+          "mean": 6.0414,
+          "p25": 4.3812,
+          "p75": 6.4225,
+          "min": 4.065,
+          "max": 14.47
+        },
+        "clearNone": {
+          "count": 14,
+          "median": 4.63,
+          "mean": 5.1521,
+          "p25": 4.0725,
+          "p75": 6.6212,
+          "min": 3.655,
+          "max": 8.49
+        },
+        "select": {
+          "count": 28,
+          "median": 0.4175,
+          "mean": 0.5011,
+          "p25": 0.3725,
+          "p75": 0.5825,
+          "min": 0.255,
+          "max": 1.23
+        },
+        "remove": {
+          "count": 14,
+          "median": 0.605,
+          "mean": 0.6639,
+          "p25": 0.5487,
+          "p75": 0.6625,
+          "min": 0.25,
+          "max": 1.83
+        },
+        "clearSelected": {
+          "count": 14,
+          "median": 5.745,
+          "mean": 5.9521,
+          "p25": 5.2113,
+          "p75": 6.8425,
+          "min": 4.66,
+          "max": 7.69
+        },
+        "create10k": [
+          69.935,
+          45.395,
+          49.915,
+          41.58,
+          42.36,
+          59.25
+        ]
+      }
+    },
+    {
+      "round": 0,
+      "variant": "base",
+      "chrome": "158.0.8127.109",
+      "vals": {
+        "create": {
+          "count": 14,
+          "median": 8.585,
+          "mean": 8.3693,
+          "p25": 6.2525,
+          "p75": 9.8525,
+          "min": 5.215,
+          "max": 13.85
+        },
+        "clearNone": {
+          "count": 14,
+          "median": 4.965,
+          "mean": 5.6821,
+          "p25": 4.3,
+          "p75": 7.5687,
+          "min": 3.695,
+          "max": 8.85
+        },
+        "select": {
+          "count": 28,
+          "median": 0.48,
+          "mean": 0.5107,
+          "p25": 0.39,
+          "p75": 0.5912,
+          "min": 0.32,
+          "max": 1.035
+        },
+        "remove": {
+          "count": 14,
+          "median": 0.6075,
+          "mean": 0.6989,
+          "p25": 0.5887,
+          "p75": 0.6513,
+          "min": 0.54,
+          "max": 1.27
+        },
+        "clearSelected": {
+          "count": 14,
+          "median": 7.29,
+          "mean": 7.3407,
+          "p25": 6.1125,
+          "p75": 8.6775,
+          "min": 4.145,
+          "max": 9.81
+        },
+        "create10k": [
+          71.355,
+          45.27,
+          46.155,
+          51.975,
+          44.315,
+          39.135
+        ]
+      }
+    },
+    {
+      "round": 0,
+      "variant": "selector",
+      "chrome": "158.0.8127.109",
+      "vals": {
+        "create": {
+          "count": 14,
+          "median": 7.925,
+          "mean": 7.8614,
+          "p25": 5.4912,
+          "p75": 9.0275,
+          "min": 4.525,
+          "max": 15.435
+        },
+        "clearNone": {
+          "count": 14,
+          "median": 5.825,
+          "mean": 6.2889,
+          "p25": 4.1038,
+          "p75": 8.38,
+          "min": 3.815,
+          "max": 9.61
+        },
+        "select": {
+          "count": 28,
+          "median": 0.255,
+          "mean": 0.275,
+          "p25": 0.2162,
+          "p75": 0.2825,
+          "min": 0.14,
+          "max": 1.055
+        },
+        "remove": {
+          "count": 14,
+          "median": 0.64,
+          "mean": 0.7539,
+          "p25": 0.605,
+          "p75": 0.7612,
+          "min": 0.425,
+          "max": 1.98
+        },
+        "clearSelected": {
+          "count": 14,
+          "median": 7.1325,
+          "mean": 7.2271,
+          "p25": 6.3125,
+          "p75": 7.6075,
+          "min": 5.225,
+          "max": 11.24
+        },
+        "create10k": [
+          80.76,
+          60.395,
+          49.6,
+          60.945,
+          55.46,
+          69.77
+        ]
+      }
+    },
+    {
+      "round": 0,
+      "variant": "guard",
+      "chrome": "158.0.8127.109",
+      "vals": {
+        "create": {
+          "count": 14,
+          "median": 5.845,
+          "mean": 6.7114,
+          "p25": 4.8963,
+          "p75": 7.815,
+          "min": 4.235,
+          "max": 15.365
+        },
+        "clearNone": {
+          "count": 14,
+          "median": 4.38,
+          "mean": 4.7925,
+          "p25": 3.8938,
+          "p75": 5.0325,
+          "min": 3.575,
+          "max": 9.17
+        },
+        "select": {
+          "count": 28,
+          "median": 0.44,
+          "mean": 0.4659,
+          "p25": 0.305,
+          "p75": 0.5625,
+          "min": 0.24,
+          "max": 1.48
+        },
+        "remove": {
+          "count": 14,
+          "median": 0.4175,
+          "mean": 0.5364,
+          "p25": 0.3987,
+          "p75": 0.61,
+          "min": 0.25,
+          "max": 1.845
+        },
+        "clearSelected": {
+          "count": 14,
+          "median": 5.7375,
+          "mean": 5.8043,
+          "p25": 4.7113,
+          "p75": 6.3825,
+          "min": 3.805,
+          "max": 8.71
+        },
+        "create10k": [
+          69.71,
+          43.945,
+          66.715,
+          42.09,
+          43.66,
+          48.17
+        ]
+      }
+    },
+    "... (16 items total)"
+  ],
+  "group": {
+    "count": 8,
+    "grouped": {
+      "count": 8,
+      "median": 20993.0,
+      "mean": 20993.0,
+      "p25": 0.0,
+      "p75": 41986.0,
+      "min": 0.0,
+      "max": 41986.0
+    }
+  },
+  "sha256": {
+    "old": {
+      "app.d.ts": "4525b82c83d82db090e36ef6290a2a31f0bc85cda441ba38a92c7d09d011a037",
+      "app.js": "25ccbff766dfe628ec7979fe923fb36c5d213318b0c0c8633412ca5d58fc570c",
+      "app_bg.wasm": "9a0b8c184ed85ed8bcfd0195e06917e8a714b88908d107d4f30de5113719905c",
+      "app_bg.wasm.d.ts": "ca6f6fd409d6d7a1b0eae1a2c92c8e69805a1c206b98dff7508acb71b04860a2",
+      "bench-harness.js": "2cd11dd99c4b84ddf43ddf6e3b497ac4cf9e67d314eceda686ab75aebff6c085",
+      "index.html": "38a0ba75ea135202921ba7946051f22ef803a0345705001fd251b74519a0ad4c",
+      "semantic.css": "50a4dd8bdc298d075522d93bb3a9c9354147b3a20873fcf9e80a67df5f17f0a1",
+      "snippets/glory-web-5f51f83383dbb14a/inline0.js": "3c2410aa6d4f0fc7f861051bfa7fedab3e8ce01d9fd60ccfed2c7f680e714c08",
+      "snippets/glory-web-5f51f83383dbb14a/inline1.js": "45e8c3a81e54d0b00ea65a0969fbb335cc27e4397dec91c3630bd172a49b7280",
+      "snippets/glory-web-5f51f83383dbb14a/src/template_host.js": "90eed243eb91246b57caf6cc0e9e1c021fe8d2cc79873fce4c34a59945710399"
+    },
+    "new": {
+      "app.d.ts": "4525b82c83d82db090e36ef6290a2a31f0bc85cda441ba38a92c7d09d011a037",
+      "app.js": "92f82a637e2ef834b062ad8e98966dd9a05708e0fb71a1cdfc5535e48e129fd8",
+      "app_bg.wasm": "8d4f110bef74beeb9fedf0caa222eeaa4edd7899f1e5c40682ef5f801486c9d8",
+      "app_bg.wasm.d.ts": "ca6f6fd409d6d7a1b0eae1a2c92c8e69805a1c206b98dff7508acb71b04860a2",
+      "bench-harness.js": "2cd11dd99c4b84ddf43ddf6e3b497ac4cf9e67d314eceda686ab75aebff6c085",
+      "index.html": "38a0ba75ea135202921ba7946051f22ef803a0345705001fd251b74519a0ad4c",
+      "semantic.css": "50a4dd8bdc298d075522d93bb3a9c9354147b3a20873fcf9e80a67df5f17f0a1",
+      "snippets/glory-web-ab113f148ee7bfee/inline0.js": "3c2410aa6d4f0fc7f861051bfa7fedab3e8ce01d9fd60ccfed2c7f680e714c08",
+      "snippets/glory-web-ab113f148ee7bfee/inline1.js": "45e8c3a81e54d0b00ea65a0969fbb335cc27e4397dec91c3630bd172a49b7280",
+      "snippets/glory-web-ab113f148ee7bfee/src/template_host.js": "90eed243eb91246b57caf6cc0e9e1c021fe8d2cc79873fce4c34a59945710399"
+    },
+    "prev": {
+      "app.d.ts": "08782529828da5b12659ed1427e9f32893d3759dfeb24f094d2cb2b944dbbb6d",
+      "app.js": "6830cd4ca38fbba34647b1b6cfeea79e2a8a0d0dd6f30deaea5579d4ed2dcf1f",
+      "app_bg.wasm": "2a70a765ca40642dc9664d9b9aa5b32b1f6d13485c9ee90280dc4298fe84cebf",
+      "app_bg.wasm.d.ts": "e8170f300142b1fce8171248f655ef118064cebdcb62f9bacfa3605a36386a06",
+      "index.html": "299c48bcf04c17068a9a72288bfeba013128c4dec5fca5dd13833cd4b3f6c8a9",
+      "snippets/glory-web-5f51f83383dbb14a/inline0.js": "3c2410aa6d4f0fc7f861051bfa7fedab3e8ce01d9fd60ccfed2c7f680e714c08",
+      "snippets/glory-web-5f51f83383dbb14a/inline1.js": "45e8c3a81e54d0b00ea65a0969fbb335cc27e4397dec91c3630bd172a49b7280",
+      "snippets/glory-web-5f51f83383dbb14a/src/template_host.js": "90eed243eb91246b57caf6cc0e9e1c021fe8d2cc79873fce4c34a59945710399"
+    },
+    "base": {
+      "app.d.ts": "e857942c9ec20ff6afa6dd14f4e21b54a58c7407cf075795243e65f8ba0cb5fd",
+      "app.js": "fed8b21d23a732aa52562b21898c16d734eab3618e0ffb8fb38f5e935535b190",
+      "app_bg.wasm": "20910189055d6411786e0a554d5889576e1afa8d2b7a49363dd11abeab564ae7",
+      "app_bg.wasm.d.ts": "8b8a7a3aa5031d2f4b1706ce5fc19ceef9c6e6de72ac20a381cf4a94a3cad184",
+      "index.html": "299c48bcf04c17068a9a72288bfeba013128c4dec5fca5dd13833cd4b3f6c8a9",
+      "snippets/glory-web-ab113f148ee7bfee/inline0.js": "3c2410aa6d4f0fc7f861051bfa7fedab3e8ce01d9fd60ccfed2c7f680e714c08",
+      "snippets/glory-web-ab113f148ee7bfee/inline1.js": "45e8c3a81e54d0b00ea65a0969fbb335cc27e4397dec91c3630bd172a49b7280",
+      "snippets/glory-web-ab113f148ee7bfee/src/template_host.js": "90eed243eb91246b57caf6cc0e9e1c021fe8d2cc79873fce4c34a59945710399"
+    },
+    "selector": {
+      "app.d.ts": "b9c78ef9320d4003887badf10880812d573441e65c836bffd545ac890eb608ed",
+      "app.js": "22328a99596d363893eb58bfa67e7831836f644600556b10fc06ef2c0a216fed",
+      "app_bg.wasm": "54bc23b189e1e425c3f954ad3e32dd454b42cab5a3708941fa5fa5aa7a082e4a",
+      "app_bg.wasm.d.ts": "5903927192bc135227862632477be9e37fcda671fdbf51a7ec8307d0f33d589a",
+      "index.html": "299c48bcf04c17068a9a72288bfeba013128c4dec5fca5dd13833cd4b3f6c8a9",
+      "snippets/glory-web-ab113f148ee7bfee/inline0.js": "3c2410aa6d4f0fc7f861051bfa7fedab3e8ce01d9fd60ccfed2c7f680e714c08",
+      "snippets/glory-web-ab113f148ee7bfee/inline1.js": "45e8c3a81e54d0b00ea65a0969fbb335cc27e4397dec91c3630bd172a49b7280",
+      "snippets/glory-web-ab113f148ee7bfee/src/template_host.js": "90eed243eb91246b57caf6cc0e9e1c021fe8d2cc79873fce4c34a59945710399"
+    },
+    "guard": {
+      "app.d.ts": "e857942c9ec20ff6afa6dd14f4e21b54a58c7407cf075795243e65f8ba0cb5fd",
+      "app.js": "fed8b21d23a732aa52562b21898c16d734eab3618e0ffb8fb38f5e935535b190",
+      "app_bg.wasm": "5fef4595af5056fdaacc89b7c03c1ee9f3dcef59255e81e0d727b8c9d85d184f",
+      "app_bg.wasm.d.ts": "8b8a7a3aa5031d2f4b1706ce5fc19ceef9c6e6de72ac20a381cf4a94a3cad184",
+      "index.html": "299c48bcf04c17068a9a72288bfeba013128c4dec5fca5dd13833cd4b3f6c8a9",
+      "snippets/glory-web-ab113f148ee7bfee/inline0.js": "3c2410aa6d4f0fc7f861051bfa7fedab3e8ce01d9fd60ccfed2c7f680e714c08",
+      "snippets/glory-web-ab113f148ee7bfee/inline1.js": "45e8c3a81e54d0b00ea65a0969fbb335cc27e4397dec91c3630bd172a49b7280",
+      "snippets/glory-web-ab113f148ee7bfee/src/template_host.js": "90eed243eb91246b57caf6cc0e9e1c021fe8d2cc79873fce4c34a59945710399"
+    },
+    "range": {
+      "app.d.ts": "e857942c9ec20ff6afa6dd14f4e21b54a58c7407cf075795243e65f8ba0cb5fd",
+      "app.js": "fed8b21d23a732aa52562b21898c16d734eab3618e0ffb8fb38f5e935535b190",
+      "app_bg.wasm": "20910189055d6411786e0a554d5889576e1afa8d2b7a49363dd11abeab564ae7",
+      "app_bg.wasm.d.ts": "8b8a7a3aa5031d2f4b1706ce5fc19ceef9c6e6de72ac20a381cf4a94a3cad184",
+      "index.html": "299c48bcf04c17068a9a72288bfeba013128c4dec5fca5dd13833cd4b3f6c8a9",
+      "snippets/glory-web-ab113f148ee7bfee/inline0.js": "3c2410aa6d4f0fc7f861051bfa7fedab3e8ce01d9fd60ccfed2c7f680e714c08",
+      "snippets/glory-web-ab113f148ee7bfee/inline1.js": "45e8c3a81e54d0b00ea65a0969fbb335cc27e4397dec91c3630bd172a49b7280",
+      "snippets/glory-web-ab113f148ee7bfee/src/template_host.js": "9c0a80b8a5ed2988bdbeb5f71b82e3c71b9e4363679ad6c9d41aa2d9bf055ec5"
+    }
+  },
+  "compacted_schema": 1
+}

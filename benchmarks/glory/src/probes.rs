@@ -86,6 +86,19 @@ pub fn probe_templates() -> String {
         row.set(text, "child".into()).unwrap();
         app.flush().unwrap();
         assert_eq!(app.stats().instances, 2);
+        // Fill one UTF-8 packet exactly, then check both JS substring offsets
+        // in the following packet, including an empty write and a surrogate pair.
+        let full = "🦀".repeat(16_384);
+        instance.set(text, full.clone()).unwrap();
+        row.set(text, "行🙂".into()).unwrap();
+        app.flush().unwrap();
+        assert_eq!(root.text_content().unwrap(), full + "行🙂");
+        instance.set(text, "🦀".repeat(16_384)).unwrap();
+        instance.set(text, String::new()).unwrap();
+        row.set(text, "新🙂".into()).unwrap();
+        instance.set(text, "头𠮷".into()).unwrap();
+        app.flush().unwrap();
+        assert_eq!(root.text_content().unwrap(), "头𠮷新🙂");
         drop(child);
         app.flush().unwrap();
         assert_eq!(app.stats().instances, 1);
