@@ -1,0 +1,2799 @@
+{
+  "inputs": {
+    "glory_commit": "9a4c86510224d02964df449e7e976de6f3c70ff9",
+    "glory_version": "0.13.0",
+    "benchmark_upstream_commit": "b1b9f732a174c03f5bc9ecc8b1aeec89ff04b144",
+    "fixture_base_commit": "b1b9f732a174c03f5bc9ecc8b1aeec89ff04b144",
+    "adaptations": [
+      "local frozen Glory path in standard fixture",
+      "legacy fixed keyed graph count replaced by strict baseline equality plus zero rows/labels"
+    ],
+    "upstream_changes": "No changes in server or webdriver-ts/src from c8212546 to b1b9f732"
+  },
+  "history_dec02": {
+    "source": "Prior 2026-12-02 completed report displayed in this chat; medians transcribed, original raw evidence no longer present locally",
+    "commit": "89a96e07889394489472ad6e367df3277fadd9da",
+    "version": "0.9.1",
+    "environment": {
+      "chrome": "158.0.8127.37",
+      "rust": "1.100.0",
+      "wasm_bindgen": "0.2.130"
+    },
+    "self": {
+      "create_1k": {
+        "script_ms": 5.472,
+        "wall_ms": 37.65
+      },
+      "replace_1k": {
+        "script_ms": 9.228,
+        "wall_ms": 36.75
+      },
+      "update_10th": {
+        "script_ms": 0.502,
+        "wall_ms": 21.9
+      },
+      "select_row": {
+        "script_ms": 0.135,
+        "wall_ms": 22.1
+      },
+      "swap_rows": {
+        "script_ms": 0.374,
+        "wall_ms": 23.05
+      },
+      "remove_row": {
+        "script_ms": 0.356,
+        "wall_ms": 20.55
+      },
+      "append_1k": {
+        "script_ms": 5.053,
+        "wall_ms": 34.95
+      },
+      "create_10k": {
+        "script_ms": 49.712,
+        "wall_ms": 279.45
+      },
+      "clear_1k": {
+        "script_ms": 4.648,
+        "wall_ms": 23.25
+      }
+    },
+    "standard": {
+      "01_run1k": {
+        "total": 48.7,
+        "script": 8.7
+      },
+      "02_replace1k": {
+        "total": 50.5,
+        "script": 13.2
+      },
+      "03_update10th1k_x16": {
+        "total": 63.1,
+        "script": 4.6
+      },
+      "04_select1k": {
+        "total": 20.3,
+        "script": 4.6
+      },
+      "05_swap1k": {
+        "total": 54.1,
+        "script": 3.6
+      },
+      "06_remove-one-1k": {
+        "total": 33.5,
+        "script": 1.2
+      },
+      "07_create10k": {
+        "total": 501,
+        "script": 86.5
+      },
+      "08_create1k-after1k_x2": {
+        "total": 59.3,
+        "script": 9.7
+      },
+      "09_clear1k_x8": {
+        "total": 66.2,
+        "script": 56
+      }
+    },
+    "other": {
+      "21_ready-memory": 0.693,
+      "22_run-memory": 2.244,
+      "25_run-clear-memory": 0.824,
+      "41_size-uncompressed": 436.2,
+      "42_size-compressed": 115.5,
+      "43_first-paint": 708.9
+    },
+    "raw_evidence_available": false
+  },
+  "history_self_oct29": {
+    "create_1k": {
+      "script_ms": 6.285,
+      "wall_ms": 39.9
+    },
+    "replace_1k": {
+      "script_ms": 10.267,
+      "wall_ms": 38.2
+    },
+    "update_10th": {
+      "script_ms": 0.536,
+      "wall_ms": 19.7
+    },
+    "select_row": {
+      "script_ms": 0.326,
+      "wall_ms": 23.1
+    },
+    "swap_rows": {
+      "script_ms": 0.402,
+      "wall_ms": 23.6
+    },
+    "remove_row": {
+      "script_ms": 0.385,
+      "wall_ms": 22.8
+    },
+    "append_1k": {
+      "script_ms": 5.705,
+      "wall_ms": 37.5
+    },
+    "create_10k": {
+      "script_ms": 59.843,
+      "wall_ms": 319.5
+    },
+    "clear_1k": {
+      "script_ms": 4.865,
+      "wall_ms": 20.9
+    }
+  },
+  "history_standard_oct31": {
+    "01_run1k": {
+      "type": "cpu",
+      "metrics": {
+        "total": {
+          "median": 45.5,
+          "mean": 48.3867,
+          "min": 41.3,
+          "max": 76.6,
+          "n": 15
+        },
+        "script": {
+          "median": 8.5,
+          "mean": 8.6467,
+          "min": 6.7,
+          "max": 11.2,
+          "n": 15
+        },
+        "paint": {
+          "median": 35.4,
+          "mean": 35.7067,
+          "min": 33.5,
+          "max": 40.5,
+          "n": 15
+        }
+      }
+    },
+    "02_replace1k": {
+      "type": "cpu",
+      "metrics": {
+        "total": {
+          "median": 52.9,
+          "mean": 53.3933,
+          "min": 48.3,
+          "max": 62.5,
+          "n": 15
+        },
+        "script": {
+          "median": 13.9,
+          "mean": 14.2533,
+          "min": 12.3,
+          "max": 16.8,
+          "n": 15
+        },
+        "paint": {
+          "median": 37.6,
+          "mean": 37.8067,
+          "min": 34.1,
+          "max": 44.4,
+          "n": 15
+        }
+      }
+    },
+    "03_update10th1k_x16": {
+      "type": "cpu",
+      "metrics": {
+        "total": {
+          "median": 51.7,
+          "mean": 52.84,
+          "min": 35.2,
+          "max": 99.5,
+          "n": 15
+        },
+        "script": {
+          "median": 5.3,
+          "mean": 6.1333,
+          "min": 3.4,
+          "max": 10.7,
+          "n": 15
+        },
+        "paint": {
+          "median": 38.1,
+          "mean": 39.62,
+          "min": 27.2,
+          "max": 55.6,
+          "n": 15
+        }
+      }
+    },
+    "04_select1k": {
+      "type": "cpu",
+      "metrics": {
+        "total": {
+          "median": 28.2,
+          "mean": 33.228,
+          "min": 20.1,
+          "max": 73.7,
+          "n": 25
+        },
+        "script": {
+          "median": 3.9,
+          "mean": 4.74,
+          "min": 3,
+          "max": 8.1,
+          "n": 25
+        },
+        "paint": {
+          "median": 15.3,
+          "mean": 16.344,
+          "min": 8.7,
+          "max": 25.1,
+          "n": 25
+        }
+      }
+    },
+    "05_swap1k": {
+      "type": "cpu",
+      "metrics": {
+        "total": {
+          "median": 54.7,
+          "mean": 57.2933,
+          "min": 35.8,
+          "max": 87.4,
+          "n": 15
+        },
+        "script": {
+          "median": 3.4,
+          "mean": 3.6267,
+          "min": 2.4,
+          "max": 5.3,
+          "n": 15
+        },
+        "paint": {
+          "median": 44.1,
+          "mean": 47.46,
+          "min": 31.2,
+          "max": 74.6,
+          "n": 15
+        }
+      }
+    },
+    "06_remove-one-1k": {
+      "type": "cpu",
+      "metrics": {
+        "total": {
+          "median": 31,
+          "mean": 35.22,
+          "min": 24.4,
+          "max": 73.4,
+          "n": 15
+        },
+        "script": {
+          "median": 1.2,
+          "mean": 1.2933,
+          "min": 1,
+          "max": 2.2,
+          "n": 15
+        },
+        "paint": {
+          "median": 22.3,
+          "mean": 25.1067,
+          "min": 19.6,
+          "max": 46.8,
+          "n": 15
+        }
+      }
+    },
+    "07_create10k": {
+      "type": "cpu",
+      "metrics": {
+        "total": {
+          "median": 530.5,
+          "mean": 530.7333,
+          "min": 500,
+          "max": 565.3,
+          "n": 15
+        },
+        "script": {
+          "median": 93.9,
+          "mean": 94.62,
+          "min": 88,
+          "max": 105.9,
+          "n": 15
+        },
+        "paint": {
+          "median": 424.4,
+          "mean": 426.52,
+          "min": 399,
+          "max": 453.6,
+          "n": 15
+        }
+      }
+    },
+    "08_create1k-after1k_x2": {
+      "type": "cpu",
+      "metrics": {
+        "total": {
+          "median": 56.9,
+          "mean": 58.8733,
+          "min": 53.1,
+          "max": 76.9,
+          "n": 15
+        },
+        "script": {
+          "median": 9.4,
+          "mean": 9.3667,
+          "min": 8.2,
+          "max": 10.2,
+          "n": 15
+        },
+        "paint": {
+          "median": 45.3,
+          "mean": 46.2533,
+          "min": 41.9,
+          "max": 51.4,
+          "n": 15
+        }
+      }
+    },
+    "09_clear1k_x8": {
+      "type": "cpu",
+      "metrics": {
+        "total": {
+          "median": 49.3,
+          "mean": 58.8867,
+          "min": 38,
+          "max": 99.4,
+          "n": 15
+        },
+        "script": {
+          "median": 42.4,
+          "mean": 50.6667,
+          "min": 31.6,
+          "max": 91.5,
+          "n": 15
+        },
+        "paint": {
+          "median": 3.8,
+          "mean": 4.5133,
+          "min": 3.1,
+          "max": 7.7,
+          "n": 15
+        }
+      }
+    },
+    "21_ready-memory": {
+      "type": "memory",
+      "metrics": {
+        "DEFAULT": {
+          "median": 1.8086,
+          "mean": 1.8086,
+          "min": 1.8086,
+          "max": 1.8086,
+          "n": 1
+        }
+      }
+    },
+    "22_run-memory": {
+      "type": "memory",
+      "metrics": {
+        "DEFAULT": {
+          "median": 5.7494,
+          "mean": 5.7494,
+          "min": 5.7494,
+          "max": 5.7494,
+          "n": 1
+        }
+      }
+    },
+    "25_run-clear-memory": {
+      "type": "memory",
+      "metrics": {
+        "DEFAULT": {
+          "median": 4.378,
+          "mean": 4.378,
+          "min": 4.378,
+          "max": 4.378,
+          "n": 1
+        }
+      }
+    },
+    "41_size-uncompressed": {
+      "type": "size",
+      "metrics": {
+        "DEFAULT": {
+          "median": 434.8,
+          "mean": 434.8,
+          "min": 434.8,
+          "max": 434.8,
+          "n": 1
+        }
+      }
+    },
+    "42_size-compressed": {
+      "type": "size",
+      "metrics": {
+        "DEFAULT": {
+          "median": 115.3,
+          "mean": 115.3,
+          "min": 115.3,
+          "max": 115.3,
+          "n": 1
+        }
+      }
+    },
+    "43_first-paint": {
+      "type": "size",
+      "metrics": {
+        "DEFAULT": {
+          "median": 738.1,
+          "mean": 738.1,
+          "min": 738.1,
+          "max": 738.1,
+          "n": 1
+        }
+      }
+    }
+  },
+  "self": {
+    "operations": {
+      "create_1k": {
+        "wall_ms": {
+          "median": 38.05,
+          "mean": 38.6063,
+          "min": 33.6,
+          "max": 46.5,
+          "n": 48,
+          "round_medians": [
+            38.85,
+            37.65,
+            38.0,
+            37.45
+          ]
+        },
+        "script_ms": {
+          "median": 5.808,
+          "mean": 6.3002,
+          "min": 4.289,
+          "max": 10.605,
+          "n": 48,
+          "round_medians": [
+            6.241,
+            6.1115,
+            5.1705,
+            5.656
+          ]
+        },
+        "layout_ms": {
+          "median": 14.5835,
+          "mean": 14.6126,
+          "min": 11.446,
+          "max": 20.152,
+          "n": 48,
+          "round_medians": [
+            15.1225,
+            13.7555,
+            14.388,
+            15.188
+          ]
+        },
+        "style_ms": {
+          "median": 4.8325,
+          "mean": 5.2053,
+          "min": 3.812,
+          "max": 8.386,
+          "n": 48,
+          "round_medians": [
+            4.482,
+            4.316,
+            5.1065,
+            5.0965
+          ]
+        }
+      },
+      "replace_1k": {
+        "wall_ms": {
+          "median": 35.8,
+          "mean": 35.7937,
+          "min": 27.5,
+          "max": 46.3,
+          "n": 48,
+          "round_medians": [
+            37.5,
+            36.55,
+            35.55,
+            33.95
+          ]
+        },
+        "script_ms": {
+          "median": 8.98,
+          "mean": 9.3553,
+          "min": 7.721,
+          "max": 13.316,
+          "n": 48,
+          "round_medians": [
+            9.0535,
+            9.008,
+            9.0535,
+            8.8205
+          ]
+        },
+        "layout_ms": {
+          "median": 13.4095,
+          "mean": 13.8822,
+          "min": 11.113,
+          "max": 18.192,
+          "n": 48,
+          "round_medians": [
+            15.8795,
+            13.3175,
+            13.6235,
+            12.915
+          ]
+        },
+        "style_ms": {
+          "median": 3.942,
+          "mean": 4.2785,
+          "min": 3.729,
+          "max": 8.276,
+          "n": 48,
+          "round_medians": [
+            4.0775,
+            3.8765,
+            3.859,
+            3.883
+          ]
+        }
+      },
+      "update_10th": {
+        "wall_ms": {
+          "median": 22.1,
+          "mean": 22.6021,
+          "min": 14.7,
+          "max": 31.9,
+          "n": 48,
+          "round_medians": [
+            20.1,
+            22.0,
+            22.95,
+            22.8
+          ]
+        },
+        "script_ms": {
+          "median": 0.481,
+          "mean": 0.5129,
+          "min": 0.292,
+          "max": 0.931,
+          "n": 48,
+          "round_medians": [
+            0.5485,
+            0.5725,
+            0.4585,
+            0.448
+          ]
+        },
+        "layout_ms": {
+          "median": 6.1745,
+          "mean": 6.1661,
+          "min": 2.897,
+          "max": 12.342,
+          "n": 48,
+          "round_medians": [
+            6.5845,
+            5.6035,
+            6.498,
+            4.9405
+          ]
+        },
+        "style_ms": {
+          "median": 0.0,
+          "mean": 0,
+          "min": 0,
+          "max": 0,
+          "n": 48,
+          "round_medians": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      },
+      "select_row": {
+        "wall_ms": {
+          "median": 22.7,
+          "mean": 23.5917,
+          "min": 13.4,
+          "max": 33,
+          "n": 48,
+          "round_medians": [
+            21.4,
+            24.1,
+            22.85,
+            24.25
+          ]
+        },
+        "script_ms": {
+          "median": 0.1325,
+          "mean": 0.1379,
+          "min": 0.078,
+          "max": 0.518,
+          "n": 48,
+          "round_medians": [
+            0.1285,
+            0.127,
+            0.1345,
+            0.1285
+          ]
+        },
+        "layout_ms": {
+          "median": 0.0,
+          "mean": 0,
+          "min": 0,
+          "max": 0,
+          "n": 48,
+          "round_medians": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "style_ms": {
+          "median": 0.0835,
+          "mean": 0.0794,
+          "min": 0.048,
+          "max": 0.13,
+          "n": 48,
+          "round_medians": [
+            0.0785,
+            0.0855,
+            0.084,
+            0.0815
+          ]
+        }
+      },
+      "swap_rows": {
+        "wall_ms": {
+          "median": 21.45,
+          "mean": 22.1625,
+          "min": 11.7,
+          "max": 32.1,
+          "n": 48,
+          "round_medians": [
+            24.6,
+            20.3,
+            20.55,
+            22.6
+          ]
+        },
+        "script_ms": {
+          "median": 0.3665,
+          "mean": 0.39,
+          "min": 0.236,
+          "max": 0.708,
+          "n": 48,
+          "round_medians": [
+            0.3675,
+            0.342,
+            0.3835,
+            0.3725
+          ]
+        },
+        "layout_ms": {
+          "median": 2.3105,
+          "mean": 2.5089,
+          "min": 1.317,
+          "max": 4.885,
+          "n": 48,
+          "round_medians": [
+            2.701,
+            2.079,
+            2.249,
+            2.166
+          ]
+        },
+        "style_ms": {
+          "median": 0.1555,
+          "mean": 0.1696,
+          "min": 0.109,
+          "max": 0.341,
+          "n": 48,
+          "round_medians": [
+            0.1675,
+            0.1415,
+            0.155,
+            0.1515
+          ]
+        }
+      },
+      "remove_row": {
+        "wall_ms": {
+          "median": 21.65,
+          "mean": 22.2833,
+          "min": 13.9,
+          "max": 30.9,
+          "n": 48,
+          "round_medians": [
+            22.8,
+            20.95,
+            21.7,
+            24.4
+          ]
+        },
+        "script_ms": {
+          "median": 0.341,
+          "mean": 0.3427,
+          "min": 0.214,
+          "max": 0.621,
+          "n": 48,
+          "round_medians": [
+            0.344,
+            0.349,
+            0.329,
+            0.3205
+          ]
+        },
+        "layout_ms": {
+          "median": 1.9135,
+          "mean": 2.1026,
+          "min": 1.391,
+          "max": 3.721,
+          "n": 48,
+          "round_medians": [
+            2.278,
+            1.674,
+            1.8265,
+            1.9215
+          ]
+        },
+        "style_ms": {
+          "median": 0.0575,
+          "mean": 0.0596,
+          "min": 0.038,
+          "max": 0.117,
+          "n": 48,
+          "round_medians": [
+            0.0545,
+            0.056,
+            0.062,
+            0.055
+          ]
+        }
+      },
+      "append_1k": {
+        "wall_ms": {
+          "median": 35.9,
+          "mean": 36.7271,
+          "min": 27.6,
+          "max": 50.3,
+          "n": 48,
+          "round_medians": [
+            34.75,
+            37.45,
+            35.45,
+            36.4
+          ]
+        },
+        "script_ms": {
+          "median": 5.0455,
+          "mean": 5.4831,
+          "min": 4.684,
+          "max": 8.192,
+          "n": 48,
+          "round_medians": [
+            4.8565,
+            5.105,
+            5.148,
+            5.012
+          ]
+        },
+        "layout_ms": {
+          "median": 16.3035,
+          "mean": 16.6698,
+          "min": 13.067,
+          "max": 25.025,
+          "n": 48,
+          "round_medians": [
+            14.919,
+            15.521,
+            17.061,
+            16.872
+          ]
+        },
+        "style_ms": {
+          "median": 3.929,
+          "mean": 4.2159,
+          "min": 3.781,
+          "max": 6.91,
+          "n": 48,
+          "round_medians": [
+            3.9085,
+            3.9555,
+            3.915,
+            3.9285
+          ]
+        }
+      },
+      "create_10k": {
+        "wall_ms": {
+          "median": 315.35,
+          "mean": 337.2875,
+          "min": 239.2,
+          "max": 426.7,
+          "n": 48,
+          "round_medians": [
+            346.1,
+            315.35,
+            333.25,
+            325.2
+          ]
+        },
+        "script_ms": {
+          "median": 59.514,
+          "mean": 60.2422,
+          "min": 46.367,
+          "max": 85.343,
+          "n": 48,
+          "round_medians": [
+            59.514,
+            60.995,
+            58.4925,
+            55.3475
+          ]
+        },
+        "layout_ms": {
+          "median": 168.77,
+          "mean": 175.4912,
+          "min": 110.93,
+          "max": 245.642,
+          "n": 48,
+          "round_medians": [
+            183.188,
+            166.0745,
+            177.196,
+            171.851
+          ]
+        },
+        "style_ms": {
+          "median": 46.679,
+          "mean": 46.8938,
+          "min": 39.362,
+          "max": 57.464,
+          "n": 48,
+          "round_medians": [
+            47.162,
+            46.9055,
+            47.803,
+            44.6635
+          ]
+        }
+      },
+      "clear_1k": {
+        "wall_ms": {
+          "median": 23.2,
+          "mean": 22.6,
+          "min": 13.3,
+          "max": 29.3,
+          "n": 48,
+          "round_medians": [
+            21.3,
+            23.9,
+            22.25,
+            24.4
+          ]
+        },
+        "script_ms": {
+          "median": 4.571,
+          "mean": 4.8039,
+          "min": 3.421,
+          "max": 9.749,
+          "n": 48,
+          "round_medians": [
+            4.452,
+            4.303,
+            4.5375,
+            5.25
+          ]
+        },
+        "layout_ms": {
+          "median": 0.0565,
+          "mean": 0.0699,
+          "min": 0.049,
+          "max": 0.132,
+          "n": 48,
+          "round_medians": [
+            0.0555,
+            0.053,
+            0.071,
+            0.061
+          ]
+        },
+        "style_ms": {
+          "median": 0.0145,
+          "mean": 0.0167,
+          "min": 0.01,
+          "max": 0.049,
+          "n": 48,
+          "round_medians": [
+            0.013,
+            0.0145,
+            0.017,
+            0.0145
+          ]
+        }
+      }
+    },
+    "samples": 432,
+    "rounds": 4,
+    "browser": "158.0.8127.109",
+    "artifacts": {
+      "glory": {
+        "wasm_bytes": 463948,
+        "wasm_sha256": "8d4f110bef74beeb9fedf0caa222eeaa4edd7899f1e5c40682ef5f801486c9d8",
+        "js_bytes": 35259
+      }
+    },
+    "acceptance": [
+      {
+        "name": "glory",
+        "snapshots": 13,
+        "pictures": [
+          {
+            "stage": "create",
+            "sha256": "63b80a4c23d0ea37cbd7b614681925b26c3edf78abddf5d1cc4193616a3b84e4"
+          },
+          {
+            "stage": "replace",
+            "sha256": "297b078532fc3bf423538fd48b321740b091c3754f1aa99f360be04b1e038643"
+          },
+          {
+            "stage": "append",
+            "sha256": "297b078532fc3bf423538fd48b321740b091c3754f1aa99f360be04b1e038643"
+          },
+          {
+            "stage": "tenk",
+            "sha256": "f9719c789adc56207b44b283f7b9ede984607e7f62f3a89ce9f4d11ae0b4ee09"
+          },
+          {
+            "stage": "middle",
+            "sha256": "29a7fabe8385a7a889bf95d3e31a5d8fc81ddf2c0a4af7a7c2498daeed3fea66"
+          },
+          {
+            "stage": "clear",
+            "sha256": "29e14f091120e81ad56fe8af71020473c843d100b8ffe1f8f6d5d9f52f1202b2"
+          }
+        ],
+        "cleanup": {
+          "profile": "html-display-keyed-v2",
+          "rows": 0,
+          "labels": 0,
+          "instances": 1,
+          "targets": 7,
+          "records": 1,
+          "graph": 7,
+          "owners": 2
+        }
+      }
+    ]
+  },
+  "standard": {
+    "results": {
+      "01_run1k": {
+        "type": "cpu",
+        "metrics": {
+          "total": {
+            "median": 45.9,
+            "mean": 46.5667,
+            "min": 41.8,
+            "max": 50.3,
+            "n": 15
+          },
+          "script": {
+            "median": 8.1,
+            "mean": 7.9867,
+            "min": 6.2,
+            "max": 10,
+            "n": 15
+          },
+          "paint": {
+            "median": 37.5,
+            "mean": 37.4667,
+            "min": 34.4,
+            "max": 40.9,
+            "n": 15
+          }
+        },
+        "file_sha256": "e0800534db4df635c93587bcfe8a04027441815a7cfcd1511e8e0006cde99025"
+      },
+      "02_replace1k": {
+        "type": "cpu",
+        "metrics": {
+          "total": {
+            "median": 48.7,
+            "mean": 49.02,
+            "min": 43.4,
+            "max": 61.7,
+            "n": 15
+          },
+          "script": {
+            "median": 12.4,
+            "mean": 12.32,
+            "min": 10.7,
+            "max": 14.9,
+            "n": 15
+          },
+          "paint": {
+            "median": 35.1,
+            "mean": 35.4867,
+            "min": 29.8,
+            "max": 45.5,
+            "n": 15
+          }
+        },
+        "file_sha256": "dad0bad37c6b3da0c2a6069b93c4a12ddce5af7cb05e793ea3c9fcfcc3b95feb"
+      },
+      "03_update10th1k_x16": {
+        "type": "cpu",
+        "metrics": {
+          "total": {
+            "median": 52.6,
+            "mean": 52.8667,
+            "min": 32.1,
+            "max": 95.3,
+            "n": 15
+          },
+          "script": {
+            "median": 5.3,
+            "mean": 5.2067,
+            "min": 2.4,
+            "max": 8.9,
+            "n": 15
+          },
+          "paint": {
+            "median": 40.2,
+            "mean": 41.56,
+            "min": 24.9,
+            "max": 74.1,
+            "n": 15
+          }
+        },
+        "file_sha256": "d9827aba7804c3c799a756ac6482f8c275a69437f638523b03082a3e0f807972"
+      },
+      "04_select1k": {
+        "type": "cpu",
+        "metrics": {
+          "total": {
+            "median": 18.1,
+            "mean": 21.208,
+            "min": 10.5,
+            "max": 51.9,
+            "n": 25
+          },
+          "script": {
+            "median": 3.4,
+            "mean": 4.232,
+            "min": 1.8,
+            "max": 10.3,
+            "n": 25
+          },
+          "paint": {
+            "median": 9.5,
+            "mean": 12.844,
+            "min": 5.6,
+            "max": 29.6,
+            "n": 25
+          }
+        },
+        "file_sha256": "e25e85b5bd10c845ad38835f726dbd0402739e41a466d8ced15db2aa0ff5418b"
+      },
+      "05_swap1k": {
+        "type": "cpu",
+        "metrics": {
+          "total": {
+            "median": 44.2,
+            "mean": 51.96,
+            "min": 33.9,
+            "max": 104.7,
+            "n": 15
+          },
+          "script": {
+            "median": 2.6,
+            "mean": 3.2867,
+            "min": 1.8,
+            "max": 6.2,
+            "n": 15
+          },
+          "paint": {
+            "median": 38.5,
+            "mean": 43.9333,
+            "min": 29.6,
+            "max": 86.9,
+            "n": 15
+          }
+        },
+        "file_sha256": "77450bb6c20ec35b2cf57252e75a7b844cd5528cb112a605acda7d9d66e72f7b"
+      },
+      "06_remove-one-1k": {
+        "type": "cpu",
+        "metrics": {
+          "total": {
+            "median": 37.9,
+            "mean": 39.6933,
+            "min": 24.9,
+            "max": 65.3,
+            "n": 15
+          },
+          "script": {
+            "median": 1.4,
+            "mean": 1.52,
+            "min": 1,
+            "max": 3.4,
+            "n": 15
+          },
+          "paint": {
+            "median": 33.1,
+            "mean": 35.18,
+            "min": 21.6,
+            "max": 57.4,
+            "n": 15
+          }
+        },
+        "file_sha256": "3af8ade9e18403b13c8cbd884d1ce1677eb2a906483e8c1ac4e0cb866f74ba77"
+      },
+      "07_create10k": {
+        "type": "cpu",
+        "metrics": {
+          "total": {
+            "median": 491.4,
+            "mean": 495.5733,
+            "min": 474.7,
+            "max": 541.2,
+            "n": 15
+          },
+          "script": {
+            "median": 86.2,
+            "mean": 87.68,
+            "min": 80,
+            "max": 103.9,
+            "n": 15
+          },
+          "paint": {
+            "median": 399.3,
+            "mean": 399.9733,
+            "min": 382.9,
+            "max": 429.5,
+            "n": 15
+          }
+        },
+        "file_sha256": "1804e60c10cd8b6e2f92fe9affc80e86f6f1167cbbf8bf823470d9e95b6e4730"
+      },
+      "08_create1k-after1k_x2": {
+        "type": "cpu",
+        "metrics": {
+          "total": {
+            "median": 53.6,
+            "mean": 56.4867,
+            "min": 49.5,
+            "max": 73,
+            "n": 15
+          },
+          "script": {
+            "median": 9.1,
+            "mean": 9.6333,
+            "min": 7.7,
+            "max": 14.4,
+            "n": 15
+          },
+          "paint": {
+            "median": 42.4,
+            "mean": 44.9867,
+            "min": 40.2,
+            "max": 61.6,
+            "n": 15
+          }
+        },
+        "file_sha256": "a2a4f719fc3f93d76a46cfd7b82572439046f83a2994693fa3714cf66a2b7c3c"
+      },
+      "09_clear1k_x8": {
+        "type": "cpu",
+        "metrics": {
+          "total": {
+            "median": 51.5,
+            "mean": 52.9667,
+            "min": 35.5,
+            "max": 78.4,
+            "n": 15
+          },
+          "script": {
+            "median": 41.8,
+            "mean": 45.0333,
+            "min": 30.3,
+            "max": 70.3,
+            "n": 15
+          },
+          "paint": {
+            "median": 4,
+            "mean": 4.1133,
+            "min": 2.4,
+            "max": 7.3,
+            "n": 15
+          }
+        },
+        "file_sha256": "88f9d6113b563bf179dfc8cb70e9a7260048c15f1a1ad16be53488be720a095d"
+      },
+      "21_ready-memory": {
+        "type": "memory",
+        "metrics": {
+          "DEFAULT": {
+            "median": 0.6826,
+            "mean": 0.6826,
+            "min": 0.6826,
+            "max": 0.6826,
+            "n": 1
+          }
+        },
+        "file_sha256": "a66909a75f73cd222863c7ca288002eb7c5873deb9e863ee6decad801b6742bf"
+      },
+      "22_run-memory": {
+        "type": "memory",
+        "metrics": {
+          "DEFAULT": {
+            "median": 2.2517,
+            "mean": 2.2517,
+            "min": 2.2517,
+            "max": 2.2517,
+            "n": 1
+          }
+        },
+        "file_sha256": "a3bbb14c892769b82683609251560e8a66a64e7b7e07c3845de0063b9b96a4b3"
+      },
+      "25_run-clear-memory": {
+        "type": "memory",
+        "metrics": {
+          "DEFAULT": {
+            "median": 0.8111,
+            "mean": 0.8111,
+            "min": 0.8111,
+            "max": 0.8111,
+            "n": 1
+          }
+        },
+        "file_sha256": "eb4325b3f9aa1068610cfe229fa545e18adf9af7946bff92f7202c41c2daa6c9"
+      },
+      "41_size-uncompressed": {
+        "type": "size",
+        "metrics": {
+          "DEFAULT": {
+            "median": 440.3,
+            "mean": 440.3,
+            "min": 440.3,
+            "max": 440.3,
+            "n": 1
+          }
+        },
+        "file_sha256": "cb1974c23fd98944854fec1ba870ea30200db6dc9eb9f79cf842becd0d191f90"
+      },
+      "42_size-compressed": {
+        "type": "size",
+        "metrics": {
+          "DEFAULT": {
+            "median": 117.3,
+            "mean": 117.3,
+            "min": 117.3,
+            "max": 117.3,
+            "n": 1
+          }
+        },
+        "file_sha256": "36fcd9da1fbb50ec2432f13fb193e83e2fbffeca75155d5fdba6dd474ae77ea3"
+      },
+      "43_first-paint": {
+        "type": "size",
+        "metrics": {
+          "DEFAULT": {
+            "median": 723.5,
+            "mean": 723.5,
+            "min": 723.5,
+            "max": 723.5,
+            "n": 1
+          }
+        },
+        "file_sha256": "a6d27805756caecf53987e3ff454fc5545bf7c2c7f5df799b1203574940486fb"
+      }
+    },
+    "metadata": {
+      "started": "2026-12-15T13:52:02.648803+00:00",
+      "root": "D:\\Works\\glory-rs\\glory\\target\\verification\\benchmark-20261215\\js-framework-benchmark",
+      "frameworks": [
+        "glory"
+      ],
+      "source_sha256": {
+        "frameworks/keyed/glory/.gitattributes": "f7d2f79e95bafa3892447c3562e84445225a9a0be2b512533d4829c4b8d8d1c0",
+        "frameworks/keyed/glory/build.js": "1e9ec62868198392edc7b10ea1990ebd9e2fdb09253cd5eabf6859f71f071e37",
+        "frameworks/keyed/glory/Cargo.lock": "6a8c0f0ef9cceb1e8bb56c0697921a69e62e8b4fbca631b380448281297e2779",
+        "frameworks/keyed/glory/Cargo.toml": "c646179183c56ed24b233307e940ca669f89bd5642b88591b83d3cd9d8817cbb",
+        "frameworks/keyed/glory/index.html": "299c48bcf04c17068a9a72288bfeba013128c4dec5fca5dd13833cd4b3f6c8a9",
+        "frameworks/keyed/glory/package-lock.json": "f41383308a7277df81ba5aa8e6ffb25816fdc1f1bf620f26ead34cff873d1640",
+        "frameworks/keyed/glory/package.json": "b33a9739516b8084bbc0abb46a10e32359b4eec1541cbe274aa10d536e8ee960",
+        "frameworks/keyed/glory/README.md": "ccaf15ffe168cd4f4c728b96506177b3ba9a2cae63062e6a8cc70b60d0719475",
+        "frameworks/keyed/glory/bundled-dist/app.d.ts": "e857942c9ec20ff6afa6dd14f4e21b54a58c7407cf075795243e65f8ba0cb5fd",
+        "frameworks/keyed/glory/bundled-dist/app.js": "fed8b21d23a732aa52562b21898c16d734eab3618e0ffb8fb38f5e935535b190",
+        "frameworks/keyed/glory/bundled-dist/app_bg.wasm": "20910189055d6411786e0a554d5889576e1afa8d2b7a49363dd11abeab564ae7",
+        "frameworks/keyed/glory/bundled-dist/app_bg.wasm.d.ts": "8b8a7a3aa5031d2f4b1706ce5fc19ceef9c6e6de72ac20a381cf4a94a3cad184",
+        "frameworks/keyed/glory/bundled-dist/index.html": "299c48bcf04c17068a9a72288bfeba013128c4dec5fca5dd13833cd4b3f6c8a9",
+        "frameworks/keyed/glory/src/data.rs": "0eb26f504b3fe5ff2bec4da4bfbff7223cc89c46cc227e2f7e3bcee9cc49e822",
+        "frameworks/keyed/glory/src/main.rs": "5b7276acdd46f6f9a34361a2d832a32902967257ef52b498ecf29e36f94a4403",
+        "frameworks/keyed/glory/src/model.rs": "3ac483cb082bbfe78cd5c5fc5a09356b033dca17ede8f6f0754df81743ad8de0",
+        "frameworks/keyed/glory/bundled-dist/snippets/glory-web-ab113f148ee7bfee/inline0.js": "3c2410aa6d4f0fc7f861051bfa7fedab3e8ce01d9fd60ccfed2c7f680e714c08",
+        "frameworks/keyed/glory/bundled-dist/snippets/glory-web-ab113f148ee7bfee/inline1.js": "45e8c3a81e54d0b00ea65a0969fbb335cc27e4397dec91c3630bd172a49b7280",
+        "frameworks/keyed/glory/bundled-dist/snippets/glory-web-ab113f148ee7bfee/src/template_host.js": "90eed243eb91246b57caf6cc0e9e1c021fe8d2cc79873fce4c34a59945710399",
+        "frameworks/keyed/glory/benchmark-results/2026-10-31/glory-v0.6.1-keyed_01_run1k.json": "57ab5bb608623e77a56492c78fb51d8a3de130b4a26f7ed0c53b92cdcd0cba13",
+        "frameworks/keyed/glory/benchmark-results/2026-10-31/glory-v0.6.1-keyed_02_replace1k.json": "4b0e13d135eb7b493ca9aeb6e1ab3ec5c6a8ec74bedc7b1b3fb2301b5ecd7dc1",
+        "frameworks/keyed/glory/benchmark-results/2026-10-31/glory-v0.6.1-keyed_03_update10th1k_x16.json": "4d0cdf3b87b6411ce064d187ed69cf1c6d45ffbde9c2e51fd769168950a29288",
+        "frameworks/keyed/glory/benchmark-results/2026-10-31/glory-v0.6.1-keyed_04_select1k.json": "33633586296543163e2054b89da4e6ae7309f780efddd0163eebf510223faefa",
+        "frameworks/keyed/glory/benchmark-results/2026-10-31/glory-v0.6.1-keyed_05_swap1k.json": "1eac421ee3c2edcb8b66ab79e07e0c0404ee01051fd91d2a4acebf6a68305ddc",
+        "frameworks/keyed/glory/benchmark-results/2026-10-31/glory-v0.6.1-keyed_06_remove-one-1k.json": "60a275c3548bd5e147c62d13e4f4cfb3f47f5d115a811d6374f9956329da9453",
+        "frameworks/keyed/glory/benchmark-results/2026-10-31/glory-v0.6.1-keyed_07_create10k.json": "2f4ea962b6b07e8980701ec2c001691e6b2794f83b41079960b2b1c57cc10900",
+        "frameworks/keyed/glory/benchmark-results/2026-10-31/glory-v0.6.1-keyed_08_create1k-after1k_x2.json": "b46ec46a0de3f958a9c2f6b38bd7a654ad7441cf0c76c6e4ec091fbbec5f470a",
+        "frameworks/keyed/glory/benchmark-results/2026-10-31/glory-v0.6.1-keyed_09_clear1k_x8.json": "33d204aadc4431f13c1ff1aae400ee1a735b8d0f0c161fc7c274b323a65deb9c",
+        "frameworks/keyed/glory/benchmark-results/2026-10-31/glory-v0.6.1-keyed_21_ready-memory.json": "d9ae8f84e40d022afed318e47e319381e2e27c40c08d2b98021e1fb2f1c7a4da",
+        "frameworks/keyed/glory/benchmark-results/2026-10-31/glory-v0.6.1-keyed_22_run-memory.json": "f066519814609986cae08674d9789d5c8bef310bae739fae4e952709c02c2881",
+        "frameworks/keyed/glory/benchmark-results/2026-10-31/glory-v0.6.1-keyed_25_run-clear-memory.json": "17279be63d4157f1454c26303dab1b99d9fde6d4e2a26cf5354e90e4ede3a840",
+        "frameworks/keyed/glory/benchmark-results/2026-10-31/glory-v0.6.1-keyed_41_size-uncompressed.json": "651b08f07f83de9fe3c7b5ac96f178cf7fb6c2f77356939c60db2e123e88b506",
+        "frameworks/keyed/glory/benchmark-results/2026-10-31/glory-v0.6.1-keyed_42_size-compressed.json": "4e769c474f2d20d360fddb7602116f27f412684a8c6a3b1af6a0f004d6e786fb",
+        "frameworks/keyed/glory/benchmark-results/2026-10-31/glory-v0.6.1-keyed_43_first-paint.json": "0b7b6d8911ba3d461e29ba1fc6f4467772e03fcbd0a30ceecf64b50be4b119c6",
+        "frameworks/keyed/glory/benchmark-results/2026-10-31/provenance.json": "804b961e268c670272038107224876b052509a1c856b7b813d01b8348b8065fa",
+        "frameworks/keyed/glory/benchmark-results/2026-10-31/README.md": "fd078602825cbdd0928f3f94248a9444d3b9a2be3a3fb81ae639e8d324efef39",
+        "webdriver-ts/src/benchmarkRunner.ts": "b6eace66ac6564dfd9f9c9f59d286fbb3dc2b7dbe653ac7dee92e3ee276da61d",
+        "webdriver-ts/src/benchmarksCommon.ts": "4d55f48c3a0eb48a123027e1e70327e1a284ff5c7f922d53364f1ca718ededd0",
+        "webdriver-ts/src/benchmarksLighthouse.ts": "2d07c21e3e571a0fe9ec012c27014ba7773715ce7429d8f5fb8fefe57d47bbdd",
+        "webdriver-ts/src/benchmarksPlaywright.ts": "c7060e1e508e72f2b7911214e53d0a60892c72147e0a1e03c9ded968de9e7e1d",
+        "webdriver-ts/src/benchmarksPuppeteer.ts": "39be757a85326e4eae70e0760d118c85da9b72e48fd5eaef3acaac4bd97d4852",
+        "webdriver-ts/src/benchmarksSize.ts": "6b5bacd48a96be7cb76a133312d997df835a098d9fc8b283106527a70c5ec5e5",
+        "webdriver-ts/src/benchmarksWebdriverAfterframe.ts": "129eda428ac69813a19410789768cd797024b0a4fa4fc67356cba13dee0fa028",
+        "webdriver-ts/src/benchmarksWebdriverCDP.ts": "5945c3c7594173374383e203d2bb36d8bd154d083a016a83e8cfa559939ccc23",
+        "webdriver-ts/src/common.ts": "4ea94912eb02831965ac69e8d77261bccf1a3b8375ddbd4300f5fc95b0659ffb",
+        "webdriver-ts/src/computeDuration.test.ts": "3862d4814ea498dd1498de00bcabfbbcd65f2d2e0fc4a151e9e7befad1501b06",
+        "webdriver-ts/src/createResultJS.ts": "9db6ec5dee5713ec224bd760bdec0a475223b8e7961939518b4ff60a909a6425",
+        "webdriver-ts/src/forkedBenchmarkRunnerLighthouse.ts": "e7ff30ef4fd5a72acd1cd40dde9c1ecd4e320a1f5496ea41f60b822fb5e473b5",
+        "webdriver-ts/src/forkedBenchmarkRunnerPlaywright.ts": "daee8073f893417083552a7d22ea0c78bdb4f1b0b19f3671c89d692a3bdceb8e",
+        "webdriver-ts/src/forkedBenchmarkRunnerPuppeteer.ts": "d6616fdf8d5a8619de4b91c5bec0bcb291d699094b2e4a6e4229529fb389aef5",
+        "webdriver-ts/src/forkedBenchmarkRunnerSize.ts": "e09f5602cc7d8109dc84dbe5e5de8231b7650e0ef92f24471e348722d8666da7",
+        "webdriver-ts/src/forkedBenchmarkRunnerWebdriverAfterframe.ts": "72e485110599047bf54df0a416a5263f81421d4d7ae15db841cd6ddee3e5e1fb",
+        "webdriver-ts/src/forkedBenchmarkRunnerWebdriverCDP.ts": "806f0b022a2a0710788ea5a594577ad7c7912a128d88bcd52522a04507732187",
+        "webdriver-ts/src/interval.test.ts": "b6cc9fcf4f2fb504059ac4456f93cc2879844024725725abc871e813515792b2",
+        "webdriver-ts/src/interval.ts": "a7e25a1edbad6a3a820a0721a59e5da5f4ffaac4e3f1f36bd3193ed1eae491ca",
+        "webdriver-ts/src/isCSPCompliant.ts": "27702fe349bafabedfc5f8627de7eab4f923b27720d6f6580b5fbcea0849a7a8",
+        "webdriver-ts/src/isKeyed.ts": "d80823b348b0aba3131a661dc06876d764fc6e26f44a8f810599c6ce7cf274d8",
+        "webdriver-ts/src/lighthouseConfig.ts": "f63edcae3dd2d2abd1a3defad57df667fb7d859d3de4faa3ffc93069b4985252",
+        "webdriver-ts/src/parseTrace.ts": "2feaecdcb32cb4d24be3a4c95f8a2d2602c645ace05e3f453bd75c8b98875cbb",
+        "webdriver-ts/src/playwrightAccess.ts": "7682934c384492bc1cd9f365bd378e86c8e05367f484402893aef8f00e9aed22",
+        "webdriver-ts/src/puppeteerAccess.ts": "4ef701821c37cbf9363977775364c430b84e83dd1a95c51116fa7da5669a68ee",
+        "webdriver-ts/src/stats.test.ts": "008e3d0f73f1163f2aab54c18b6b6e3d2ecb33a4b16110cdabe6e616d9bd674d",
+        "webdriver-ts/src/stats.ts": "6548b78eafe21051465ee81e3d4045c4323909bbc2efc477e69fb2deeb29161c",
+        "webdriver-ts/src/timeline.ts": "e64e6df5b89fb3b4587a3bffb72d0c3245625d1ce3f4215be06dfe0bcd9f70f9",
+        "webdriver-ts/src/webdriverAccess.ts": "e085d41960de7004f054d8b9ce9208afb655023134f52d495636ebaf33d16177",
+        "webdriver-ts/src/webdriverCDPAccess.ts": "411c683c58f19e2a4f07ce76875d41990ad1dd62525a9e7d82b0e3cd67dd60b8",
+        "webdriver-ts/src/writeResults.ts": "32b67633048efa3b0fcc119b4f45ecba8428524f96b3f5bc9398bf86f796cbf6",
+        "webdriver-ts/src/types/jstat.d.ts": "0c56ae17d4afa3cf3c676d8ce09b047ef457e58c020802c97c7041b14c844369",
+        "webdriver-ts/dist/benchmarkRunner.js": "be2774d48f0495b6df82022ddf14d1f9f3b41caeec7c855e1f92da4909192f1e",
+        "webdriver-ts/dist/benchmarkRunner.js.map": "11ef7fcddc3686366bd96b96d82976f9c17a284c31987b0eb1b289bb987f499d",
+        "webdriver-ts/dist/benchmarksCommon.js": "409e0269e493b6342d6fd7e0a682e703db45233ef90c3e0fb509005a27a9157c",
+        "webdriver-ts/dist/benchmarksCommon.js.map": "7ea5cd4d923af8dbfe04d4607d688b0e4f2d6c7c22de81f447cca7a596dd60df",
+        "webdriver-ts/dist/benchmarksLighthouse.js": "4a7045e5a632ae20fbe8d41d92947bf10b477d157739ebe6dbc16f6d4559660a",
+        "webdriver-ts/dist/benchmarksLighthouse.js.map": "3e03cde64f3ff3989de4ce891f234d58a76d4d76f3806337f60fcfa9e4faaa32",
+        "webdriver-ts/dist/benchmarksPlaywright.js": "284ba4357ad99bca89fcb10ed7a8f5a77a01aa98838797e384281f1fc0dbbe19",
+        "webdriver-ts/dist/benchmarksPlaywright.js.map": "63c3379c3de91bd8556af619590f957b2c04230b8a629a552b906d54370e3cb4",
+        "webdriver-ts/dist/benchmarksPuppeteer.js": "20e7386ac68b1f07f55961e6c23e63fc8076e70810a5d78768a4663d7d7be03b",
+        "webdriver-ts/dist/benchmarksPuppeteer.js.map": "798a1775fac98398c4f05ee9f044b559bd4fefaf058a1b2be36872d61e89d8cf",
+        "webdriver-ts/dist/benchmarksSize.js": "d093e48c291f66f58193628d488646217265862468708b1fd7bac98acb744b84",
+        "webdriver-ts/dist/benchmarksSize.js.map": "da208df1c86082ffbeaeab05e7652484e88f8171c4b6281ef9c53485e13b168f",
+        "webdriver-ts/dist/benchmarksWebdriverAfterframe.js": "34021baf02c52f793f6f504e6400267c810a1e77dc60d60018172710f406274a",
+        "webdriver-ts/dist/benchmarksWebdriverAfterframe.js.map": "3141d5ee6fd5507c3937048e29adac9de008582f08216305bccbd0061e65d6b3",
+        "webdriver-ts/dist/benchmarksWebdriverCDP.js": "a35767d74568662d14ba095399d5d35de31b3f3f45f8e16cc5b3b08373914b6c",
+        "webdriver-ts/dist/benchmarksWebdriverCDP.js.map": "ec4acd86641a9e3011b1989c6a66151cb628949a2443ff85a2ae84312263d2bf",
+        "webdriver-ts/dist/common.js": "a3dbb72e7e7fa6bac6f0350aae6e8ff47862577a13824d57c5b295014ce9940b",
+        "webdriver-ts/dist/common.js.map": "56e4629dc4289dc333abc38bfd73959a94c6f702611c4dee2ae62efa65c8acd8",
+        "webdriver-ts/dist/createResultJS.js": "5cc5eec4db846defa562d52a0de351638d231de81ff92ff818b32ad104d46f14",
+        "webdriver-ts/dist/createResultJS.js.map": "fe168d081934d89f94d5d83dd05b7d11cabcd3e235dd8fd838de697cc5ee8c30",
+        "webdriver-ts/dist/forkedBenchmarkRunnerLighthouse.js": "c0eb7ce4e030fbbec1bf716a65d2a54f9e33623a1e7b2fe8d0d8728758983700",
+        "webdriver-ts/dist/forkedBenchmarkRunnerLighthouse.js.map": "144556f327920d50e856b482323cc0eefc32a65c6dec7936031a1d57a8ada553",
+        "webdriver-ts/dist/forkedBenchmarkRunnerPlaywright.js": "e6f3c98e73fe65a4c325b9b2762287fb135d9ededf085ccbee16da7325718c83",
+        "webdriver-ts/dist/forkedBenchmarkRunnerPlaywright.js.map": "12127c7b6a8a1207de794c29fb0209eafa3e48a097251f63cefbf1157f79d3da",
+        "webdriver-ts/dist/forkedBenchmarkRunnerPuppeteer.js": "4380853a070ef46f09d8e8501adb47b5dfb27601703ddbe1d87c720b20d9337a",
+        "webdriver-ts/dist/forkedBenchmarkRunnerPuppeteer.js.map": "10fc77d32f1fbbc7ffe00dd66fec47fc08f6757136cddb05cd247d9c44831b4d",
+        "webdriver-ts/dist/forkedBenchmarkRunnerSize.js": "d0a22b5b22b3de59f5d2e7d1d01756d35e6575758e6401f0ec066847c28f899d",
+        "webdriver-ts/dist/forkedBenchmarkRunnerSize.js.map": "43257a7a691a205b4edf10828689b021805d3ccdd66389f07fd27cc5ba400c08",
+        "webdriver-ts/dist/forkedBenchmarkRunnerWebdriverAfterframe.js": "d3f1e75d2c9430821171303c512a3c93baafe831c5f5a5afffb9c01acb173429",
+        "webdriver-ts/dist/forkedBenchmarkRunnerWebdriverAfterframe.js.map": "b6756955a08a0e41add1f271e448288989329c7615071ac2530e73c69bb1a221",
+        "webdriver-ts/dist/forkedBenchmarkRunnerWebdriverCDP.js": "c4b8fe3e29ba488c023bf4065a6944f294a6baa305569832c1bef465a4bcda6d",
+        "webdriver-ts/dist/forkedBenchmarkRunnerWebdriverCDP.js.map": "4bce5debec22e260056cb6904f6b7a04fd3a7587f6a147666730cbba8c29c954",
+        "webdriver-ts/dist/interval.js": "4090ab243c1f62c31dc0eebf8702b98e72bf9b62bab8c98a9682d89b23c806db",
+        "webdriver-ts/dist/interval.js.map": "171e4a5db34eaba54c5bf53b46bedea693983df7cea537bfe9a4d3e30aac312c",
+        "webdriver-ts/dist/isCSPCompliant.js": "773218cad585db098200d07ac84da594b86a27972c7f59718ea8cdedf1db97ea",
+        "webdriver-ts/dist/isCSPCompliant.js.map": "820fa959a14469ad27749282be9dfefbb8320d09bdeb9ed827da7902d34d55aa",
+        "webdriver-ts/dist/isKeyed.js": "289201f415d5ddb04f1520493e273c94e813624e3aef27db34b516472cd97956",
+        "webdriver-ts/dist/isKeyed.js.map": "7a0a16eb0527c8b564ba95761bb9bb83ed62752b57a176beb2a0d9cb0ef342ad",
+        "webdriver-ts/dist/lighthouseConfig.js": "90d05ea3805ed1246e6e49a723191e0342b8f9ca4f2b9924ca9623622adfc755",
+        "webdriver-ts/dist/lighthouseConfig.js.map": "7413ebcb2f7ed7903a5b2c8ffeff4936cf633d5668b6dee1146bf64ebf530092",
+        "webdriver-ts/dist/parseTrace.js": "6ca0c9bff837782e6f2b8fc18a845ab1d7d64b2fee37a9abfa3d87e264c733d2",
+        "webdriver-ts/dist/parseTrace.js.map": "012eda098a57cce94bf69597a86d7da6c0b8f1caa937ebd6af209a163c97825e",
+        "webdriver-ts/dist/playwrightAccess.js": "70dd1f77a519b0f4266c34bf30e572b77080af1545ef4f2e7e6a8525e05b99fd",
+        "webdriver-ts/dist/playwrightAccess.js.map": "f1db4e71fc28cc1b3bb3c03de565585f0e25684196d18147ffb439151f3eeb32",
+        "webdriver-ts/dist/puppeteerAccess.js": "97c737346e05c2deff23018ad66120d967b3367f346004393697ae49d569b35e",
+        "webdriver-ts/dist/puppeteerAccess.js.map": "0e2d8e58b644fc5092c608267759cfd4ba4b49ccb9187f3b04135822fd89d91e",
+        "webdriver-ts/dist/stats.js": "7f2501bff106a271c8f8505c26bcdb9c1ea2e0de9d5ec5db01b1b39fbbdc6cd0",
+        "webdriver-ts/dist/stats.js.map": "3015ca6672b9e530be227c3be9368a7de83e925ab25b32e564e104229177b460",
+        "webdriver-ts/dist/timeline.js": "ce397ac034cc9c5f6aa52b04584573f70a6a68a03d22242d2e4e262e9ce131cb",
+        "webdriver-ts/dist/timeline.js.map": "0c922248ef4263b4e45d60b9e4df335c088bcacf96e7960a7d4489907709f7b9",
+        "webdriver-ts/dist/webdriverAccess.js": "e6b83d87d5d64863d48773507d839a73edd43a5915713e660670fa5bd2065650",
+        "webdriver-ts/dist/webdriverAccess.js.map": "e187f3088a6425239a160af52d68fbf5b3a75b55637c832bafce721b6152dd52",
+        "webdriver-ts/dist/webdriverCDPAccess.js": "1e4ccc64dab1def5de1b5955a5378010fa576ce18dbedab4cd0c17b0a0e0089c",
+        "webdriver-ts/dist/webdriverCDPAccess.js.map": "de1153324e12d96a1b253262f347a59332f0fe74cab956671a1a4199c265ecaf",
+        "webdriver-ts/dist/writeResults.js": "5415ca237e44fabf3ce044b015a547558d7cbd0e18a81a8c201b0008d2712b37",
+        "webdriver-ts/dist/writeResults.js.map": "c58a4e9e450c19d0f2fc24e908bd3d8afb8703f0775c4aa744870067110d0d77",
+        "server/src/fastify.d.ts": "c36674469401d867862b4dc2a57a4a56c651f95a98545ce7255d08e96193503e",
+        "server/src/config/directories.ts": "e22bb27c708b79049d8042aa642d577d8acad349d6a258d41f5c6447edb36a1c",
+        "server/src/csp/cspControllers.ts": "017e2451590dc9b8f30cbfbe7895a44b4cb123868571e67886460804bce5a321",
+        "server/src/csp/cspDecorator.ts": "586a627e87212a7fa6c70838e8346c6f27017babd9189ae8c34e6fee8fe6f267",
+        "server/src/csp/cspRouter.ts": "13ff295c68a36a6de3f5f7ddfa5c4dec9520a4d5d256747a074ce5ad5a236284",
+        "server/src/frameworks/frameworksControllers.ts": "d3047a3739d98da75ab5ae81fb7b6839e18ce9ffa02d8d12cf9bb89503ebb58e",
+        "server/src/frameworks/frameworksRouter.ts": "32e89f973073af29d2b305b577a6ed0b52eb940cb02e8cced0921c0c8782ea2d",
+        "server/src/frameworks/frameworksServices.ts": "6679dd8f0b23c45b95d5997a446cbbfd257a5a80ec7d97d7ba5f5fdbd6f08b71",
+        "server/src/responseSize/responseSizeController.ts": "5481fc7af288facdbccd6613d90d4c2eb70543ccdcba3614ad4d270748941917",
+        "server/src/responseSize/responseSizeDecorator.ts": "f0b0c1de6492c45682f9b878a022bf07a3b75de4c1c6f8cec73b21545d9be1c5",
+        "server/src/responseSize/responseSizeRouter.ts": "887da19225500344ec32a3d07b3df29e0a25116662d1bb8470cf8fe9cb393a34",
+        "server/src/static/staticRouter.ts": "7b1bbd21885a744727542f6d0b80d88a41fb7d5c2586f7d7b8eb892edd2cd1e1",
+        "server/src/frameworks/helpers/buildFrameworkVersionString.ts": "86f1a73e182d8d773810387f04bc3eeb1186c15edc83c429c7a1d1d819a80c96",
+        "server/src/frameworks/helpers/copyProps.ts": "712d0a1d64041f11aa5cd3939c5edc3c98647f3fd38c97dd82128d27e1fbd7ac",
+        "server/src/frameworks/helpers/index.ts": "be36a7058d2a723f8947b3ecfeb76cf048298725bb3287812797c0bf91de9551",
+        "server/src/frameworks/helpers/prepareFrameworkData.ts": "da66ae4291b5f7d3f35750a15634183944d9484cd95a462bb6ae7dcecd58465d",
+        "server/src/frameworks/types/index.ts": "e368da90ba226d305983204b87b959d152902e2429025682d00b504bb9f89463",
+        "css/currentStyle.css": "bba3c2e16899c7cd12cc6b86effde7b2280c88c2e9bf404704155c45dfbcc968",
+        "css/github-markdown.css": "c65e2e6a5e310ced1e958598c37acbc40bfc7c657a06087ad0fb3b5308b596f5",
+        "css/main.css": "dc17af07aa3310cf63feeb120eb94d0867d2346310467727e69443274bfe54a2",
+        "css/useMinimalCss.css": "5219001faefc94f47f167b973a5f037c9d3b921e13d991638ce7d1b2b0357b45",
+        "css/useOriginalBootstrap.css": "bba3c2e16899c7cd12cc6b86effde7b2280c88c2e9bf404704155c45dfbcc968",
+        "css/bootstrap/CHANGELOG.md": "799b11c918dcd92c5dca29376f3170d69c2333b65693a8b4d582188b304fa760",
+        "css/bootstrap/Gruntfile.js": "681e955ecf817d4d8fa0a98a13be16525b64ddaf5d8f023001690708d862641a",
+        "css/bootstrap/LICENSE": "9c3e01cc2ff753c4255d573a139ea1972068f6be4451de71e77032e90b78e28e",
+        "css/bootstrap/package.json": "de08baeb7bcbfa132bdc9bc2291dc3d00820033801593426112ef4207306bf51",
+        "css/bootstrap/README.md": "c99ebd38e6530ce3a60113ad249c894fa9e56def4a9db507c860ea0884182f97",
+        "css/bootstrap/fonts/glyphicons-halflings-regular.eot": "13634da87d9e23f8c3ed9108ce1724d183a39ad072e73e1b3d8cbf646d2d0407",
+        "css/bootstrap/fonts/glyphicons-halflings-regular.svg": "d985cda034eab4c9f2403976f8d171fbf6efc4b593107d8b1401e5b6daa46295",
+        "css/bootstrap/fonts/glyphicons-halflings-regular.ttf": "e395044093757d82afcb138957d06a1ea9361bdcf0b442d06a18a8051af57456",
+        "css/bootstrap/fonts/glyphicons-halflings-regular.woff": "a26394f7ede100ca118eff2eda08596275a9839b959c226e15439557a5a80742",
+        "css/bootstrap/fonts/glyphicons-halflings-regular.woff2": "fe185d11a49676890d47bb783312a0cda5a44c4039214094e7957b4c040ef11c",
+        "css/bootstrap/grunt/.jshintrc": "e6738629dee919d6ecdb95a00d67569f139ccc06b8982471fd2c76e79634b019",
+        "css/bootstrap/grunt/bs-commonjs-generator.js": "38dfd9de3409863498f96a2a10ba6f3098dcd9a50f8d34920270597e0b31cf84",
+        "css/bootstrap/grunt/bs-glyphicons-data-generator.js": "acfe681190bd807eb582e8116bf43747b3fa0ec2d4b4466a8c124ff003bd1aae",
+        "css/bootstrap/grunt/bs-lessdoc-parser.js": "ad0ff1bfe784883db787a9824d98fd5764b15c17790ef94ba8a64d25986c9520",
+        "css/bootstrap/grunt/bs-raw-files-generator.js": "ccb11557ee64f6c2d4cab012a3efa245eb4c426003355e29d006b9c5d9a31402",
+        "css/bootstrap/grunt/configBridge.json": "3e1642af6a05cb5676060bc202bdca51a44d1838dc7dc715bfe5cc1636e4d70b",
+        "css/bootstrap/grunt/sauce_browsers.yml": "6f0fbb632a4410a6f7c71912a632cce22383489394598f8569cb00df2a781ff6",
+        "css/bootstrap/js/affix.js": "d06f8b20bb2cbb03db61626d053aa54f54f6fce5dc3370469119f4c51ab12bdf",
+        "css/bootstrap/js/alert.js": "c33fba87c85e06556cdbd3e407b98d86e1963f8d7d7368847e791d43549d8ae5",
+        "css/bootstrap/js/button.js": "a0600d74c8c81092ef1989914d8952408d7f782781eb69b5c97a1e75b17d6025",
+        "css/bootstrap/js/carousel.js": "5708b39d01857ff465e2ed3b9d773099ec87e9358895f0e5c6a2b72519fc957e",
+        "css/bootstrap/js/collapse.js": "43e3cd52e9b2f02ad7e6d729d1d8852100607500c8e834a9bc9634c32c45858a",
+        "css/bootstrap/js/dropdown.js": "35e2381bb52cbaa02e75cad7884d790260ebc1f611b6b710e8df10762d577575",
+        "css/bootstrap/js/modal.js": "91524af503d413292988cbd0f6745342c716d3efa5fe8090ed0d72b1f34fc1b3",
+        "css/bootstrap/js/popover.js": "b8674419d40e02a7d16465eb6b32ff9578ed678cf1da79a738ff5186673a2372",
+        "css/bootstrap/js/scrollspy.js": "7e7a4e0d072860e11969c76d982226e5d55fa82a7faf2783ced2690e3891ba11",
+        "css/bootstrap/js/tab.js": "faa0b0e2ee39402fa2bf6942ef83eb1bc4f92cefc7726c0668a46024938a3f0d",
+        "css/bootstrap/js/tooltip.js": "7de82645d528b9b0681cfef714ab2f5c257dac61b25ee68bcf65b9e2d0b727b4",
+        "css/bootstrap/js/transition.js": "1adcf058e720aa01b1833df9880cecce33e1c579ba6f8e02bdd63bde5de94bb5",
+        "css/bootstrap/less/alerts.less": "ec1e5cbea834df50b5f243f6b7a22b006b52371c704ee3d51c1a53f31f5c7596",
+        "css/bootstrap/less/badges.less": "8ffa3fa540b22cc45b70a435f07ea9d2153b9d42460907d7b877a37ba83ad347",
+        "css/bootstrap/less/bootstrap.less": "fe27341bf7cfc7fe69a3ab07044b3d53e200c78198ede41d442ac60f76460f13",
+        "css/bootstrap/less/breadcrumbs.less": "3b3ecf9eb410493d7a24d62fd0da3c3209821723458382c59583e731f1cbf0a5",
+        "css/bootstrap/less/button-groups.less": "af80afb765bc46efe73bc0f43cc6ebad22192420839aecc783baf9da325fb83d",
+        "css/bootstrap/less/buttons.less": "ca33cfee4488f2fb1dfa03b1c28df9f7c71f29706cfc19e740388e58659bfd02",
+        "css/bootstrap/less/carousel.less": "a65739e850657e8169722be1a2834c15aac1814e148bcbef811c432f3aba68ce",
+        "css/bootstrap/less/close.less": "d536bc3af29e8a9eaf7afd14b108d908a5b885cc3ba7d67478f52e9e6149d7cf",
+        "css/bootstrap/less/code.less": "230e2ceb4e224aed537a98e36331a7877432ca3ca4a905141237309d76a50833",
+        "css/bootstrap/less/component-animations.less": "a8dfc8410cc632c8e5c2c4fff2b1362083a8b4c51b8e2398d7bec3f8fa2518b1",
+        "css/bootstrap/less/dropdowns.less": "212e69022acbb4a67212bc0c046e999b29b15e5fdc057efd364a9e09b6e220fa",
+        "css/bootstrap/less/forms.less": "615c591ca1e6f88039bfb896b113d3f40b0ac1542853292bade9c8b491029b78",
+        "css/bootstrap/less/glyphicons.less": "b4afc58993951eb7445f21d7159113e1ac52d5fbb7aa4e59bd49336923a6fae4",
+        "css/bootstrap/less/grid.less": "a23ba3b4448b02bb5fb7ee89f2b9ffb08eb9ba5aef7c916ab908d7805f77f6a5",
+        "css/bootstrap/less/input-groups.less": "791b0a2f4b22eb358e61d9d71e624ec561fe9065f27fc318f54e0ee09d9a659c",
+        "css/bootstrap/less/jumbotron.less": "00c2f5927a76217db840262c1be100ea63ee12fdccf83ff5a28314646dd6dc6f",
+        "css/bootstrap/less/labels.less": "834d16ce9a7372fc0dcbed76de418519bea8ac08f4fd53593c8a39ef9f1c0403",
+        "css/bootstrap/less/list-group.less": "50c6b7bd73d2278c2a010432bf575cc7a5aec424c93efd0cb03610e0de275e8e",
+        "css/bootstrap/less/media.less": "175e52fcbc3016bb4133763a21c8ffcfdd9747b810b5c73765d9908c1d533ac3",
+        "css/bootstrap/less/mixins.less": "2a79b5474d2bcb85e088fadac03380aee3596ddc37e671f8c8827e7ea725e9bd",
+        "css/bootstrap/less/modals.less": "453a53f34ecfa4ffe07cabe0ccaa7176953b6e01517887f5d8cccbe88b6fbf69",
+        "css/bootstrap/less/navbar.less": "2289bebac761baace2805d634bd2e395f152537836f709768963585cff738e05",
+        "css/bootstrap/less/navs.less": "eaf40ac5ee741e17292c488fbeb29191794fb860de0cebff5e8926b1144f6c73",
+        "css/bootstrap/less/normalize.less": "301829c5ee481cef874ffa6ae8e3f1bc43aff724495002b6c6a97e4ba8186b95",
+        "css/bootstrap/less/pager.less": "463a306977333af40aa6081d6e530d28493838202df0c9658b6616d2542a3989",
+        "css/bootstrap/less/pagination.less": "5a2e42d13a2bf48b047cf169a348cb710c0fd263e0ff8a2107252712655f6133",
+        "css/bootstrap/less/panels.less": "d71f8564e1c2729db389e4d05b5fb3cf097e5b13070b2df08e4ff27d5f53f890",
+        "css/bootstrap/less/popovers.less": "8d79e98f8fa3ce8885f5db4b44c5e1c0d188abcd1f402387a0105e0b219c19dc",
+        "css/bootstrap/less/print.less": "9fe574f7bdd7bb14872e9b3a5240d2196899e6ad1a85bd9e35fde42770683926",
+        "css/bootstrap/less/progress-bars.less": "d2673d7aec52f422341bf9a0666d391f7a85d8e473f25e379f7830839e9606fb",
+        "css/bootstrap/less/responsive-embed.less": "07810396b7fad99e0a4feafa5d66d4087e4d5476718985ca60eba7c263f35b6b",
+        "css/bootstrap/less/responsive-utilities.less": "0b81f691c8fab1bc1489bdbb3c94b4e751ca6b642923544c565191837686581c",
+        "css/bootstrap/less/scaffolding.less": "3694d82b2f1de9012f201c3f429072ab7937864d2b3024f1d03c491db691cf8a",
+        "css/bootstrap/less/tables.less": "08fcaf85f2c90e465d9e91e8eaf50835895299f965bce8c9043651451d407b42",
+        "css/bootstrap/less/theme.less": "4705d12bc0b5e8ac2ae17fb0a0b6828822bbec2714daa3a205ac4387d0b90209",
+        "css/bootstrap/less/thumbnails.less": "c9bb616a1a51da0ef054817f27d014711af4158981fb19fca9427e44d25c6251",
+        "css/bootstrap/less/tooltip.less": "1df69396fe2f0d72f586373b086efc37d00344bec001876371e2f4416634f0cf",
+        "css/bootstrap/less/type.less": "c085aec9954732505eab0ad4db91e7ca8b83f88491824c95dce075bc751f002d",
+        "css/bootstrap/less/utilities.less": "2964cb1371490701a2e79125009f843a874056940aef5aab08b0055ea0314c8a",
+        "css/bootstrap/less/variables.less": "6af12a8f6f42a959d3a46b0bd41f4b4e73ce8e2439ace87263552ca020b34a58",
+        "css/bootstrap/less/wells.less": "03639cb373ad91619d0d07549be8c023461fbb0a777e1372c4e3b4046b8fad5e",
+        "css/bootstrap/less/mixins/alerts.less": "2aef621486dde37d403340889d3b413a1cb56842c1fcf5d6ef026d1edacd3c89",
+        "css/bootstrap/less/mixins/background-variant.less": "780faffdad0b7284af2084025622f21d2392d071c2c893f76bdc60b9f884838f",
+        "css/bootstrap/less/mixins/border-radius.less": "e7135abe1c680bc1bcbd8da348b6f8d2b46e4ecdc0d94fc33d34792e1143deb1",
+        "css/bootstrap/less/mixins/buttons.less": "515bdba761d4365db457a4252eac3f3bc93f0e22192a6b902cb68c43589ea677",
+        "css/bootstrap/less/mixins/center-block.less": "1f0cbd70b351c19286ecc43a1bc6ddff8587ef3b5be9ebe1b6c9ef1aec85a456",
+        "css/bootstrap/less/mixins/clearfix.less": "0d959dc3eeaef00dfb4a9c4f516d5f1522349e13c3fe4f884edd8c65e2203d60",
+        "css/bootstrap/less/mixins/forms.less": "da01e9cb91fcecb71a6d7ee3ab6d930880685efc9b079efda796404a46cc8c88",
+        "css/bootstrap/less/mixins/gradients.less": "31e2b1f8012d28c8bb1de3f16cdc1a51583793acb6c6bf986e0eaed0414b4c8d",
+        "css/bootstrap/less/mixins/grid-framework.less": "53f8f3898bf14b2c109de8b438c23d948bcd245498694ad121caf03cd4f66456",
+        "css/bootstrap/less/mixins/grid.less": "8a68fa09e900789953204cc5c8df3ac810521e32e88e4a01dde72e3df114ede8",
+        "css/bootstrap/less/mixins/hide-text.less": "1a93e4abc4ac5cc19f62789e9afa18db1c4ade851cf8605a9015eb23b9504c8e",
+        "css/bootstrap/less/mixins/image.less": "daab425462730a2f38719cdb9701b7090be934ae204bd1aa9e8e3764790d6499",
+        "css/bootstrap/less/mixins/labels.less": "ffa874438bfb1a2624a28cb172408777fe04ca7f2c61674311b6665a914339fc",
+        "css/bootstrap/less/mixins/list-group.less": "3bb2631787ce83a546288df272bf0210f91ad8ea84ffd491d9dd894284241a9f",
+        "css/bootstrap/less/mixins/nav-divider.less": "953a4a60519e18edab489ed2e1a3b12ffe7960cc4cef3da4df39f858f619f4fd",
+        "css/bootstrap/less/mixins/nav-vertical-align.less": "bdacf3f46bf400ba7a9c7a7fcb86a16e7ef241550ba3ed2f7f1d7066f128125a",
+        "css/bootstrap/less/mixins/opacity.less": "3c983bf54ce9d9125cd6ba84cabe0dfc1edd19c91364451fea6dc437a2d84718",
+        "css/bootstrap/less/mixins/pagination.less": "d80cb2438debf5421a281378a54f58d18b864b9bf29217d810f3c0064decaae4",
+        "css/bootstrap/less/mixins/panels.less": "e74909487c2e6dd14b9aeba7865a0ba0b8c914bec1586a0aa40b65515c28b167",
+        "css/bootstrap/less/mixins/progress-bar.less": "0c3063159b030502eddb76b2476be7d8ebb351aed2c9fe1b0032e52a10ff2382",
+        "css/bootstrap/less/mixins/reset-filter.less": "c4d231408837854ed08f8898274df925a8b505c5b6e4831ee34132f569ecfe24",
+        "css/bootstrap/less/mixins/reset-text.less": "4f6805dfa9a532a67a334bbd2b7954478f1eab12fef17f0feadbe93886337be9",
+        "css/bootstrap/less/mixins/resize.less": "b9adeb75dbdbf9f4171eb9f80e9c25df5895a8584efd4eea84e10ca5f15e9e52",
+        "css/bootstrap/less/mixins/responsive-visibility.less": "544bb2d73b28f85c4d9ee2c5eb391eca30f432eac07870786d041d68d07571fd",
+        "css/bootstrap/less/mixins/size.less": "28bf643df836c230ef0106fca0bb7545eb9243fbf9f14d42def9343dcb8013f1",
+        "css/bootstrap/less/mixins/tab-focus.less": "c1e494f9bc8f5da41d326cc39efebd16284089cd6faa0c314c78599b2b5ec467",
+        "css/bootstrap/less/mixins/table-row.less": "7ac08549ee692ab8899b4a8bb3ae7ae34aae8a745aff36a8fc68c06a6c0184c5",
+        "css/bootstrap/less/mixins/text-emphasis.less": "f819aa725fab94256b001126f5f550820b6ae5273893a5135bfe5eb1d0dd6338",
+        "css/bootstrap/less/mixins/text-overflow.less": "1c56bdb8cc2923bc35be5751da31e12fd72f5f6f7c788b639044f245fa69345d",
+        "css/bootstrap/less/mixins/vendor-prefixes.less": "18a2818052ff188fbc46dc9b4fbaf29faab8575558d5dd0527d04c7e56df966b",
+        "css/bootstrap/dist/css/bootstrap-theme.css": "d5aa6d11c3519b83d1aa9279eec34533f02f3e47a435299b781af73573eb52f0",
+        "css/bootstrap/dist/css/bootstrap-theme.css.map": "41f758a1ad3e085f537164e9c403b9ba6aa54adaeb919e679e0f2a7190d883ec",
+        "css/bootstrap/dist/css/bootstrap-theme.min.css": "a3b3d435fb2cc1ae4cb06a366ec6c10d7b770e4dfd7b91759e66cfb22d4addf7",
+        "css/bootstrap/dist/css/bootstrap-theme.min.css.map": "2fc2446e4ce0cfe209c2bcb6fbefce8db774e33f320207de8b783d08c9e4d1e8",
+        "css/bootstrap/dist/css/bootstrap.css": "03fd71b5486c03a9739d7f60d903b94611cf7abe4a70dd044d5be7f7a9f7cba8",
+        "css/bootstrap/dist/css/bootstrap.css.map": "42a1805ce7839781584540493a2c31ecb7c0a0c1fa422207c18b31be8bb90515",
+        "css/bootstrap/dist/css/bootstrap.min.css": "880de7665b1aaa840303313deca3352af257d55aed4584d5e17f0fbffe0fde01",
+        "css/bootstrap/dist/css/bootstrap.min.css.map": "9a7b77ba6d2bb6756421479e6d441dc2d5f2e75f04cb9e90fea50ddf819a5daa",
+        "css/bootstrap/dist/fonts/glyphicons-halflings-regular.eot": "13634da87d9e23f8c3ed9108ce1724d183a39ad072e73e1b3d8cbf646d2d0407",
+        "css/bootstrap/dist/fonts/glyphicons-halflings-regular.svg": "d985cda034eab4c9f2403976f8d171fbf6efc4b593107d8b1401e5b6daa46295",
+        "css/bootstrap/dist/fonts/glyphicons-halflings-regular.ttf": "e395044093757d82afcb138957d06a1ea9361bdcf0b442d06a18a8051af57456",
+        "css/bootstrap/dist/fonts/glyphicons-halflings-regular.woff": "a26394f7ede100ca118eff2eda08596275a9839b959c226e15439557a5a80742",
+        "css/bootstrap/dist/fonts/glyphicons-halflings-regular.woff2": "fe185d11a49676890d47bb783312a0cda5a44c4039214094e7957b4c040ef11c",
+        "css/bootstrap/dist/js/bootstrap.js": "edc51565bcc1c2d1a6939935cd20dba24328f9f4c2dc305b4009367393c1b99a",
+        "css/bootstrap/dist/js/bootstrap.min.js": "5a4a5359110a773bd154da94c48ffd6a6233a29dfd5a9314555f5ae6c3e47459",
+        "css/bootstrap/dist/js/npm.js": "8c39eb1edbd80d8adaa581dc45792a1271bd187c4eff0e5a8d1905b007911469",
+        "webdriver-ts/package.json": "064cfc47d080a2a0ccac935870bd1c6f9574028ea9e44a54e8929556093d4e83",
+        "webdriver-ts/package-lock.json": "02f40e665e631c6c98c0f9c466726ba4a7c697c8cfcc6add25975da3b905655e",
+        "webdriver-ts/tsconfig.json": "466fc8365404b0345063256209fae1fa0ef793f8cb1a3dc16b8f8e69e0200e3d",
+        "server/package.json": "8d22a8c2201b5edec117fa809f9c91cadc4907c28f372d193ee58b6c9a117344",
+        "server/package-lock.json": "321920c20fc6604fb99783ff2579860c49cdda936ff860abffaa493f6bc0136c",
+        "server/tsconfig.json": "49bcd6d5bea546c8225db33af3d594aef6d5f492c37cdb1069d50a54f1d2759f"
+      },
+      "chrome": "C:/Program Files/Google/Chrome/Application/chrome.exe",
+      "configuration": "Unmodified upstream defaults: 15 CPU samples (selection adds 10), one per memory/size case; default CPU throttles; no slowest samples dropped",
+      "glory_inputs": "D:\\Works\\glory-rs\\glory\\target\\verification\\benchmark-20261215\\source\\inputs.json",
+      "upstream_commit": "b1b9f732a174c03f5bc9ecc8b1aeec89ff04b144",
+      "environment": {
+        "cpu": "Intel(R) Core(TM) Ultra 9 285H",
+        "os": "Microsoft Windows 11 Pro",
+        "chrome": "158.0.8127.109",
+        "node": "v24.18.0",
+        "rust": "rustc 1.100.0 (0ef1bc386 2026-11-09)"
+      },
+      "completed": "2026-12-15T13:57:44.255772+00:00",
+      "result_files": 15
+    }
+  },
+  "versus_dec02_geomean": {
+    "total": 0.9106,
+    "script": 0.9123
+  },
+  "history_dec10": {
+    "inputs": {
+      "glory_commit": "841a106ae805099cfb06d0ddbade8bbdde28b997",
+      "glory_version": "0.11.0",
+      "benchmark_upstream_commit": "c821254606a2450de0d90f5c95042ab4ab862e0b",
+      "fixture_base_commit": "ccbff3064fcbdd2ecb8d9e7308fa97607835ff96",
+      "adaptations": [
+        "local frozen Glory path in standard fixture",
+        "legacy fixed keyed graph count replaced by strict baseline equality plus zero rows/labels"
+      ],
+      "upstream_changes": " server/src/frameworks/frameworksServices.ts | 7 ++++++-\n webdriver-ts/results.json                   | 2 +-\n 2 files changed, 7 insertions(+), 2 deletions(-)\n"
+    },
+    "self": {
+      "operations": {
+        "create_1k": {
+          "wall_ms": {
+            "median": 36.65,
+            "mean": 37.3042,
+            "min": 32.8,
+            "max": 43.2,
+            "n": 48,
+            "round_medians": [
+              36.45,
+              36.85,
+              35.85,
+              38.6
+            ]
+          },
+          "script_ms": {
+            "median": 5.196,
+            "mean": 5.7934,
+            "min": 4.473,
+            "max": 10.586,
+            "n": 48,
+            "round_medians": [
+              5.2885,
+              5.2815,
+              4.8555,
+              5.395
+            ]
+          },
+          "layout_ms": {
+            "median": 13.4855,
+            "mean": 13.8775,
+            "min": 11.26,
+            "max": 18.177,
+            "n": 48,
+            "round_medians": [
+              13.4855,
+              14.113,
+              13.1305,
+              14.106
+            ]
+          },
+          "style_ms": {
+            "median": 3.938,
+            "mean": 4.5751,
+            "min": 3.614,
+            "max": 8.515,
+            "n": 48,
+            "round_medians": [
+              4.1395,
+              3.893,
+              3.848,
+              4.3595
+            ]
+          }
+        },
+        "replace_1k": {
+          "wall_ms": {
+            "median": 34.75,
+            "mean": 34.8833,
+            "min": 26.6,
+            "max": 43.2,
+            "n": 48,
+            "round_medians": [
+              34.35,
+              36.0,
+              34.5,
+              34.75
+            ]
+          },
+          "script_ms": {
+            "median": 8.695,
+            "mean": 9.1192,
+            "min": 7.467,
+            "max": 12.8,
+            "n": 48,
+            "round_medians": [
+              8.242,
+              8.775,
+              8.871,
+              8.783
+            ]
+          },
+          "layout_ms": {
+            "median": 12.9585,
+            "mean": 13.079,
+            "min": 10.428,
+            "max": 18.143,
+            "n": 48,
+            "round_medians": [
+              12.1185,
+              12.9105,
+              13.253,
+              12.9825
+            ]
+          },
+          "style_ms": {
+            "median": 3.8625,
+            "mean": 4.3193,
+            "min": 3.623,
+            "max": 7.943,
+            "n": 48,
+            "round_medians": [
+              3.818,
+              3.855,
+              3.852,
+              4.1035
+            ]
+          }
+        },
+        "update_10th": {
+          "wall_ms": {
+            "median": 22.3,
+            "mean": 22.0021,
+            "min": 9.9,
+            "max": 31.9,
+            "n": 48,
+            "round_medians": [
+              20.9,
+              19.8,
+              22.95,
+              23.0
+            ]
+          },
+          "script_ms": {
+            "median": 0.467,
+            "mean": 0.487,
+            "min": 0.315,
+            "max": 0.823,
+            "n": 48,
+            "round_medians": [
+              0.4645,
+              0.46,
+              0.467,
+              0.4705
+            ]
+          },
+          "layout_ms": {
+            "median": 6.0355,
+            "mean": 6.0337,
+            "min": 2.366,
+            "max": 11.738,
+            "n": 48,
+            "round_medians": [
+              5.664,
+              6.0355,
+              6.3525,
+              6.133
+            ]
+          },
+          "style_ms": {
+            "median": 0.0,
+            "mean": 0,
+            "min": 0,
+            "max": 0,
+            "n": 48,
+            "round_medians": [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "select_row": {
+          "wall_ms": {
+            "median": 24.55,
+            "mean": 23.8687,
+            "min": 9.2,
+            "max": 32.3,
+            "n": 48,
+            "round_medians": [
+              23.45,
+              24.85,
+              27.2,
+              21.35
+            ]
+          },
+          "script_ms": {
+            "median": 0.135,
+            "mean": 0.1372,
+            "min": 0.075,
+            "max": 0.24,
+            "n": 48,
+            "round_medians": [
+              0.136,
+              0.1475,
+              0.1055,
+              0.138
+            ]
+          },
+          "layout_ms": {
+            "median": 0.0,
+            "mean": 0,
+            "min": 0,
+            "max": 0,
+            "n": 48,
+            "round_medians": [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "style_ms": {
+            "median": 0.0805,
+            "mean": 0.077,
+            "min": 0.047,
+            "max": 0.119,
+            "n": 48,
+            "round_medians": [
+              0.089,
+              0.084,
+              0.053,
+              0.0835
+            ]
+          }
+        },
+        "swap_rows": {
+          "wall_ms": {
+            "median": 24.2,
+            "mean": 23.3771,
+            "min": 11.5,
+            "max": 31.3,
+            "n": 48,
+            "round_medians": [
+              22.9,
+              22.15,
+              27.8,
+              21.15
+            ]
+          },
+          "script_ms": {
+            "median": 0.361,
+            "mean": 0.364,
+            "min": 0.233,
+            "max": 0.649,
+            "n": 48,
+            "round_medians": [
+              0.3685,
+              0.385,
+              0.2555,
+              0.366
+            ]
+          },
+          "layout_ms": {
+            "median": 2.039,
+            "mean": 2.3269,
+            "min": 1.398,
+            "max": 4.577,
+            "n": 48,
+            "round_medians": [
+              2.435,
+              2.361,
+              1.6925,
+              2.061
+            ]
+          },
+          "style_ms": {
+            "median": 0.165,
+            "mean": 0.1677,
+            "min": 0.094,
+            "max": 0.251,
+            "n": 48,
+            "round_medians": [
+              0.1655,
+              0.191,
+              0.119,
+              0.173
+            ]
+          }
+        },
+        "remove_row": {
+          "wall_ms": {
+            "median": 22.2,
+            "mean": 21.8792,
+            "min": 11.3,
+            "max": 30.4,
+            "n": 48,
+            "round_medians": [
+              22.3,
+              21.8,
+              21.7,
+              22.0
+            ]
+          },
+          "script_ms": {
+            "median": 0.355,
+            "mean": 0.3688,
+            "min": 0.224,
+            "max": 0.749,
+            "n": 48,
+            "round_medians": [
+              0.3345,
+              0.3535,
+              0.358,
+              0.3565
+            ]
+          },
+          "layout_ms": {
+            "median": 1.947,
+            "mean": 2.2494,
+            "min": 1.291,
+            "max": 4.258,
+            "n": 48,
+            "round_medians": [
+              1.767,
+              1.858,
+              2.0495,
+              2.0175
+            ]
+          },
+          "style_ms": {
+            "median": 0.063,
+            "mean": 0.064,
+            "min": 0.033,
+            "max": 0.169,
+            "n": 48,
+            "round_medians": [
+              0.052,
+              0.0625,
+              0.0605,
+              0.0645
+            ]
+          }
+        },
+        "append_1k": {
+          "wall_ms": {
+            "median": 33.8,
+            "mean": 34.8875,
+            "min": 24.5,
+            "max": 46.2,
+            "n": 48,
+            "round_medians": [
+              36.65,
+              33.1,
+              33.3,
+              34.45
+            ]
+          },
+          "script_ms": {
+            "median": 4.9285,
+            "mean": 5.239,
+            "min": 4.588,
+            "max": 9.205,
+            "n": 48,
+            "round_medians": [
+              4.9265,
+              4.8755,
+              4.9385,
+              5.034
+            ]
+          },
+          "layout_ms": {
+            "median": 15.216,
+            "mean": 15.258,
+            "min": 11.38,
+            "max": 21.888,
+            "n": 48,
+            "round_medians": [
+              15.542,
+              14.357,
+              15.2435,
+              14.198
+            ]
+          },
+          "style_ms": {
+            "median": 3.8215,
+            "mean": 3.8646,
+            "min": 3.639,
+            "max": 4.797,
+            "n": 48,
+            "round_medians": [
+              3.8095,
+              3.8015,
+              3.8285,
+              3.8395
+            ]
+          }
+        },
+        "create_10k": {
+          "wall_ms": {
+            "median": 272.1,
+            "mean": 271.0583,
+            "min": 220,
+            "max": 365.9,
+            "n": 48,
+            "round_medians": [
+              260.15,
+              264.6,
+              272.95,
+              284.75
+            ]
+          },
+          "script_ms": {
+            "median": 49.821,
+            "mean": 49.7844,
+            "min": 42.218,
+            "max": 74.738,
+            "n": 48,
+            "round_medians": [
+              45.565,
+              48.012,
+              50.835,
+              49.699
+            ]
+          },
+          "layout_ms": {
+            "median": 141.609,
+            "mean": 139.0349,
+            "min": 103.727,
+            "max": 202.366,
+            "n": 48,
+            "round_medians": [
+              132.49,
+              133.472,
+              141.609,
+              149.6
+            ]
+          },
+          "style_ms": {
+            "median": 38.945,
+            "mean": 40.6295,
+            "min": 37.298,
+            "max": 57.191,
+            "n": 48,
+            "round_medians": [
+              38.7725,
+              39.028,
+              38.9685,
+              38.9555
+            ]
+          }
+        },
+        "clear_1k": {
+          "wall_ms": {
+            "median": 22.65,
+            "mean": 22.5375,
+            "min": 13.7,
+            "max": 28.8,
+            "n": 48,
+            "round_medians": [
+              21.95,
+              22.75,
+              22.85,
+              22.2
+            ]
+          },
+          "script_ms": {
+            "median": 4.8105,
+            "mean": 5.1244,
+            "min": 3.467,
+            "max": 8.928,
+            "n": 48,
+            "round_medians": [
+              4.7245,
+              5.0495,
+              4.5435,
+              4.892
+            ]
+          },
+          "layout_ms": {
+            "median": 0.0815,
+            "mean": 0.082,
+            "min": 0.049,
+            "max": 0.183,
+            "n": 48,
+            "round_medians": [
+              0.0815,
+              0.065,
+              0.0815,
+              0.0865
+            ]
+          },
+          "style_ms": {
+            "median": 0.018,
+            "mean": 0.0179,
+            "min": 0.011,
+            "max": 0.028,
+            "n": 48,
+            "round_medians": [
+              0.018,
+              0.015,
+              0.0185,
+              0.0175
+            ]
+          }
+        }
+      },
+      "samples": 432,
+      "rounds": 4,
+      "browser": "158.0.8127.108",
+      "artifacts": {
+        "glory": {
+          "wasm_bytes": 464400,
+          "wasm_sha256": "9a0b8c184ed85ed8bcfd0195e06917e8a714b88908d107d4f30de5113719905c",
+          "js_bytes": 35259
+        }
+      },
+      "acceptance": [
+        {
+          "name": "glory",
+          "snapshots": 13,
+          "pictures": [
+            {
+              "stage": "create",
+              "sha256": "63b80a4c23d0ea37cbd7b614681925b26c3edf78abddf5d1cc4193616a3b84e4"
+            },
+            {
+              "stage": "replace",
+              "sha256": "297b078532fc3bf423538fd48b321740b091c3754f1aa99f360be04b1e038643"
+            },
+            {
+              "stage": "append",
+              "sha256": "297b078532fc3bf423538fd48b321740b091c3754f1aa99f360be04b1e038643"
+            },
+            {
+              "stage": "tenk",
+              "sha256": "f9719c789adc56207b44b283f7b9ede984607e7f62f3a89ce9f4d11ae0b4ee09"
+            },
+            {
+              "stage": "middle",
+              "sha256": "29a7fabe8385a7a889bf95d3e31a5d8fc81ddf2c0a4af7a7c2498daeed3fea66"
+            },
+            {
+              "stage": "clear",
+              "sha256": "29e14f091120e81ad56fe8af71020473c843d100b8ffe1f8f6d5d9f52f1202b2"
+            }
+          ],
+          "cleanup": {
+            "profile": "html-display-keyed-v2",
+            "rows": 0,
+            "labels": 0,
+            "instances": 1,
+            "targets": 7,
+            "records": 1,
+            "graph": 7,
+            "owners": 2
+          }
+        }
+      ]
+    },
+    "standard": {
+      "results": {
+        "01_run1k": {
+          "type": "cpu",
+          "metrics": {
+            "total": {
+              "median": 43.4,
+              "mean": 44.8,
+              "min": 40.1,
+              "max": 57.5,
+              "n": 15
+            },
+            "script": {
+              "median": 7.5,
+              "mean": 7.9333,
+              "min": 6.4,
+              "max": 10.5,
+              "n": 15
+            },
+            "paint": {
+              "median": 34.9,
+              "mean": 35.62,
+              "min": 32.2,
+              "max": 45.8,
+              "n": 15
+            }
+          },
+          "file_sha256": "8fa3fdb424b76fa8feb4d54035ae80adc1907070c95cc2660107779a81cc8146"
+        },
+        "02_replace1k": {
+          "type": "cpu",
+          "metrics": {
+            "total": {
+              "median": 49,
+              "mean": 49.42,
+              "min": 44.4,
+              "max": 55,
+              "n": 15
+            },
+            "script": {
+              "median": 12.4,
+              "mean": 12.68,
+              "min": 11.3,
+              "max": 14.3,
+              "n": 15
+            },
+            "paint": {
+              "median": 35.1,
+              "mean": 35.44,
+              "min": 31.8,
+              "max": 39.5,
+              "n": 15
+            }
+          },
+          "file_sha256": "9e5fb93901ce7c08a206a2fea06b9a738f0c81a747846b9db346ca8f7061c3db"
+        },
+        "03_update10th1k_x16": {
+          "type": "cpu",
+          "metrics": {
+            "total": {
+              "median": 65.5,
+              "mean": 65.1,
+              "min": 43.3,
+              "max": 88.2,
+              "n": 15
+            },
+            "script": {
+              "median": 5.8,
+              "mean": 5.9,
+              "min": 3.2,
+              "max": 9.6,
+              "n": 15
+            },
+            "paint": {
+              "median": 53.2,
+              "mean": 51.98,
+              "min": 32.5,
+              "max": 70.5,
+              "n": 15
+            }
+          },
+          "file_sha256": "3431d30203080412e7422ba71845bf3f91bf7b636c1db468196c4e794625a84b"
+        },
+        "04_select1k": {
+          "type": "cpu",
+          "metrics": {
+            "total": {
+              "median": 19.3,
+              "mean": 23.032,
+              "min": 8.6,
+              "max": 41,
+              "n": 25
+            },
+            "script": {
+              "median": 3.4,
+              "mean": 3.98,
+              "min": 2.4,
+              "max": 7.5,
+              "n": 25
+            },
+            "paint": {
+              "median": 12.7,
+              "mean": 14.208,
+              "min": 5.2,
+              "max": 27.2,
+              "n": 25
+            }
+          },
+          "file_sha256": "0736ac80f051c00c9bfd1b6c3eac7dd3e5ea745be9dd3e5b48738ba5c54b34f1"
+        },
+        "05_swap1k": {
+          "type": "cpu",
+          "metrics": {
+            "total": {
+              "median": 65.2,
+              "mean": 56.92,
+              "min": 34.5,
+              "max": 78.7,
+              "n": 15
+            },
+            "script": {
+              "median": 2.8,
+              "mean": 3.7733,
+              "min": 2.2,
+              "max": 9.2,
+              "n": 15
+            },
+            "paint": {
+              "median": 50,
+              "mean": 47.8067,
+              "min": 29.5,
+              "max": 67.4,
+              "n": 15
+            }
+          },
+          "file_sha256": "11d5a23e758aac39a47f727136df3c908e37277e5c6b19a0d51504542267e176"
+        },
+        "06_remove-one-1k": {
+          "type": "cpu",
+          "metrics": {
+            "total": {
+              "median": 33.4,
+              "mean": 34.64,
+              "min": 23.1,
+              "max": 58.5,
+              "n": 15
+            },
+            "script": {
+              "median": 1.3,
+              "mean": 1.4267,
+              "min": 0.8,
+              "max": 2.5,
+              "n": 15
+            },
+            "paint": {
+              "median": 26.4,
+              "mean": 29.3267,
+              "min": 19.8,
+              "max": 51.9,
+              "n": 15
+            }
+          },
+          "file_sha256": "0adcb690f1ab010075ad3640ec86d2d967278cf1c0790976acc85aa0cc54ca2f"
+        },
+        "07_create10k": {
+          "type": "cpu",
+          "metrics": {
+            "total": {
+              "median": 501.5,
+              "mean": 505.1333,
+              "min": 459,
+              "max": 534.4,
+              "n": 15
+            },
+            "script": {
+              "median": 89.4,
+              "mean": 89.4133,
+              "min": 79.3,
+              "max": 96.4,
+              "n": 15
+            },
+            "paint": {
+              "median": 401.6,
+              "mean": 407.1067,
+              "min": 369.7,
+              "max": 433.4,
+              "n": 15
+            }
+          },
+          "file_sha256": "17a6cd908dd9ffc952cf852b7c7c25a872c7193b8af8e6e81b7e771449f324cf"
+        },
+        "08_create1k-after1k_x2": {
+          "type": "cpu",
+          "metrics": {
+            "total": {
+              "median": 54.7,
+              "mean": 55.4,
+              "min": 50.5,
+              "max": 61.7,
+              "n": 15
+            },
+            "script": {
+              "median": 8.8,
+              "mean": 8.7467,
+              "min": 8.1,
+              "max": 9.5,
+              "n": 15
+            },
+            "paint": {
+              "median": 43.8,
+              "mean": 44.5933,
+              "min": 40.1,
+              "max": 51,
+              "n": 15
+            }
+          },
+          "file_sha256": "c5dbc78a8963239d9a6f3d802d32b3953547a3e6e9568fe4472df6414d2f37ec"
+        },
+        "09_clear1k_x8": {
+          "type": "cpu",
+          "metrics": {
+            "total": {
+              "median": 44.3,
+              "mean": 49.98,
+              "min": 34.9,
+              "max": 83.2,
+              "n": 15
+            },
+            "script": {
+              "median": 36.4,
+              "mean": 40.6667,
+              "min": 28.2,
+              "max": 70.1,
+              "n": 15
+            },
+            "paint": {
+              "median": 4.6,
+              "mean": 5.1733,
+              "min": 3.3,
+              "max": 8,
+              "n": 15
+            }
+          },
+          "file_sha256": "914f7f8359e1815984cd63b6a01b8bb4fa657e2ca8bd371477003d1db71806b0"
+        },
+        "21_ready-memory": {
+          "type": "memory",
+          "metrics": {
+            "DEFAULT": {
+              "median": 0.6706,
+              "mean": 0.6706,
+              "min": 0.6706,
+              "max": 0.6706,
+              "n": 1
+            }
+          },
+          "file_sha256": "7635f4e0a69e1647982ae717bab175e0081d7b1b4dfbfb5d90a5e384a7c59581"
+        },
+        "22_run-memory": {
+          "type": "memory",
+          "metrics": {
+            "DEFAULT": {
+              "median": 2.2602,
+              "mean": 2.2602,
+              "min": 2.2602,
+              "max": 2.2602,
+              "n": 1
+            }
+          },
+          "file_sha256": "2a0f3648b2aed943f0843b080132bc0b6e4143efd71ddeaee9e08079d45840dc"
+        },
+        "25_run-clear-memory": {
+          "type": "memory",
+          "metrics": {
+            "DEFAULT": {
+              "median": 0.835,
+              "mean": 0.835,
+              "min": 0.835,
+              "max": 0.835,
+              "n": 1
+            }
+          },
+          "file_sha256": "88079e0d115bfab2790effdee2f81bbcb3e7411b60b70d68b9fec07581dec5c0"
+        },
+        "41_size-uncompressed": {
+          "type": "size",
+          "metrics": {
+            "DEFAULT": {
+              "median": 440.6,
+              "mean": 440.6,
+              "min": 440.6,
+              "max": 440.6,
+              "n": 1
+            }
+          },
+          "file_sha256": "9bff6a12ad67d1ccbc7038a8f97032673029df52316d944ae1a1930e33704a8d"
+        },
+        "42_size-compressed": {
+          "type": "size",
+          "metrics": {
+            "DEFAULT": {
+              "median": 117.4,
+              "mean": 117.4,
+              "min": 117.4,
+              "max": 117.4,
+              "n": 1
+            }
+          },
+          "file_sha256": "8ebd226069081294f5bd5c9572e4b4fbb6c3288ee61aadd2e8765fa1a93a7d03"
+        },
+        "43_first-paint": {
+          "type": "size",
+          "metrics": {
+            "DEFAULT": {
+              "median": 680.7,
+              "mean": 680.7,
+              "min": 680.7,
+              "max": 680.7,
+              "n": 1
+            }
+          },
+          "file_sha256": "ef9cac83e1a750006400e123a0446f73b3ea8d551713117452aba7d4da2bbe95"
+        }
+      },
+      "metadata": {
+        "started": "2026-12-10T05:54:48.920886+00:00",
+        "root": "D:\\Works\\glory-rs\\glory\\target\\verification\\benchmark-20261210\\js-framework-benchmark",
+        "frameworks": [
+          "glory"
+        ],
+        "source_sha256": {
+          "frameworks/keyed/glory/.gitattributes": "e384d8b5445213c5d8f1d6ac72a76e4ad5c55c5699d7077923923aad344926b9",
+          "frameworks/keyed/glory/build.js": "1e9ec62868198392edc7b10ea1990ebd9e2fdb09253cd5eabf6859f71f071e37",
+          "frameworks/keyed/glory/Cargo.lock": "dbcf6ecffdc8bed05651f57648ed7ce766f15d1ad65a74b52198f42728c46bcf",
+          "frameworks/keyed/glory/Cargo.toml": "1c7639ffe7f227e471a3bb39ba0ae538070f81f6f87aa86b9984234ff0891f3b",
+          "frameworks/keyed/glory/index.html": "299c48bcf04c17068a9a72288bfeba013128c4dec5fca5dd13833cd4b3f6c8a9",
+          "frameworks/keyed/glory/package-lock.json": "f41383308a7277df81ba5aa8e6ffb25816fdc1f1bf620f26ead34cff873d1640",
+          "frameworks/keyed/glory/package.json": "79c3b27a808d66257db7b39fd1c25d7ba76a64a481efe802508ea9d375224b08",
+          "frameworks/keyed/glory/README.md": "ccaf15ffe168cd4f4c728b96506177b3ba9a2cae63062e6a8cc70b60d0719475",
+          "frameworks/keyed/glory/bundled-dist/app.d.ts": "08782529828da5b12659ed1427e9f32893d3759dfeb24f094d2cb2b944dbbb6d",
+          "frameworks/keyed/glory/bundled-dist/app.js": "6830cd4ca38fbba34647b1b6cfeea79e2a8a0d0dd6f30deaea5579d4ed2dcf1f",
+          "frameworks/keyed/glory/bundled-dist/app_bg.wasm": "2a70a765ca40642dc9664d9b9aa5b32b1f6d13485c9ee90280dc4298fe84cebf",
+          "frameworks/keyed/glory/bundled-dist/app_bg.wasm.d.ts": "e8170f300142b1fce8171248f655ef118064cebdcb62f9bacfa3605a36386a06",
+          "frameworks/keyed/glory/bundled-dist/index.html": "299c48bcf04c17068a9a72288bfeba013128c4dec5fca5dd13833cd4b3f6c8a9",
+          "frameworks/keyed/glory/src/data.rs": "0eb26f504b3fe5ff2bec4da4bfbff7223cc89c46cc227e2f7e3bcee9cc49e822",
+          "frameworks/keyed/glory/src/main.rs": "5b7276acdd46f6f9a34361a2d832a32902967257ef52b498ecf29e36f94a4403",
+          "frameworks/keyed/glory/src/model.rs": "3ac483cb082bbfe78cd5c5fc5a09356b033dca17ede8f6f0754df81743ad8de0",
+          "frameworks/keyed/glory/bundled-dist/snippets/glory-web-5f51f83383dbb14a/inline0.js": "3c2410aa6d4f0fc7f861051bfa7fedab3e8ce01d9fd60ccfed2c7f680e714c08",
+          "frameworks/keyed/glory/bundled-dist/snippets/glory-web-5f51f83383dbb14a/inline1.js": "45e8c3a81e54d0b00ea65a0969fbb335cc27e4397dec91c3630bd172a49b7280",
+          "frameworks/keyed/glory/bundled-dist/snippets/glory-web-5f51f83383dbb14a/src/template_host.js": "90eed243eb91246b57caf6cc0e9e1c021fe8d2cc79873fce4c34a59945710399",
+          "webdriver-ts/src/benchmarkRunner.ts": "b6eace66ac6564dfd9f9c9f59d286fbb3dc2b7dbe653ac7dee92e3ee276da61d",
+          "webdriver-ts/src/benchmarksCommon.ts": "4d55f48c3a0eb48a123027e1e70327e1a284ff5c7f922d53364f1ca718ededd0",
+          "webdriver-ts/src/benchmarksLighthouse.ts": "2d07c21e3e571a0fe9ec012c27014ba7773715ce7429d8f5fb8fefe57d47bbdd",
+          "webdriver-ts/src/benchmarksPlaywright.ts": "c7060e1e508e72f2b7911214e53d0a60892c72147e0a1e03c9ded968de9e7e1d",
+          "webdriver-ts/src/benchmarksPuppeteer.ts": "39be757a85326e4eae70e0760d118c85da9b72e48fd5eaef3acaac4bd97d4852",
+          "webdriver-ts/src/benchmarksSize.ts": "6b5bacd48a96be7cb76a133312d997df835a098d9fc8b283106527a70c5ec5e5",
+          "webdriver-ts/src/benchmarksWebdriverAfterframe.ts": "129eda428ac69813a19410789768cd797024b0a4fa4fc67356cba13dee0fa028",
+          "webdriver-ts/src/benchmarksWebdriverCDP.ts": "5945c3c7594173374383e203d2bb36d8bd154d083a016a83e8cfa559939ccc23",
+          "webdriver-ts/src/common.ts": "4ea94912eb02831965ac69e8d77261bccf1a3b8375ddbd4300f5fc95b0659ffb",
+          "webdriver-ts/src/computeDuration.test.ts": "3862d4814ea498dd1498de00bcabfbbcd65f2d2e0fc4a151e9e7befad1501b06",
+          "webdriver-ts/src/createResultJS.ts": "9db6ec5dee5713ec224bd760bdec0a475223b8e7961939518b4ff60a909a6425",
+          "webdriver-ts/src/forkedBenchmarkRunnerLighthouse.ts": "e7ff30ef4fd5a72acd1cd40dde9c1ecd4e320a1f5496ea41f60b822fb5e473b5",
+          "webdriver-ts/src/forkedBenchmarkRunnerPlaywright.ts": "daee8073f893417083552a7d22ea0c78bdb4f1b0b19f3671c89d692a3bdceb8e",
+          "webdriver-ts/src/forkedBenchmarkRunnerPuppeteer.ts": "d6616fdf8d5a8619de4b91c5bec0bcb291d699094b2e4a6e4229529fb389aef5",
+          "webdriver-ts/src/forkedBenchmarkRunnerSize.ts": "e09f5602cc7d8109dc84dbe5e5de8231b7650e0ef92f24471e348722d8666da7",
+          "webdriver-ts/src/forkedBenchmarkRunnerWebdriverAfterframe.ts": "72e485110599047bf54df0a416a5263f81421d4d7ae15db841cd6ddee3e5e1fb",
+          "webdriver-ts/src/forkedBenchmarkRunnerWebdriverCDP.ts": "806f0b022a2a0710788ea5a594577ad7c7912a128d88bcd52522a04507732187",
+          "webdriver-ts/src/interval.test.ts": "b6cc9fcf4f2fb504059ac4456f93cc2879844024725725abc871e813515792b2",
+          "webdriver-ts/src/interval.ts": "a7e25a1edbad6a3a820a0721a59e5da5f4ffaac4e3f1f36bd3193ed1eae491ca",
+          "webdriver-ts/src/isCSPCompliant.ts": "27702fe349bafabedfc5f8627de7eab4f923b27720d6f6580b5fbcea0849a7a8",
+          "webdriver-ts/src/isKeyed.ts": "d80823b348b0aba3131a661dc06876d764fc6e26f44a8f810599c6ce7cf274d8",
+          "webdriver-ts/src/lighthouseConfig.ts": "f63edcae3dd2d2abd1a3defad57df667fb7d859d3de4faa3ffc93069b4985252",
+          "webdriver-ts/src/parseTrace.ts": "2feaecdcb32cb4d24be3a4c95f8a2d2602c645ace05e3f453bd75c8b98875cbb",
+          "webdriver-ts/src/playwrightAccess.ts": "7682934c384492bc1cd9f365bd378e86c8e05367f484402893aef8f00e9aed22",
+          "webdriver-ts/src/puppeteerAccess.ts": "4ef701821c37cbf9363977775364c430b84e83dd1a95c51116fa7da5669a68ee",
+          "webdriver-ts/src/stats.test.ts": "008e3d0f73f1163f2aab54c18b6b6e3d2ecb33a4b16110cdabe6e616d9bd674d",
+          "webdriver-ts/src/stats.ts": "6548b78eafe21051465ee81e3d4045c4323909bbc2efc477e69fb2deeb29161c",
+          "webdriver-ts/src/timeline.ts": "e64e6df5b89fb3b4587a3bffb72d0c3245625d1ce3f4215be06dfe0bcd9f70f9",
+          "webdriver-ts/src/webdriverAccess.ts": "e085d41960de7004f054d8b9ce9208afb655023134f52d495636ebaf33d16177",
+          "webdriver-ts/src/webdriverCDPAccess.ts": "411c683c58f19e2a4f07ce76875d41990ad1dd62525a9e7d82b0e3cd67dd60b8",
+          "webdriver-ts/src/writeResults.ts": "32b67633048efa3b0fcc119b4f45ecba8428524f96b3f5bc9398bf86f796cbf6",
+          "webdriver-ts/src/types/jstat.d.ts": "0c56ae17d4afa3cf3c676d8ce09b047ef457e58c020802c97c7041b14c844369",
+          "webdriver-ts/dist/benchmarkRunner.js": "be2774d48f0495b6df82022ddf14d1f9f3b41caeec7c855e1f92da4909192f1e",
+          "webdriver-ts/dist/benchmarkRunner.js.map": "11ef7fcddc3686366bd96b96d82976f9c17a284c31987b0eb1b289bb987f499d",
+          "webdriver-ts/dist/benchmarksCommon.js": "409e0269e493b6342d6fd7e0a682e703db45233ef90c3e0fb509005a27a9157c",
+          "webdriver-ts/dist/benchmarksCommon.js.map": "7ea5cd4d923af8dbfe04d4607d688b0e4f2d6c7c22de81f447cca7a596dd60df",
+          "webdriver-ts/dist/benchmarksLighthouse.js": "4a7045e5a632ae20fbe8d41d92947bf10b477d157739ebe6dbc16f6d4559660a",
+          "webdriver-ts/dist/benchmarksLighthouse.js.map": "3e03cde64f3ff3989de4ce891f234d58a76d4d76f3806337f60fcfa9e4faaa32",
+          "webdriver-ts/dist/benchmarksPlaywright.js": "284ba4357ad99bca89fcb10ed7a8f5a77a01aa98838797e384281f1fc0dbbe19",
+          "webdriver-ts/dist/benchmarksPlaywright.js.map": "63c3379c3de91bd8556af619590f957b2c04230b8a629a552b906d54370e3cb4",
+          "webdriver-ts/dist/benchmarksPuppeteer.js": "20e7386ac68b1f07f55961e6c23e63fc8076e70810a5d78768a4663d7d7be03b",
+          "webdriver-ts/dist/benchmarksPuppeteer.js.map": "798a1775fac98398c4f05ee9f044b559bd4fefaf058a1b2be36872d61e89d8cf",
+          "webdriver-ts/dist/benchmarksSize.js": "d093e48c291f66f58193628d488646217265862468708b1fd7bac98acb744b84",
+          "webdriver-ts/dist/benchmarksSize.js.map": "da208df1c86082ffbeaeab05e7652484e88f8171c4b6281ef9c53485e13b168f",
+          "webdriver-ts/dist/benchmarksWebdriverAfterframe.js": "34021baf02c52f793f6f504e6400267c810a1e77dc60d60018172710f406274a",
+          "webdriver-ts/dist/benchmarksWebdriverAfterframe.js.map": "3141d5ee6fd5507c3937048e29adac9de008582f08216305bccbd0061e65d6b3",
+          "webdriver-ts/dist/benchmarksWebdriverCDP.js": "a35767d74568662d14ba095399d5d35de31b3f3f45f8e16cc5b3b08373914b6c",
+          "webdriver-ts/dist/benchmarksWebdriverCDP.js.map": "ec4acd86641a9e3011b1989c6a66151cb628949a2443ff85a2ae84312263d2bf",
+          "webdriver-ts/dist/common.js": "a3dbb72e7e7fa6bac6f0350aae6e8ff47862577a13824d57c5b295014ce9940b",
+          "webdriver-ts/dist/common.js.map": "56e4629dc4289dc333abc38bfd73959a94c6f702611c4dee2ae62efa65c8acd8",
+          "webdriver-ts/dist/createResultJS.js": "5cc5eec4db846defa562d52a0de351638d231de81ff92ff818b32ad104d46f14",
+          "webdriver-ts/dist/createResultJS.js.map": "fe168d081934d89f94d5d83dd05b7d11cabcd3e235dd8fd838de697cc5ee8c30",
+          "webdriver-ts/dist/forkedBenchmarkRunnerLighthouse.js": "c0eb7ce4e030fbbec1bf716a65d2a54f9e33623a1e7b2fe8d0d8728758983700",
+          "webdriver-ts/dist/forkedBenchmarkRunnerLighthouse.js.map": "144556f327920d50e856b482323cc0eefc32a65c6dec7936031a1d57a8ada553",
+          "webdriver-ts/dist/forkedBenchmarkRunnerPlaywright.js": "e6f3c98e73fe65a4c325b9b2762287fb135d9ededf085ccbee16da7325718c83",
+          "webdriver-ts/dist/forkedBenchmarkRunnerPlaywright.js.map": "12127c7b6a8a1207de794c29fb0209eafa3e48a097251f63cefbf1157f79d3da",
+          "webdriver-ts/dist/forkedBenchmarkRunnerPuppeteer.js": "4380853a070ef46f09d8e8501adb47b5dfb27601703ddbe1d87c720b20d9337a",
+          "webdriver-ts/dist/forkedBenchmarkRunnerPuppeteer.js.map": "10fc77d32f1fbbc7ffe00dd66fec47fc08f6757136cddb05cd247d9c44831b4d",
+          "webdriver-ts/dist/forkedBenchmarkRunnerSize.js": "d0a22b5b22b3de59f5d2e7d1d01756d35e6575758e6401f0ec066847c28f899d",
+          "webdriver-ts/dist/forkedBenchmarkRunnerSize.js.map": "43257a7a691a205b4edf10828689b021805d3ccdd66389f07fd27cc5ba400c08",
+          "webdriver-ts/dist/forkedBenchmarkRunnerWebdriverAfterframe.js": "d3f1e75d2c9430821171303c512a3c93baafe831c5f5a5afffb9c01acb173429",
+          "webdriver-ts/dist/forkedBenchmarkRunnerWebdriverAfterframe.js.map": "b6756955a08a0e41add1f271e448288989329c7615071ac2530e73c69bb1a221",
+          "webdriver-ts/dist/forkedBenchmarkRunnerWebdriverCDP.js": "c4b8fe3e29ba488c023bf4065a6944f294a6baa305569832c1bef465a4bcda6d",
+          "webdriver-ts/dist/forkedBenchmarkRunnerWebdriverCDP.js.map": "4bce5debec22e260056cb6904f6b7a04fd3a7587f6a147666730cbba8c29c954",
+          "webdriver-ts/dist/interval.js": "4090ab243c1f62c31dc0eebf8702b98e72bf9b62bab8c98a9682d89b23c806db",
+          "webdriver-ts/dist/interval.js.map": "171e4a5db34eaba54c5bf53b46bedea693983df7cea537bfe9a4d3e30aac312c",
+          "webdriver-ts/dist/isCSPCompliant.js": "773218cad585db098200d07ac84da594b86a27972c7f59718ea8cdedf1db97ea",
+          "webdriver-ts/dist/isCSPCompliant.js.map": "820fa959a14469ad27749282be9dfefbb8320d09bdeb9ed827da7902d34d55aa",
+          "webdriver-ts/dist/isKeyed.js": "289201f415d5ddb04f1520493e273c94e813624e3aef27db34b516472cd97956",
+          "webdriver-ts/dist/isKeyed.js.map": "7a0a16eb0527c8b564ba95761bb9bb83ed62752b57a176beb2a0d9cb0ef342ad",
+          "webdriver-ts/dist/lighthouseConfig.js": "90d05ea3805ed1246e6e49a723191e0342b8f9ca4f2b9924ca9623622adfc755",
+          "webdriver-ts/dist/lighthouseConfig.js.map": "7413ebcb2f7ed7903a5b2c8ffeff4936cf633d5668b6dee1146bf64ebf530092",
+          "webdriver-ts/dist/parseTrace.js": "6ca0c9bff837782e6f2b8fc18a845ab1d7d64b2fee37a9abfa3d87e264c733d2",
+          "webdriver-ts/dist/parseTrace.js.map": "012eda098a57cce94bf69597a86d7da6c0b8f1caa937ebd6af209a163c97825e",
+          "webdriver-ts/dist/playwrightAccess.js": "70dd1f77a519b0f4266c34bf30e572b77080af1545ef4f2e7e6a8525e05b99fd",
+          "webdriver-ts/dist/playwrightAccess.js.map": "f1db4e71fc28cc1b3bb3c03de565585f0e25684196d18147ffb439151f3eeb32",
+          "webdriver-ts/dist/puppeteerAccess.js": "97c737346e05c2deff23018ad66120d967b3367f346004393697ae49d569b35e",
+          "webdriver-ts/dist/puppeteerAccess.js.map": "0e2d8e58b644fc5092c608267759cfd4ba4b49ccb9187f3b04135822fd89d91e",
+          "webdriver-ts/dist/stats.js": "7f2501bff106a271c8f8505c26bcdb9c1ea2e0de9d5ec5db01b1b39fbbdc6cd0",
+          "webdriver-ts/dist/stats.js.map": "3015ca6672b9e530be227c3be9368a7de83e925ab25b32e564e104229177b460",
+          "webdriver-ts/dist/timeline.js": "ce397ac034cc9c5f6aa52b04584573f70a6a68a03d22242d2e4e262e9ce131cb",
+          "webdriver-ts/dist/timeline.js.map": "0c922248ef4263b4e45d60b9e4df335c088bcacf96e7960a7d4489907709f7b9",
+          "webdriver-ts/dist/webdriverAccess.js": "e6b83d87d5d64863d48773507d839a73edd43a5915713e660670fa5bd2065650",
+          "webdriver-ts/dist/webdriverAccess.js.map": "e187f3088a6425239a160af52d68fbf5b3a75b55637c832bafce721b6152dd52",
+          "webdriver-ts/dist/webdriverCDPAccess.js": "1e4ccc64dab1def5de1b5955a5378010fa576ce18dbedab4cd0c17b0a0e0089c",
+          "webdriver-ts/dist/webdriverCDPAccess.js.map": "de1153324e12d96a1b253262f347a59332f0fe74cab956671a1a4199c265ecaf",
+          "webdriver-ts/dist/writeResults.js": "5415ca237e44fabf3ce044b015a547558d7cbd0e18a81a8c201b0008d2712b37",
+          "webdriver-ts/dist/writeResults.js.map": "c58a4e9e450c19d0f2fc24e908bd3d8afb8703f0775c4aa744870067110d0d77",
+          "server/src/fastify.d.ts": "c36674469401d867862b4dc2a57a4a56c651f95a98545ce7255d08e96193503e",
+          "server/src/config/directories.ts": "e22bb27c708b79049d8042aa642d577d8acad349d6a258d41f5c6447edb36a1c",
+          "server/src/csp/cspControllers.ts": "017e2451590dc9b8f30cbfbe7895a44b4cb123868571e67886460804bce5a321",
+          "server/src/csp/cspDecorator.ts": "586a627e87212a7fa6c70838e8346c6f27017babd9189ae8c34e6fee8fe6f267",
+          "server/src/csp/cspRouter.ts": "13ff295c68a36a6de3f5f7ddfa5c4dec9520a4d5d256747a074ce5ad5a236284",
+          "server/src/frameworks/frameworksControllers.ts": "d3047a3739d98da75ab5ae81fb7b6839e18ce9ffa02d8d12cf9bb89503ebb58e",
+          "server/src/frameworks/frameworksRouter.ts": "32e89f973073af29d2b305b577a6ed0b52eb940cb02e8cced0921c0c8782ea2d",
+          "server/src/frameworks/frameworksServices.ts": "6679dd8f0b23c45b95d5997a446cbbfd257a5a80ec7d97d7ba5f5fdbd6f08b71",
+          "server/src/responseSize/responseSizeController.ts": "5481fc7af288facdbccd6613d90d4c2eb70543ccdcba3614ad4d270748941917",
+          "server/src/responseSize/responseSizeDecorator.ts": "f0b0c1de6492c45682f9b878a022bf07a3b75de4c1c6f8cec73b21545d9be1c5",
+          "server/src/responseSize/responseSizeRouter.ts": "887da19225500344ec32a3d07b3df29e0a25116662d1bb8470cf8fe9cb393a34",
+          "server/src/static/staticRouter.ts": "7b1bbd21885a744727542f6d0b80d88a41fb7d5c2586f7d7b8eb892edd2cd1e1",
+          "server/src/frameworks/helpers/buildFrameworkVersionString.ts": "86f1a73e182d8d773810387f04bc3eeb1186c15edc83c429c7a1d1d819a80c96",
+          "server/src/frameworks/helpers/copyProps.ts": "712d0a1d64041f11aa5cd3939c5edc3c98647f3fd38c97dd82128d27e1fbd7ac",
+          "server/src/frameworks/helpers/index.ts": "be36a7058d2a723f8947b3ecfeb76cf048298725bb3287812797c0bf91de9551",
+          "server/src/frameworks/helpers/prepareFrameworkData.ts": "da66ae4291b5f7d3f35750a15634183944d9484cd95a462bb6ae7dcecd58465d",
+          "server/src/frameworks/types/index.ts": "e368da90ba226d305983204b87b959d152902e2429025682d00b504bb9f89463",
+          "css/currentStyle.css": "bba3c2e16899c7cd12cc6b86effde7b2280c88c2e9bf404704155c45dfbcc968",
+          "css/github-markdown.css": "c65e2e6a5e310ced1e958598c37acbc40bfc7c657a06087ad0fb3b5308b596f5",
+          "css/main.css": "dc17af07aa3310cf63feeb120eb94d0867d2346310467727e69443274bfe54a2",
+          "css/useMinimalCss.css": "5219001faefc94f47f167b973a5f037c9d3b921e13d991638ce7d1b2b0357b45",
+          "css/useOriginalBootstrap.css": "bba3c2e16899c7cd12cc6b86effde7b2280c88c2e9bf404704155c45dfbcc968",
+          "css/bootstrap/CHANGELOG.md": "799b11c918dcd92c5dca29376f3170d69c2333b65693a8b4d582188b304fa760",
+          "css/bootstrap/Gruntfile.js": "681e955ecf817d4d8fa0a98a13be16525b64ddaf5d8f023001690708d862641a",
+          "css/bootstrap/LICENSE": "9c3e01cc2ff753c4255d573a139ea1972068f6be4451de71e77032e90b78e28e",
+          "css/bootstrap/package.json": "de08baeb7bcbfa132bdc9bc2291dc3d00820033801593426112ef4207306bf51",
+          "css/bootstrap/README.md": "c99ebd38e6530ce3a60113ad249c894fa9e56def4a9db507c860ea0884182f97",
+          "css/bootstrap/fonts/glyphicons-halflings-regular.eot": "13634da87d9e23f8c3ed9108ce1724d183a39ad072e73e1b3d8cbf646d2d0407",
+          "css/bootstrap/fonts/glyphicons-halflings-regular.svg": "d985cda034eab4c9f2403976f8d171fbf6efc4b593107d8b1401e5b6daa46295",
+          "css/bootstrap/fonts/glyphicons-halflings-regular.ttf": "e395044093757d82afcb138957d06a1ea9361bdcf0b442d06a18a8051af57456",
+          "css/bootstrap/fonts/glyphicons-halflings-regular.woff": "a26394f7ede100ca118eff2eda08596275a9839b959c226e15439557a5a80742",
+          "css/bootstrap/fonts/glyphicons-halflings-regular.woff2": "fe185d11a49676890d47bb783312a0cda5a44c4039214094e7957b4c040ef11c",
+          "css/bootstrap/grunt/.jshintrc": "e6738629dee919d6ecdb95a00d67569f139ccc06b8982471fd2c76e79634b019",
+          "css/bootstrap/grunt/bs-commonjs-generator.js": "38dfd9de3409863498f96a2a10ba6f3098dcd9a50f8d34920270597e0b31cf84",
+          "css/bootstrap/grunt/bs-glyphicons-data-generator.js": "acfe681190bd807eb582e8116bf43747b3fa0ec2d4b4466a8c124ff003bd1aae",
+          "css/bootstrap/grunt/bs-lessdoc-parser.js": "ad0ff1bfe784883db787a9824d98fd5764b15c17790ef94ba8a64d25986c9520",
+          "css/bootstrap/grunt/bs-raw-files-generator.js": "ccb11557ee64f6c2d4cab012a3efa245eb4c426003355e29d006b9c5d9a31402",
+          "css/bootstrap/grunt/configBridge.json": "3e1642af6a05cb5676060bc202bdca51a44d1838dc7dc715bfe5cc1636e4d70b",
+          "css/bootstrap/grunt/sauce_browsers.yml": "6f0fbb632a4410a6f7c71912a632cce22383489394598f8569cb00df2a781ff6",
+          "css/bootstrap/js/affix.js": "d06f8b20bb2cbb03db61626d053aa54f54f6fce5dc3370469119f4c51ab12bdf",
+          "css/bootstrap/js/alert.js": "c33fba87c85e06556cdbd3e407b98d86e1963f8d7d7368847e791d43549d8ae5",
+          "css/bootstrap/js/button.js": "a0600d74c8c81092ef1989914d8952408d7f782781eb69b5c97a1e75b17d6025",
+          "css/bootstrap/js/carousel.js": "5708b39d01857ff465e2ed3b9d773099ec87e9358895f0e5c6a2b72519fc957e",
+          "css/bootstrap/js/collapse.js": "43e3cd52e9b2f02ad7e6d729d1d8852100607500c8e834a9bc9634c32c45858a",
+          "css/bootstrap/js/dropdown.js": "35e2381bb52cbaa02e75cad7884d790260ebc1f611b6b710e8df10762d577575",
+          "css/bootstrap/js/modal.js": "91524af503d413292988cbd0f6745342c716d3efa5fe8090ed0d72b1f34fc1b3",
+          "css/bootstrap/js/popover.js": "b8674419d40e02a7d16465eb6b32ff9578ed678cf1da79a738ff5186673a2372",
+          "css/bootstrap/js/scrollspy.js": "7e7a4e0d072860e11969c76d982226e5d55fa82a7faf2783ced2690e3891ba11",
+          "css/bootstrap/js/tab.js": "faa0b0e2ee39402fa2bf6942ef83eb1bc4f92cefc7726c0668a46024938a3f0d",
+          "css/bootstrap/js/tooltip.js": "7de82645d528b9b0681cfef714ab2f5c257dac61b25ee68bcf65b9e2d0b727b4",
+          "css/bootstrap/js/transition.js": "1adcf058e720aa01b1833df9880cecce33e1c579ba6f8e02bdd63bde5de94bb5",
+          "css/bootstrap/less/alerts.less": "ec1e5cbea834df50b5f243f6b7a22b006b52371c704ee3d51c1a53f31f5c7596",
+          "css/bootstrap/less/badges.less": "8ffa3fa540b22cc45b70a435f07ea9d2153b9d42460907d7b877a37ba83ad347",
+          "css/bootstrap/less/bootstrap.less": "fe27341bf7cfc7fe69a3ab07044b3d53e200c78198ede41d442ac60f76460f13",
+          "css/bootstrap/less/breadcrumbs.less": "3b3ecf9eb410493d7a24d62fd0da3c3209821723458382c59583e731f1cbf0a5",
+          "css/bootstrap/less/button-groups.less": "af80afb765bc46efe73bc0f43cc6ebad22192420839aecc783baf9da325fb83d",
+          "css/bootstrap/less/buttons.less": "ca33cfee4488f2fb1dfa03b1c28df9f7c71f29706cfc19e740388e58659bfd02",
+          "css/bootstrap/less/carousel.less": "a65739e850657e8169722be1a2834c15aac1814e148bcbef811c432f3aba68ce",
+          "css/bootstrap/less/close.less": "d536bc3af29e8a9eaf7afd14b108d908a5b885cc3ba7d67478f52e9e6149d7cf",
+          "css/bootstrap/less/code.less": "230e2ceb4e224aed537a98e36331a7877432ca3ca4a905141237309d76a50833",
+          "css/bootstrap/less/component-animations.less": "a8dfc8410cc632c8e5c2c4fff2b1362083a8b4c51b8e2398d7bec3f8fa2518b1",
+          "css/bootstrap/less/dropdowns.less": "212e69022acbb4a67212bc0c046e999b29b15e5fdc057efd364a9e09b6e220fa",
+          "css/bootstrap/less/forms.less": "615c591ca1e6f88039bfb896b113d3f40b0ac1542853292bade9c8b491029b78",
+          "css/bootstrap/less/glyphicons.less": "b4afc58993951eb7445f21d7159113e1ac52d5fbb7aa4e59bd49336923a6fae4",
+          "css/bootstrap/less/grid.less": "a23ba3b4448b02bb5fb7ee89f2b9ffb08eb9ba5aef7c916ab908d7805f77f6a5",
+          "css/bootstrap/less/input-groups.less": "791b0a2f4b22eb358e61d9d71e624ec561fe9065f27fc318f54e0ee09d9a659c",
+          "css/bootstrap/less/jumbotron.less": "00c2f5927a76217db840262c1be100ea63ee12fdccf83ff5a28314646dd6dc6f",
+          "css/bootstrap/less/labels.less": "834d16ce9a7372fc0dcbed76de418519bea8ac08f4fd53593c8a39ef9f1c0403",
+          "css/bootstrap/less/list-group.less": "50c6b7bd73d2278c2a010432bf575cc7a5aec424c93efd0cb03610e0de275e8e",
+          "css/bootstrap/less/media.less": "175e52fcbc3016bb4133763a21c8ffcfdd9747b810b5c73765d9908c1d533ac3",
+          "css/bootstrap/less/mixins.less": "2a79b5474d2bcb85e088fadac03380aee3596ddc37e671f8c8827e7ea725e9bd",
+          "css/bootstrap/less/modals.less": "453a53f34ecfa4ffe07cabe0ccaa7176953b6e01517887f5d8cccbe88b6fbf69",
+          "css/bootstrap/less/navbar.less": "2289bebac761baace2805d634bd2e395f152537836f709768963585cff738e05",
+          "css/bootstrap/less/navs.less": "eaf40ac5ee741e17292c488fbeb29191794fb860de0cebff5e8926b1144f6c73",
+          "css/bootstrap/less/normalize.less": "301829c5ee481cef874ffa6ae8e3f1bc43aff724495002b6c6a97e4ba8186b95",
+          "css/bootstrap/less/pager.less": "463a306977333af40aa6081d6e530d28493838202df0c9658b6616d2542a3989",
+          "css/bootstrap/less/pagination.less": "5a2e42d13a2bf48b047cf169a348cb710c0fd263e0ff8a2107252712655f6133",
+          "css/bootstrap/less/panels.less": "d71f8564e1c2729db389e4d05b5fb3cf097e5b13070b2df08e4ff27d5f53f890",
+          "css/bootstrap/less/popovers.less": "8d79e98f8fa3ce8885f5db4b44c5e1c0d188abcd1f402387a0105e0b219c19dc",
+          "css/bootstrap/less/print.less": "9fe574f7bdd7bb14872e9b3a5240d2196899e6ad1a85bd9e35fde42770683926",
+          "css/bootstrap/less/progress-bars.less": "d2673d7aec52f422341bf9a0666d391f7a85d8e473f25e379f7830839e9606fb",
+          "css/bootstrap/less/responsive-embed.less": "07810396b7fad99e0a4feafa5d66d4087e4d5476718985ca60eba7c263f35b6b",
+          "css/bootstrap/less/responsive-utilities.less": "0b81f691c8fab1bc1489bdbb3c94b4e751ca6b642923544c565191837686581c",
+          "css/bootstrap/less/scaffolding.less": "3694d82b2f1de9012f201c3f429072ab7937864d2b3024f1d03c491db691cf8a",
+          "css/bootstrap/less/tables.less": "08fcaf85f2c90e465d9e91e8eaf50835895299f965bce8c9043651451d407b42",
+          "css/bootstrap/less/theme.less": "4705d12bc0b5e8ac2ae17fb0a0b6828822bbec2714daa3a205ac4387d0b90209",
+          "css/bootstrap/less/thumbnails.less": "c9bb616a1a51da0ef054817f27d014711af4158981fb19fca9427e44d25c6251",
+          "css/bootstrap/less/tooltip.less": "1df69396fe2f0d72f586373b086efc37d00344bec001876371e2f4416634f0cf",
+          "css/bootstrap/less/type.less": "c085aec9954732505eab0ad4db91e7ca8b83f88491824c95dce075bc751f002d",
+          "css/bootstrap/less/utilities.less": "2964cb1371490701a2e79125009f843a874056940aef5aab08b0055ea0314c8a",
+          "css/bootstrap/less/variables.less": "6af12a8f6f42a959d3a46b0bd41f4b4e73ce8e2439ace87263552ca020b34a58",
+          "css/bootstrap/less/wells.less": "03639cb373ad91619d0d07549be8c023461fbb0a777e1372c4e3b4046b8fad5e",
+          "css/bootstrap/less/mixins/alerts.less": "2aef621486dde37d403340889d3b413a1cb56842c1fcf5d6ef026d1edacd3c89",
+          "css/bootstrap/less/mixins/background-variant.less": "780faffdad0b7284af2084025622f21d2392d071c2c893f76bdc60b9f884838f",
+          "css/bootstrap/less/mixins/border-radius.less": "e7135abe1c680bc1bcbd8da348b6f8d2b46e4ecdc0d94fc33d34792e1143deb1",
+          "css/bootstrap/less/mixins/buttons.less": "515bdba761d4365db457a4252eac3f3bc93f0e22192a6b902cb68c43589ea677",
+          "css/bootstrap/less/mixins/center-block.less": "1f0cbd70b351c19286ecc43a1bc6ddff8587ef3b5be9ebe1b6c9ef1aec85a456",
+          "css/bootstrap/less/mixins/clearfix.less": "0d959dc3eeaef00dfb4a9c4f516d5f1522349e13c3fe4f884edd8c65e2203d60",
+          "css/bootstrap/less/mixins/forms.less": "da01e9cb91fcecb71a6d7ee3ab6d930880685efc9b079efda796404a46cc8c88",
+          "css/bootstrap/less/mixins/gradients.less": "31e2b1f8012d28c8bb1de3f16cdc1a51583793acb6c6bf986e0eaed0414b4c8d",
+          "css/bootstrap/less/mixins/grid-framework.less": "53f8f3898bf14b2c109de8b438c23d948bcd245498694ad121caf03cd4f66456",
+          "css/bootstrap/less/mixins/grid.less": "8a68fa09e900789953204cc5c8df3ac810521e32e88e4a01dde72e3df114ede8",
+          "css/bootstrap/less/mixins/hide-text.less": "1a93e4abc4ac5cc19f62789e9afa18db1c4ade851cf8605a9015eb23b9504c8e",
+          "css/bootstrap/less/mixins/image.less": "daab425462730a2f38719cdb9701b7090be934ae204bd1aa9e8e3764790d6499",
+          "css/bootstrap/less/mixins/labels.less": "ffa874438bfb1a2624a28cb172408777fe04ca7f2c61674311b6665a914339fc",
+          "css/bootstrap/less/mixins/list-group.less": "3bb2631787ce83a546288df272bf0210f91ad8ea84ffd491d9dd894284241a9f",
+          "css/bootstrap/less/mixins/nav-divider.less": "953a4a60519e18edab489ed2e1a3b12ffe7960cc4cef3da4df39f858f619f4fd",
+          "css/bootstrap/less/mixins/nav-vertical-align.less": "bdacf3f46bf400ba7a9c7a7fcb86a16e7ef241550ba3ed2f7f1d7066f128125a",
+          "css/bootstrap/less/mixins/opacity.less": "3c983bf54ce9d9125cd6ba84cabe0dfc1edd19c91364451fea6dc437a2d84718",
+          "css/bootstrap/less/mixins/pagination.less": "d80cb2438debf5421a281378a54f58d18b864b9bf29217d810f3c0064decaae4",
+          "css/bootstrap/less/mixins/panels.less": "e74909487c2e6dd14b9aeba7865a0ba0b8c914bec1586a0aa40b65515c28b167",
+          "css/bootstrap/less/mixins/progress-bar.less": "0c3063159b030502eddb76b2476be7d8ebb351aed2c9fe1b0032e52a10ff2382",
+          "css/bootstrap/less/mixins/reset-filter.less": "c4d231408837854ed08f8898274df925a8b505c5b6e4831ee34132f569ecfe24",
+          "css/bootstrap/less/mixins/reset-text.less": "4f6805dfa9a532a67a334bbd2b7954478f1eab12fef17f0feadbe93886337be9",
+          "css/bootstrap/less/mixins/resize.less": "b9adeb75dbdbf9f4171eb9f80e9c25df5895a8584efd4eea84e10ca5f15e9e52",
+          "css/bootstrap/less/mixins/responsive-visibility.less": "544bb2d73b28f85c4d9ee2c5eb391eca30f432eac07870786d041d68d07571fd",
+          "css/bootstrap/less/mixins/size.less": "28bf643df836c230ef0106fca0bb7545eb9243fbf9f14d42def9343dcb8013f1",
+          "css/bootstrap/less/mixins/tab-focus.less": "c1e494f9bc8f5da41d326cc39efebd16284089cd6faa0c314c78599b2b5ec467",
+          "css/bootstrap/less/mixins/table-row.less": "7ac08549ee692ab8899b4a8bb3ae7ae34aae8a745aff36a8fc68c06a6c0184c5",
+          "css/bootstrap/less/mixins/text-emphasis.less": "f819aa725fab94256b001126f5f550820b6ae5273893a5135bfe5eb1d0dd6338",
+          "css/bootstrap/less/mixins/text-overflow.less": "1c56bdb8cc2923bc35be5751da31e12fd72f5f6f7c788b639044f245fa69345d",
+          "css/bootstrap/less/mixins/vendor-prefixes.less": "18a2818052ff188fbc46dc9b4fbaf29faab8575558d5dd0527d04c7e56df966b",
+          "css/bootstrap/dist/css/bootstrap-theme.css": "d5aa6d11c3519b83d1aa9279eec34533f02f3e47a435299b781af73573eb52f0",
+          "css/bootstrap/dist/css/bootstrap-theme.css.map": "41f758a1ad3e085f537164e9c403b9ba6aa54adaeb919e679e0f2a7190d883ec",
+          "css/bootstrap/dist/css/bootstrap-theme.min.css": "a3b3d435fb2cc1ae4cb06a366ec6c10d7b770e4dfd7b91759e66cfb22d4addf7",
+          "css/bootstrap/dist/css/bootstrap-theme.min.css.map": "2fc2446e4ce0cfe209c2bcb6fbefce8db774e33f320207de8b783d08c9e4d1e8",
+          "css/bootstrap/dist/css/bootstrap.css": "03fd71b5486c03a9739d7f60d903b94611cf7abe4a70dd044d5be7f7a9f7cba8",
+          "css/bootstrap/dist/css/bootstrap.css.map": "42a1805ce7839781584540493a2c31ecb7c0a0c1fa422207c18b31be8bb90515",
+          "css/bootstrap/dist/css/bootstrap.min.css": "880de7665b1aaa840303313deca3352af257d55aed4584d5e17f0fbffe0fde01",
+          "css/bootstrap/dist/css/bootstrap.min.css.map": "9a7b77ba6d2bb6756421479e6d441dc2d5f2e75f04cb9e90fea50ddf819a5daa",
+          "css/bootstrap/dist/fonts/glyphicons-halflings-regular.eot": "13634da87d9e23f8c3ed9108ce1724d183a39ad072e73e1b3d8cbf646d2d0407",
+          "css/bootstrap/dist/fonts/glyphicons-halflings-regular.svg": "d985cda034eab4c9f2403976f8d171fbf6efc4b593107d8b1401e5b6daa46295",
+          "css/bootstrap/dist/fonts/glyphicons-halflings-regular.ttf": "e395044093757d82afcb138957d06a1ea9361bdcf0b442d06a18a8051af57456",
+          "css/bootstrap/dist/fonts/glyphicons-halflings-regular.woff": "a26394f7ede100ca118eff2eda08596275a9839b959c226e15439557a5a80742",
+          "css/bootstrap/dist/fonts/glyphicons-halflings-regular.woff2": "fe185d11a49676890d47bb783312a0cda5a44c4039214094e7957b4c040ef11c",
+          "css/bootstrap/dist/js/bootstrap.js": "edc51565bcc1c2d1a6939935cd20dba24328f9f4c2dc305b4009367393c1b99a",
+          "css/bootstrap/dist/js/bootstrap.min.js": "5a4a5359110a773bd154da94c48ffd6a6233a29dfd5a9314555f5ae6c3e47459",
+          "css/bootstrap/dist/js/npm.js": "8c39eb1edbd80d8adaa581dc45792a1271bd187c4eff0e5a8d1905b007911469",
+          "webdriver-ts/package.json": "064cfc47d080a2a0ccac935870bd1c6f9574028ea9e44a54e8929556093d4e83",
+          "webdriver-ts/package-lock.json": "02f40e665e631c6c98c0f9c466726ba4a7c697c8cfcc6add25975da3b905655e",
+          "webdriver-ts/tsconfig.json": "466fc8365404b0345063256209fae1fa0ef793f8cb1a3dc16b8f8e69e0200e3d",
+          "server/package.json": "8d22a8c2201b5edec117fa809f9c91cadc4907c28f372d193ee58b6c9a117344",
+          "server/package-lock.json": "321920c20fc6604fb99783ff2579860c49cdda936ff860abffaa493f6bc0136c",
+          "server/tsconfig.json": "49bcd6d5bea546c8225db33af3d594aef6d5f492c37cdb1069d50a54f1d2759f"
+        },
+        "chrome": "C:/Program Files/Google/Chrome/Application/chrome.exe",
+        "configuration": "Unmodified upstream defaults: 15 CPU samples (selection adds 10), one per memory/size case; default CPU throttles; no slowest samples dropped",
+        "glory_inputs": "D:/Works/glory-rs/glory/target/verification/benchmark-20261210/source/inputs.json",
+        "upstream_commit": "c821254606a2450de0d90f5c95042ab4ab862e0b",
+        "environment": {
+          "cpu": "Intel(R) Core(TM) Ultra 9 285H",
+          "os": "Microsoft Windows 11 Pro",
+          "chrome": "158.0.8127.108",
+          "node": "v24.18.0",
+          "rust": "rustc 1.100.0 (0ef1bc386 2026-11-09)"
+        },
+        "completed": "2026-12-10T06:00:16.078594+00:00",
+        "result_files": 15
+      }
+    }
+  },
+  "assets": {
+    "site\\glory\\app.d.ts": "4525b82c83d82db090e36ef6290a2a31f0bc85cda441ba38a92c7d09d011a037",
+    "site\\glory\\app.js": "92f82a637e2ef834b062ad8e98966dd9a05708e0fb71a1cdfc5535e48e129fd8",
+    "site\\glory\\app_bg.wasm": "8d4f110bef74beeb9fedf0caa222eeaa4edd7899f1e5c40682ef5f801486c9d8",
+    "site\\glory\\app_bg.wasm.d.ts": "ca6f6fd409d6d7a1b0eae1a2c92c8e69805a1c206b98dff7508acb71b04860a2",
+    "site\\glory\\bench-harness.js": "2cd11dd99c4b84ddf43ddf6e3b497ac4cf9e67d314eceda686ab75aebff6c085",
+    "site\\glory\\index.html": "38a0ba75ea135202921ba7946051f22ef803a0345705001fd251b74519a0ad4c",
+    "site\\glory\\semantic.css": "50a4dd8bdc298d075522d93bb3a9c9354147b3a20873fcf9e80a67df5f17f0a1",
+    "site\\glory\\snippets\\glory-web-ab113f148ee7bfee\\inline0.js": "3c2410aa6d4f0fc7f861051bfa7fedab3e8ce01d9fd60ccfed2c7f680e714c08",
+    "site\\glory\\snippets\\glory-web-ab113f148ee7bfee\\inline1.js": "45e8c3a81e54d0b00ea65a0969fbb335cc27e4397dec91c3630bd172a49b7280",
+    "site\\glory\\snippets\\glory-web-ab113f148ee7bfee\\src\\template_host.js": "90eed243eb91246b57caf6cc0e9e1c021fe8d2cc79873fce4c34a59945710399",
+    "js-framework-benchmark\\frameworks\\keyed\\glory\\bundled-dist\\app.d.ts": "e857942c9ec20ff6afa6dd14f4e21b54a58c7407cf075795243e65f8ba0cb5fd",
+    "js-framework-benchmark\\frameworks\\keyed\\glory\\bundled-dist\\app.js": "fed8b21d23a732aa52562b21898c16d734eab3618e0ffb8fb38f5e935535b190",
+    "js-framework-benchmark\\frameworks\\keyed\\glory\\bundled-dist\\app_bg.wasm": "20910189055d6411786e0a554d5889576e1afa8d2b7a49363dd11abeab564ae7",
+    "js-framework-benchmark\\frameworks\\keyed\\glory\\bundled-dist\\app_bg.wasm.d.ts": "8b8a7a3aa5031d2f4b1706ce5fc19ceef9c6e6de72ac20a381cf4a94a3cad184",
+    "js-framework-benchmark\\frameworks\\keyed\\glory\\bundled-dist\\index.html": "299c48bcf04c17068a9a72288bfeba013128c4dec5fca5dd13833cd4b3f6c8a9",
+    "js-framework-benchmark\\frameworks\\keyed\\glory\\bundled-dist\\snippets\\glory-web-ab113f148ee7bfee\\inline0.js": "3c2410aa6d4f0fc7f861051bfa7fedab3e8ce01d9fd60ccfed2c7f680e714c08",
+    "js-framework-benchmark\\frameworks\\keyed\\glory\\bundled-dist\\snippets\\glory-web-ab113f148ee7bfee\\inline1.js": "45e8c3a81e54d0b00ea65a0969fbb335cc27e4397dec91c3630bd172a49b7280",
+    "js-framework-benchmark\\frameworks\\keyed\\glory\\bundled-dist\\snippets\\glory-web-ab113f148ee7bfee\\src\\template_host.js": "90eed243eb91246b57caf6cc0e9e1c021fe8d2cc79873fce4c34a59945710399"
+  },
+  "monitor": {
+    "checks": 216,
+    "compilers": []
+  },
+  "versus_dec10_geomean": {
+    "script_ms": 1.0315,
+    "wall_ms": 1.0074,
+    "total": 0.958,
+    "script": 1.0137
+  },
+  "compacted_schema": 1
+}
