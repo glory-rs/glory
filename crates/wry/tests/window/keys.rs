@@ -62,6 +62,63 @@ pub(super) fn mount(app: &WindowApp) -> glory_ui::Result {
                 ),
         )),
     )?;
+    let opened = app.app().scope().cage(false);
+    let trigger_id = SemanticId::new("key-popup-trigger")?;
+    let popup_id = SemanticId::new("key-popup-list")?;
+    let last_id = SemanticId::new("key-popup-last")?;
+    app.mount(
+        group().fill((
+            button()
+                .class("key-popup-trigger")
+                .label("Open selected result")
+                .semantics(opened.map(move |open| {
+                    Some(Box::new(Semantics {
+                        id: Some(trigger_id.clone()),
+                        controls: Some(popup_id.clone()),
+                        combobox: Some(ComboboxKind::Select),
+                        popup: Some(PopupKind::Listbox),
+                        expanded: Some(*open),
+                        active_descendant: open.then(|| last_id.clone()),
+                        ..Default::default()
+                    }))
+                }))
+                .on(EventKind::Activate, move |_| {
+                    opened.revise(|open| *open = !*open)
+                }),
+            view()
+                .class("key-popup-list")
+                .role(Role::Listbox)
+                .semantics(opened.map(move |open| {
+                    Some(Box::new(Semantics {
+                        id: Some(SemanticId::new("key-popup-list").unwrap()),
+                        hidden: !*open,
+                        navigation: Some(Orientation::Vertical),
+                        layer: Some(glory_render::Layer {
+                            modal: false,
+                            focus: glory_render::LayerFocus::Preserve,
+                            anchor: Some(SemanticId::new("key-popup-trigger").unwrap()),
+                            placement: glory_render::LayerPlacement::Anchor(Default::default()),
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    }))
+                }))
+                .fill(
+                    button()
+                        .class("key-popup-last")
+                        .label("Selected last result")
+                        .focus(FocusMode::Programmatic)
+                        .semantics(Some(Box::new(Semantics {
+                            id: Some(SemanticId::new("key-popup-last")?),
+                            option: Some(OptionSemantics {
+                                owner: SemanticId::new("key-popup-list")?,
+                            }),
+                            selected: Some(true),
+                            ..Default::default()
+                        }))),
+                ),
+        )),
+    )?;
     let menu = app.app().scope().cage(None);
     let scope = app.app().scope().downgrade();
     let trigger_id = SemanticId::new("key-menu-trigger")?;

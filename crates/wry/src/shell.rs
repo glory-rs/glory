@@ -68,7 +68,25 @@ pub use tao::dpi::{LogicalSize, PhysicalPosition};
 #[cfg(target_os = "windows")]
 pub use tao::platform::windows::WindowExtWindows as NativeWindowExtWindows;
 pub use tao::window::{Fullscreen, Window as NativeWindow};
+/// One-time platform setup for the main WebView.
+#[cfg(windows)]
+pub type WebViewCreated = Box<dyn FnOnce(&wry::WebView) -> Result<(), ShellError>>;
+/// File paths and physical pointer coordinates delivered on the UI loop.
+#[cfg(not(windows))]
+pub type FileDropHandler = Box<dyn Fn(&wry::WebView, Vec<std::path::PathBuf>, (i32, i32))>;
+
 pub struct Config {
+    /// Reserve only the IPC prefix handled by a separate WebView2 listener.
+    #[cfg(windows)]
+    pub native_ipc_prefix: Option<&'static str>,
+    /// Called once after creation. Does not change IPC routing.
+    #[cfg(windows)]
+    pub webview_created: Option<WebViewCreated>,
+    /// Observe filesystem drops without replacing WebKit's own HTML drag handling.
+    #[cfg(not(windows))]
+    pub file_drop: Option<FileDropHandler>,
+    /// Optional profile directory for the main WebView only.
+    pub webview_data_directory: Option<std::path::PathBuf>,
     /// No tray, startup registration, updater, or platform hooks by default.
     pub native: Option<Box<dyn NativeLifecycle>>,
     pub title: String,
@@ -86,7 +104,14 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
+            webview_data_directory: None,
             native: None,
+            #[cfg(windows)]
+            native_ipc_prefix: None,
+            #[cfg(windows)]
+            webview_created: None,
+            #[cfg(not(windows))]
+            file_drop: None,
             title: "Glory".into(),
             browser: None,
             width: 800.,
@@ -201,6 +226,8 @@ impl Drop for WindowApp {
 
 enum Message {
     Wake,
+    #[cfg(not(windows))]
+    FileDrop(Vec<std::path::PathBuf>, (i32, i32)),
 }
 const IPC_TURN_BUDGET: usize = 64;
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(60);
@@ -340,7 +367,16 @@ impl Shell {
             .asset_provider
             .map(|provider| assets::Pool::new(provider, policy.clone()))
             .transpose()?;
-        let builder = WebViewBuilder::new()
+        let mut context = config
+            .webview_data_directory
+            .map(|dir| wry::WebContext::new(Some(dir)));
+        let builder = match context.as_mut() {
+            Some(context) => WebViewBuilder::new_with_web_context(context),
+            None => WebViewBuilder::new(),
+        };
+        #[cfg(windows)]
+        let native_prefix = config.native_ipc_prefix.filter(|p| !p.is_empty());
+        let builder = builder
             .with_asynchronous_custom_protocol("glory".into(), move |_, request, responder| {
                 let path = request.uri().path();
                 if path == crate::BATCH_PULL_PATH {
@@ -409,11 +445,29 @@ impl Shell {
             .with_new_window_req_handler(|_, _| wry::NewWindowResponse::Deny)
             .with_ipc_handler(move |request| {
                 // Callbacks never borrow UI or invoke user closures.
+                #[cfg(windows)]
+                if native_prefix.is_some_and(|prefix| request.body().starts_with(prefix)) {
+                    return;
+                }
                 let _ = ipc.post(request.into_body());
             })
             .with_url(initial_url);
         let builder = if let Some(script) = config.initialization_script {
             builder.with_initialization_script(script)
+        } else {
+            builder
+        };
+        #[cfg(not(windows))]
+        let builder = if config.file_drop.is_some() {
+            let proxy = self.event_loop.create_proxy();
+            builder.with_drag_drop_handler(move |event| {
+                if let wry::DragDropEvent::Drop { paths, position } = event
+                    && !paths.is_empty()
+                {
+                    let _ = proxy.send_event(Message::FileDrop(paths, position));
+                }
+                false
+            })
         } else {
             builder
         };
@@ -426,6 +480,10 @@ impl Shell {
         #[cfg(not(target_os = "linux"))]
         let webview = builder.build(&window);
         let webview = webview.map_err(|e| ShellError(e.to_string()))?;
+        #[cfg(windows)]
+        if let Some(created) = config.webview_created {
+            created(&webview)?;
+        }
         let mut native = config.native;
         if let Some(host) = &mut native {
             host.opened(&window, &waker)?;
@@ -439,6 +497,11 @@ impl Shell {
         self.event_loop.run_return(|event,target,flow| {
             if exiting {*flow=ControlFlow::Exit;return;}
             *flow=deadline.map_or(ControlFlow::Wait,ControlFlow::WaitUntil);
+            #[cfg(not(windows))]
+            if let Event::UserEvent(Message::FileDrop(paths, position)) = event {
+                if let Some(drop) = &config.file_drop { drop(&webview, paths, position); }
+                return;
+            }
             if let Event::Opened {ref urls}=event && let Some(host)=&mut native {
                 let urls=urls.iter().filter(|url|url.as_str().len()<=8192).take(16).map(ToString::to_string).collect::<Vec<_>>();
                 if let Err(error)=host.opened_urls(&urls){result=Err(error);exiting=true;*flow=ControlFlow::Exit;return;}

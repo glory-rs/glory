@@ -1,4 +1,4 @@
-function createLayers({ origin, event, post, createMotion }) {
+function createLayers({ origin, event, post, createMotion, revealOption }) {
   const motion = createMotion({ origin, event });
   const panels = new Set(),
     scopeNodes = new Set(),
@@ -427,6 +427,12 @@ function createLayers({ origin, event, post, createMotion }) {
         watches.add(panel);
         if (anchor) watches.add(anchor);
         measure(item);
+        // An active descendant may already be set while the listbox is hidden.
+        // Reveal it after opening, when its scroll viewport has real geometry.
+        if (opening && item.preserve && panel.getAttribute("role") === "listbox") {
+          const option = named(anchor?.getAttribute("aria-activedescendant"));
+          if (option?.closest("[role=listbox]") === panel) revealOption(option);
+        }
         if (opening && !item.preserve) focus(first(panel, panel.dataset.glyLayerInitial));
       }
       for (const el of observed)

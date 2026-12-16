@@ -138,6 +138,16 @@ not limits on WebView or OS allocation. The shell serves a local document with
 CSP and blocks navigation; bootstrap scripts are explicit trusted application
 code, not IPC commands.
 
+## Main WebView integration
+
+All hooks on `shell::Config` are optional and apply only to the main WebView.
+Set `webview_data_directory` to supply a profile directory to Wry.
+On Windows, `webview_created` runs once before the native lifecycle opens.
+Use `native_ipc_prefix` only for messages handled by a separate WebView2
+listener. An empty prefix leaves all messages on the Glory IPC channel.
+On macOS and Linux, `file_drop` receives paths and drop coordinates on the
+UI loop while WebKit retains its normal HTML drag handling.
+
 ## Verification
 
 ```sh

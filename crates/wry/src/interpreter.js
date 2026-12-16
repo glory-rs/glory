@@ -810,7 +810,7 @@ function gloryWry(config, factories) {
   window.addEventListener("keydown",raw=>{if(raw.key==="Escape" && drag){if(drag.started)raw.preventDefault();finishDrag("cancel",drag.x,drag.y);}},true);
   const keyboard = createKeyboard({bindings:config.keyBindings,event,origin,observed,control,readValue,canonical});
   const plots = createPlots({origin, parent:e => entries.get(e.parent), main, alive, event});
-  const layers = createLayers({origin, event, post, createMotion});
+  const layers = createLayers({origin, event, post, createMotion, revealOption:keyboard.revealOption});
   function receiveContext(raw, keyboard) {
     const target = raw.target.closest?.("[data-gly-context]");
     const entry = origin(target);
