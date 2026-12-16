@@ -283,10 +283,31 @@ pub fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
     graphics::mount(&app)?;
     structured::mount(&app)?;
     let start = Instant::now();
+    #[cfg(windows)]
+    let created = Rc::new(Cell::new(false));
     Shell::new().run_until(
         app,
         Config {
             title: "Glory Wry acceptance".into(),
+            #[cfg(windows)]
+            webview_created: Some(Box::new({
+                let created = created.clone();
+                move |_| {
+                    created.set(true);
+                    Ok(())
+                }
+            })),
+            #[cfg(windows)]
+            native_ipc_prefix: Some("test:native:"),
+            #[cfg(windows)]
+            initialization_script: Some(
+                concat!(
+                    "window.ipc.postMessage('test:native:probe');\n",
+                    include_str!("../window.js")
+                )
+                .into(),
+            ),
+            #[cfg(not(windows))]
             initialization_script: Some(include_str!("../window.js").into()),
             ..Default::default()
         },
@@ -351,6 +372,8 @@ pub fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
             Ok(query_count.get() == 4 && !window.renderer().in_flight())
         },
     )?;
+    #[cfg(windows)]
+    assert!(created.get(), "missing WebView creation callback");
     assert_eq!(query_count.get(), 4);
     assert!(cancelled.get(), "closing must drop pending owned futures");
     assert!(

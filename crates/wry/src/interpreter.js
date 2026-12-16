@@ -577,9 +577,23 @@ function gloryWry(config, factories) {
     try {
       if(batch.v!==config.v || batch.session!==config.session || BigInt(batch.sequence)!==sequence+1n) throw Error("batch identity/order");
       sequence=BigInt(batch.sequence);
-      for(const command of batch.commands) apply(command);
-      plots.refresh();
-      layers.sync(root);
+      // Queries and actions observe preceding edits, including newly opened popovers.
+      // Keep command order across interleaved edits without syncing per query.
+      let dirty=false, acted=false;
+      const sync = () => {
+        plots.refresh();
+        layers.sync(root);
+        dirty=acted=false;
+      };
+      for(const command of batch.commands) {
+        if(command.op==="action" || command.op==="query") {
+          if(dirty) sync();
+          if(command.op==="action") acted=true;
+        } else dirty=true;
+        apply(command);
+      }
+      // Actions such as scroll can move plot bounds and layer anchors.
+      if(dirty || acted) sync();
       flushActions();
       post({type:"ack",sequence:batch.sequence});
     } catch(error) {fault(error);}
@@ -810,7 +824,7 @@ function gloryWry(config, factories) {
   window.addEventListener("keydown",raw=>{if(raw.key==="Escape" && drag){if(drag.started)raw.preventDefault();finishDrag("cancel",drag.x,drag.y);}},true);
   const keyboard = createKeyboard({bindings:config.keyBindings,event,origin,observed,control,readValue,canonical});
   const plots = createPlots({origin, parent:e => entries.get(e.parent), main, alive, event});
-  const layers = createLayers({origin, event, post, createMotion});
+  const layers = createLayers({origin, event, post, createMotion, revealOption:keyboard.revealOption});
   function receiveContext(raw, keyboard) {
     const target = raw.target.closest?.("[data-gly-context]");
     const entry = origin(target);

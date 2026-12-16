@@ -224,7 +224,9 @@ function createKeyboard({ bindings, event, origin, observed, control, readValue,
       !owner ||
       owner.id !== option.dataset.glyOptionOwner ||
       !owner.isConnected ||
-      owner.closest("[hidden],[data-gly-hidden]")
+      option.closest("[hidden],[inert],[data-gly-hidden],[aria-disabled=true]") ||
+      option.matches(":disabled") ||
+      !option.getClientRects().length
     )
       return;
     const box = option.getBoundingClientRect(),

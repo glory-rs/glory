@@ -168,6 +168,18 @@ document.addEventListener("DOMContentLoaded",()=>{
     if(!pressKey(".key-combo","End"))throw Error("combobox did not capture End");
     await wait(()=>listbox.scrollTop>50);
     if(document.activeElement!==combo || scrollY!==outerScroll)throw Error("revealing an option moved focus or document scroll");
+    const popup=document.querySelector(".key-popup-list"), popupLast=document.querySelector(".key-popup-last"), popupTrigger=document.querySelector(".key-popup-trigger");
+    popup.style.cssText="height:30px;overflow:auto";popupLast.style.marginTop="100px";
+    popupTrigger.focus({preventScroll:true});popupTrigger.click();
+    await wait(()=>popup.matches(":popover-open") && popup.scrollTop>50);
+    if(document.activeElement!==popupTrigger || scrollY!==outerScroll)throw Error("opening a listbox failed to preserve trigger focus or outer scroll");
+    popup.scrollTop=0;
+    popupTrigger.click();await wait(()=>!popup.matches(":popover-open"));
+    // Reopen without an active descendant. Only the explicit action can reveal the option.
+    popupTrigger.click();
+    await wait(()=>popup.matches(":popover-open") && popup.scrollTop>50);
+    if(popupTrigger.hasAttribute("aria-activedescendant"))throw Error("expected action-only reveal");
+    popupTrigger.click();await wait(()=>!popup.matches(":popover-open"));
     document.querySelector(".key-menu-trigger").click();
     await wait(()=>document.activeElement===document.querySelector(".key-menu-next"));
     const virtual=document.querySelector("[data-gly-virtual=root]");
