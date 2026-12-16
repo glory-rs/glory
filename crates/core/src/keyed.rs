@@ -256,15 +256,20 @@ impl<K: Clone + Eq + Hash + 'static, T: 'static> KeyedList<K, T> {
         let (incoming, key) = self.prepare(values, true)?;
         self.check()?;
         let retained: HashSet<_> = incoming.iter().filter_map(|(_, id, _)| *id).collect();
-        let previous = self.order.try_get()?;
+        // Only membership IDs are needed for retirement and order comparison.
+        // Do not clone every user key just to discard the previous snapshot.
+        let previous = self
+            .order
+            .try_with(|order| order.iter().map(RowToken::id).collect::<Vec<_>>())?;
         let source = (self.values.handle.runtime, self.values.handle.key);
         let (order, keys, removed) = self.values.try_revise(|arena| {
             let mut removed = Vec::with_capacity(previous.len());
-            for token in &previous {
-                if !retained.contains(&token.id) {
-                    removed.push(arena.remove(Key::unpack(token.id)).expect("indexed member"));
+            for &id in &previous {
+                if !retained.contains(&id) {
+                    removed.push(arena.remove(Key::unpack(id)).expect("indexed member"));
                 }
             }
+            arena.reserve(incoming.len() - retained.len());
             let mut order = Vec::with_capacity(incoming.len());
             let mut keys = HashMap::with_capacity(incoming.len());
             for (k, previous, value) in incoming {
@@ -288,7 +293,7 @@ impl<K: Clone + Eq + Hash + 'static, T: 'static> KeyedList<K, T> {
             (order, keys, removed)
         })?;
         let changed =
-            previous.len() != order.len() || previous.iter().zip(&order).any(|(a, b)| a.id != b.id);
+            previous.len() != order.len() || previous.iter().zip(&order).any(|(a, b)| *a != b.id);
         let old_meta = self
             .meta
             .try_revise(|m| std::mem::replace(m, Meta { key, keys }))?;
@@ -309,6 +314,7 @@ impl<K: Clone + Eq + Hash + 'static, T: 'static> KeyedList<K, T> {
         self.check()?;
         let source = (self.values.handle.runtime, self.values.handle.key);
         let order = fields::append_members(self.values, |arena| {
+            arena.reserve(incoming.len());
             let mut order = Vec::with_capacity(incoming.len());
             for (k, _, value) in incoming {
                 let id = arena.insert(value).packed();

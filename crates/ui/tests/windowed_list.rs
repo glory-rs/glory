@@ -109,6 +109,52 @@ impl RowHost for Host {
 }
 
 #[test]
+fn replacement_disposes_in_order_before_mounting_and_skips_empty_anchors() {
+    #[derive(Default)]
+    struct Rows {
+        disposed: Vec<usize>,
+        placed: Vec<(usize, Option<usize>)>,
+    }
+    impl RowHost for Rows {
+        type Key = usize;
+        type Row = usize;
+        fn key(&mut self, index: usize) -> usize {
+            index
+        }
+        fn mount(&mut self, index: usize, _: &usize) -> usize {
+            if index >= 4 {
+                assert_eq!(self.disposed, [0, 1, 2, 3]);
+            }
+            index
+        }
+        fn update(&mut self, _: usize, _: &usize, _: &mut usize) {
+            panic!("disjoint windows cannot retain a row")
+        }
+        fn has_content(&self, row: &usize) -> bool {
+            row % 2 == 1
+        }
+        fn place(&mut self, row: &usize, before: Option<&usize>) {
+            self.placed.push((*row, before.copied()));
+        }
+        fn dispose(&mut self, row: usize) {
+            self.disposed.push(row);
+        }
+    }
+    let mut host = Rows::default();
+    let mut cache = Cache::default();
+    cache.reconcile(0..4, 1, &mut host).unwrap();
+    host.placed.clear();
+    let stats = cache.reconcile(4..8, 2, &mut host).unwrap();
+    assert_eq!((stats.created, stats.disposed), (4, 4));
+    assert_eq!(
+        host.placed,
+        [(7, None), (6, Some(7)), (5, Some(7)), (4, Some(5))]
+    );
+    assert_eq!(cache.reconcile(0..0, 3, &mut host).unwrap().disposed, 4);
+    assert_eq!(host.disposed, [0, 1, 2, 3, 4, 5, 6, 7]);
+}
+
+#[test]
 fn retained_order_needs_no_anchor_checks() {
     let mut host = Host::new();
     let mut cache = Cache::default();

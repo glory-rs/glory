@@ -84,6 +84,43 @@ impl<Key: Clone + Eq + Hash, Row> Cache<Key, Row> {
         &self.order
     }
 
+    /// Each has already verified an exact transposition of live direct members.
+    /// No row factory, value revision, temporary key set or LIS is needed.
+    pub(crate) fn swap_members(
+        &mut self,
+        a: usize,
+        b: usize,
+        revision: u64,
+        host: &mut impl RowHost<Key = Key, Row = Row>,
+    ) {
+        debug_assert!(a < b && self.pin.is_none() && self.range == (0..self.order.len()));
+        self.order.swap(a, b);
+        for index in [b, a] {
+            let entry = self.rows.get_mut(&self.order[index]).expect("live member");
+            entry.index = index;
+            entry.order = index;
+            // For neighbors, placing the new first row is sufficient.
+            if index == b && a + 1 == b {
+                continue;
+            }
+            let before = self.order[index + 1..]
+                .iter()
+                .map(|key| &self.rows[key].row)
+                .find(|row| host.has_content(row));
+            host.place(&self.rows[&self.order[index]].row, before);
+        }
+        self.revision = Some(revision);
+    }
+
+    pub(crate) fn reconcile_each(
+        &mut self,
+        count: usize,
+        revision: u64,
+        host: &mut impl RowHost<Key = Key, Row = Row>,
+    ) -> Result<ReconcileStats, Error> {
+        self.reconcile_inner(0..count, revision, None, host, true)
+    }
+
     pub fn reconcile(
         &mut self,
         range: Range<usize>,
@@ -102,6 +139,17 @@ impl<Key: Clone + Eq + Hash, Row> Cache<Key, Row> {
         revision: u64,
         pin: Option<(usize, Key)>,
         host: &mut impl RowHost<Key = Key, Row = Row>,
+    ) -> Result<ReconcileStats, Error> {
+        self.reconcile_inner(range, revision, pin, host, false)
+    }
+
+    fn reconcile_inner(
+        &mut self,
+        range: Range<usize>,
+        revision: u64,
+        pin: Option<(usize, Key)>,
+        host: &mut impl RowHost<Key = Key, Row = Row>,
+        append_tail: bool,
     ) -> Result<ReconcileStats, Error> {
         if range.start > range.end {
             return Err(Error::InvalidRange);
@@ -151,11 +199,13 @@ impl<Key: Clone + Eq + Hash, Row> Cache<Key, Row> {
         // Ordinary scrolls, distant seeks, insertions and deletions retain row
         // order. Only a real inversion needs the LIS allocations and search.
         let mut previous = None;
-        let reordered = next.iter().filter_map(|row| row.old).any(|old| {
-            let inverted = previous.is_some_and(|previous| previous >= old);
+        let mut reordered = false;
+        let mut retained = 0;
+        for old in next.iter().filter_map(|row| row.old) {
+            retained += 1;
+            reordered |= previous.is_some_and(|previous| previous >= old);
             previous = Some(old);
-            inverted
-        });
+        }
         let stable = reordered.then(|| {
             let positions: Vec<_> = next.iter().map(|row| row.old).collect();
             stable_positions(&positions)
@@ -164,15 +214,23 @@ impl<Key: Clone + Eq + Hash, Row> Cache<Key, Row> {
             keys_read: range.len(),
             ..ReconcileStats::default()
         };
-        for key in &self.order {
-            if !keys.contains(key) {
-                host.dispose(self.rows.remove(key).expect("mounted key").row);
-                stats.disposed += 1;
+        self.rows
+            .try_reserve(requested.saturating_sub(self.rows.len()))
+            .map_err(|_| Error::Allocation)?;
+        // Keep disposal in committed order. A full replacement needs no
+        // membership probes, and a pure insertion or reorder drops nothing.
+        if retained != self.order.len() {
+            for key in &self.order {
+                if retained == 0 || !keys.contains(key) {
+                    host.dispose(self.rows.remove(key).expect("mounted key").row);
+                    stats.disposed += 1;
+                }
             }
         }
         let changed = self.revision != Some(revision);
-        for (order, Next { index, key, .. }) in next.iter().enumerate() {
-            if let Some(entry) = self.rows.get_mut(key) {
+        for (order, Next { index, key, old }) in next.iter().enumerate() {
+            if old.is_some() {
+                let entry = self.rows.get_mut(key).expect("retained key");
                 if changed || entry.index != *index {
                     host.update(*index, key, &mut entry.row);
                     entry.index = *index;
@@ -192,18 +250,28 @@ impl<Key: Clone + Eq + Hash, Row> Cache<Key, Row> {
                 stats.created += 1;
             }
         }
-        if stats.created != 0 || reordered {
+        if append_tail
+            && !reordered
+            && stats.created != 0
+            && next[retained..].iter().all(|entry| entry.old.is_none())
+        {
+            // Each owns its complete outlet. Append a wholly new suffix in
+            // document order instead of repeatedly inserting before its head.
+            for entry in &next[retained..] {
+                host.place(&self.rows[&entry.key].row, None);
+            }
+        } else if stats.created != 0 || reordered {
             let mut before = None;
             for i in (0..next.len()).rev() {
+                let row = &self.rows[&next[i].key].row;
                 if next[i].old.is_none() || stable.as_ref().is_some_and(|stable| !stable[i]) {
-                    let anchor = before.map(|index: usize| &self.rows[&next[index].key].row);
-                    host.place(&self.rows[&next[i].key].row, anchor);
+                    host.place(row, before);
                     if next[i].old.is_some() {
                         stats.moved += 1;
                     }
                 }
-                if host.has_content(&self.rows[&next[i].key].row) {
-                    before = Some(i);
+                if host.has_content(row) {
+                    before = Some(row);
                 }
             }
         }

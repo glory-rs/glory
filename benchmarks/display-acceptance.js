@@ -21,6 +21,29 @@ async page => {
   });
  });
  check(JSON.stringify(results.density)==='[{"physical":2,"instances":1,"targets":2},{"physical":201,"instances":1,"targets":2}]','static growth changed indexed host records or omitted physical nodes');
+ results.retiredEvents=await page.evaluate(async()=>{
+  const source=await (await fetch('./app.js')).text();
+  const path=source.match(/from ['"]([^'"]*template_host\.js)['"]/)[1];
+  const api=await import(new URL(path,location.href));
+  const root=document.createElement('div'), clicks=[];
+  const host=api.createHost(root,(id,slot)=>clicks.push([id,slot]));
+  try {
+   // An event on either side of a non-event target, with two roots per row.
+   const button=[1,'button',[],[[0,'click']]];
+   const template=api.defineTemplate(host,JSON.stringify([[button,button],[[[0],2,null],[[0,0],0,null],[[1],2,null]]]));
+   const mount=id=>[1,id,template,0,0,0,0,0,3,id,0,0,0,0,0,0];
+   const created=api.submit(host,new Uint32Array([...mount(1),...mount(2)]),'');
+   if(created[0]!==4||created[1]!==null)throw Error('multi-root mount failed');
+   const [first,second,third,fourth]=root.children;
+   first.click();second.click();
+   const retired=api.submit(host,new Uint32Array([4,1,0,0,0,0,0,0]),'');
+   if(retired[0]!==1||retired[1]!==null||host.instances.has(1)||host.events.has(first)||host.events.has(second))throw Error('retired event targets retained');
+   if(root.children.length!==2||root.firstChild!==third||root.lastChild!==fourth)throw Error('retire changed adjacent roots');
+   third.click();fourth.click();
+   return clicks;
+  } finally {api.destroyHost(host);}
+ });
+ check(JSON.stringify(results.retiredEvents)==='[[1,0],[1,2],[2,0],[2,2]]','event slots changed during retirement');
  results.wide=await page.evaluate(async()=>{
   const source=await (await fetch('./app.js')).text();
   const path=source.match(/from ['"]([^'"]*template_host\.js)['"]/)[1];
@@ -64,7 +87,7 @@ async page => {
   check(await page.evaluate(()=>{
    const label=window.__focused,selection=document.getSelection();
    return document.activeElement===label&&document.querySelectorAll('.bench-row')[window.__destination].querySelector('.lbl')===label&&selection.anchorNode===label.firstChild&&selection.anchorOffset===1&&selection.focusOffset===5;
-  }),'move lost focus, text identity or selection '+JSON.stringify({fallback,...await page.evaluate(()=>{const s=document.getSelection();return {active:document.activeElement?.outerHTML,expected:window.__focused?.outerHTML,anchor:s.anchorNode?.nodeName,ao:s.anchorOffset,fo:s.focusOffset}})}));
+  }),'move lost focus, text identity or selection '+JSON.stringify({fallback,...await page.evaluate(()=>{const s=document.getSelection();return {active:document.activeElement?.outerHTML,expected:window.__focused?.outerHTML,anchor:s.anchorNode?.nodeName,anchorOffset:s.anchorOffset,focusOffset:s.focusOffset}})}));
   await page.evaluate(()=>{if(window.__moveBefore)Object.defineProperty(Element.prototype,'moveBefore',window.__moveBefore);});
  }
  results.focus={atomic:true,fallback:true};

@@ -4,22 +4,34 @@ use std::hash::{BuildHasher, Hash, RandomState};
 
 use super::*;
 
+const NOT_PENDING: usize = usize::MAX;
+
 struct Channel<K> {
     id: u64,
     owner: Key,
     key: K,
-    value: Cage<bool>,
+    // The source only supplies a version and subscribers. The selected key
+    // lives in Control::source, and selected records the last notification.
+    signal: BindingId,
+    pending_index: Cell<usize>,
     selected: Cell<bool>,
 }
+// A unique key in a single view needs no auxiliary allocation. Additional
+// Owners and true hash collisions share the overflow list.
+#[derive(Clone)]
+struct Bucket<K> {
+    first: Rc<Channel<K>>,
+    rest: Vec<Rc<Channel<K>>>,
+}
+
 struct Control<K: 'static> {
     source: Cage<Option<K>>,
     owner: OwnerHandle,
     hash: RandomState,
     next: Cell<u64>,
-    channels: RefCell<HashMap<u64, Vec<Rc<Channel<K>>>>>,
-    // Only live channels actually read ahead of the last notification appear
-    // here. Numeric IDs give deterministic order without retaining user keys.
-    read_ahead: RefCell<BTreeMap<u64, Weak<Channel<K>>>>,
+    channels: RefCell<HashMap<u64, Bucket<K>>>,
+    // Sparse, indexed by Channel::pending_index for constant-time retirement.
+    read_ahead: RefCell<Vec<Rc<Channel<K>>>>,
     previous: RefCell<Rc<Option<K>>>,
 }
 
@@ -71,19 +83,27 @@ impl<K: Eq + 'static> Selected<K> {
         let channel = self.channel.upgrade().ok_or(AccessError::Disposed)?;
         // Subscribe before inspecting the value, without subscribing each row
         // to the shared source. This read is constant-time in the live index.
-        channel.value.try_with(|_| ())?;
+        fields::allow_read()?;
+        let signal = channel.signal;
+        check_reader(signal.runtime)?;
+        let state = lookup(signal.runtime)?;
+        let version = state
+            .borrow()
+            .nodes
+            .get(signal.key)
+            .ok_or(AccessError::Disposed)?
+            .version;
+        track(signal.runtime, signal.key, version)?;
         let selected = control.source.try_with_untracked(|selected| {
             fields::project(|| Ok(selected.as_ref() == Some(&channel.key)))
         })??;
-        if !channel.value.is_alive() {
+        if state.borrow().nodes.get(signal.key).is_none() {
             return Err(AccessError::Disposed);
         }
-        if selected != channel.selected.get() {
-            control
-                .read_ahead
-                .borrow_mut()
-                .entry(channel.id)
-                .or_insert_with(|| Rc::downgrade(&channel));
+        if selected != channel.selected.get() && channel.pending_index.get() == NOT_PENDING {
+            let mut pending = control.read_ahead.borrow_mut();
+            channel.pending_index.set(pending.len());
+            pending.push(channel);
         }
         Ok(selected)
     }
@@ -117,7 +137,7 @@ impl Owner {
             hash: RandomState::new(),
             next: Cell::new(0),
             channels: RefCell::new(HashMap::new()),
-            read_ahead: RefCell::new(BTreeMap::new()),
+            read_ahead: RefCell::new(Vec::new()),
             previous: RefCell::new(previous),
         });
         let selector = Selector {
@@ -129,13 +149,11 @@ impl Owner {
                 let channels = std::mem::take(&mut *control.channels.borrow_mut());
                 control.read_ahead.borrow_mut().clear();
                 let previous = control.previous.replace(Rc::new(None));
-                for channel in channels.values().flatten() {
-                    BindingId {
-                        runtime: channel.value.handle.runtime,
-                        key: channel.value.handle.key,
-                        local: PhantomData,
-                    }
-                    .dispose();
+                for channel in channels
+                    .values()
+                    .flat_map(|bucket| std::iter::once(&bucket.first).chain(&bucket.rest))
+                {
+                    channel.signal.dispose();
                 }
                 drop((channels, previous));
             }
@@ -159,7 +177,6 @@ impl<K: Clone + Eq + Hash + 'static> Control<K> {
             Rc::new(next)
         };
         let mut candidates: Vec<(Rc<Channel<K>>, bool, bool)> = Vec::new();
-        let mut positions = HashMap::new();
         if !same {
             self.previous.replace(next.clone());
             for (key, selected) in [
@@ -167,8 +184,7 @@ impl<K: Clone + Eq + Hash + 'static> Control<K> {
                 (next.as_ref().as_ref(), true),
             ] {
                 let Some(key) = key else { continue };
-                for channel in self.matches(key)? {
-                    positions.insert(channel.id, candidates.len());
+                for channel in self.matches(self.hash(key)?, key)? {
                     candidates.push((channel, selected, false));
                 }
             }
@@ -176,43 +192,69 @@ impl<K: Clone + Eq + Hash + 'static> Control<K> {
         // Even a net-zero source update must invalidate a cached Bond which
         // first observed an intermediate selection. Merge those actual reads
         // with old/new candidates, publishing each live channel exactly once.
-        let pending = std::mem::take(&mut *self.read_ahead.borrow_mut());
-        for (id, weak) in pending {
-            let Some(channel) = weak.upgrade() else {
-                continue;
-            };
-            if let Some(&position) = positions.get(&id) {
-                candidates[position].2 = true;
-            } else {
+        if !self.read_ahead.borrow().is_empty() {
+            for (channel, _, force) in &mut candidates {
+                *force = self.forget_read(channel);
+            }
+            let mut pending = std::mem::take(&mut *self.read_ahead.borrow_mut());
+            // Detach the whole snapshot before calling key equality. A callback
+            // can retire an Owner or make a new read in the next batch.
+            for channel in &pending {
+                channel.pending_index.set(NOT_PENDING);
+            }
+            pending.sort_unstable_by_key(|channel| channel.id);
+            for channel in pending {
                 let selected =
                     fields::project(|| Ok(next.as_ref().as_ref() == Some(&channel.key)))?;
-                positions.insert(id, candidates.len());
                 candidates.push((channel, selected, true));
             }
         }
         for (channel, selected, force) in candidates {
-            if channel.value.is_alive()
-                && (force || channel.selected.get() != selected)
-                && channel.value.try_revise(|value| *value = selected).is_ok()
-            {
+            if !force && channel.selected.get() == selected {
+                continue;
+            }
+            let signal = channel.signal;
+            let state = lookup(signal.runtime)?;
+            let host = {
+                let mut graph = state.borrow_mut();
+                let Some(node) = graph.nodes.get(signal.key) else {
+                    continue;
+                };
+                if node.version == u64::MAX {
+                    continue;
+                }
                 channel.selected.set(selected);
+                graph.publish(signal.key);
+                graph.take_immediate_wake()
+            };
+            if let Some(host) = host {
+                host.wake();
             }
         }
         Ok(())
     }
+    fn forget_read(&self, channel: &Channel<K>) -> bool {
+        let index = channel.pending_index.replace(NOT_PENDING);
+        if index == NOT_PENDING {
+            return false;
+        }
+        let mut pending = self.read_ahead.borrow_mut();
+        pending.swap_remove(index);
+        if let Some(moved) = pending.get(index) {
+            moved.pending_index.set(index);
+        }
+        true
+    }
     fn hash(&self, key: &K) -> Result<u64, AccessError> {
         fields::project(|| Ok(self.hash.hash_one(key)))
     }
-    fn matches(&self, key: &K) -> Result<Vec<Rc<Channel<K>>>, AccessError> {
-        let hash = self.hash(key)?;
-        let candidates = self
-            .channels
-            .borrow()
-            .get(&hash)
-            .cloned()
-            .unwrap_or_default();
-        candidates
-            .into_iter()
+    fn matches(&self, hash: u64, key: &K) -> Result<Vec<Rc<Channel<K>>>, AccessError> {
+        // Snapshot before invoking user equality, which may retire an Owner.
+        let Some(bucket) = self.channels.borrow().get(&hash).cloned() else {
+            return Ok(Vec::new());
+        };
+        std::iter::once(bucket.first)
+            .chain(bucket.rest)
             .filter_map(
                 |channel| match fields::project(|| Ok(channel.key == *key)) {
                     Ok(true) => Some(Ok(channel)),
@@ -223,22 +265,25 @@ impl<K: Clone + Eq + Hash + 'static> Control<K> {
             .collect()
     }
     fn remove(&self, hash: u64, id: u64) {
-        self.read_ahead.borrow_mut().remove(&id);
         let removed = {
             let mut channels = self.channels.borrow_mut();
             let Some(bucket) = channels.get_mut(&hash) else {
                 return;
             };
-            let Some(index) = bucket.iter().position(|channel| channel.id == id) else {
-                return;
-            };
-            let removed = bucket.swap_remove(index);
-            if bucket.is_empty() {
-                channels.remove(&hash);
+            if bucket.first.id == id {
+                if let Some(last) = bucket.rest.pop() {
+                    std::mem::replace(&mut bucket.first, last)
+                } else {
+                    channels.remove(&hash).expect("live bucket").first
+                }
+            } else {
+                let Some(index) = bucket.rest.iter().position(|channel| channel.id == id) else {
+                    return;
+                };
+                bucket.rest.swap_remove(index)
             }
-            removed
         };
-        drop(removed);
+        self.forget_read(&removed);
     }
 }
 impl<K: Clone + Eq + Hash + 'static> Selector<K> {
@@ -260,7 +305,7 @@ impl<K: Clone + Eq + Hash + 'static> Selector<K> {
             return Err(AccessError::WrongRuntime);
         }
         let hash = control.hash(&key)?;
-        let matches = control.matches(&key)?;
+        let matches = control.matches(hash, &key)?;
         // User hashing/equality may have retired an Owner. Validate again before
         // reusing or registering a channel; never attach to its successor slot.
         let state = lookup(owner.runtime)?;
@@ -289,20 +334,30 @@ impl<K: Clone + Eq + Hash + 'static> Selector<K> {
         control
             .next
             .set(id.checked_add(1).expect("selector channel ids exhausted"));
-        let value = make_cage(owner.runtime, owner.key, selected)?;
+        let signal = BindingId {
+            runtime: owner.runtime,
+            key: state
+                .borrow_mut()
+                .insert_node(owner.key, source_node(owner.key, None))?,
+            local: PhantomData,
+        };
         let channel = Rc::new(Channel {
             id,
             owner: owner.key,
             key,
-            value,
+            signal,
+            pending_index: Cell::new(NOT_PENDING),
             selected: Cell::new(selected),
         });
         control
             .channels
             .borrow_mut()
             .entry(hash)
-            .or_default()
-            .push(channel.clone());
+            .and_modify(|bucket| bucket.rest.push(channel.clone()))
+            .or_insert_with(|| Bucket {
+                first: channel.clone(),
+                rest: Vec::new(),
+            });
         let weak = Rc::downgrade(&control);
         state
             .borrow_mut()
@@ -326,7 +381,7 @@ impl<K: Clone + Eq + Hash + 'static> Selector<K> {
             let channels = control.channels.borrow();
             SelectorStats {
                 buckets: channels.len(),
-                channels: channels.values().map(Vec::len).sum(),
+                channels: channels.values().map(|bucket| 1 + bucket.rest.len()).sum(),
                 read_ahead: control.read_ahead.borrow().len(),
             }
         })

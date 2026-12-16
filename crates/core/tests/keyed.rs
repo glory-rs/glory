@@ -199,7 +199,7 @@ fn repeated_replacement_reuses_slots_and_append_preserves_old_field_consumers() 
 }
 
 #[test]
-fn single_member_appends_clone_only_incoming_keys_and_reject_duplicates_atomically() {
+fn append_and_replace_clone_only_incoming_keys_and_reject_duplicates_atomically() {
     use std::hash::{Hash, Hasher};
     struct Key(usize, Rc<Cell<usize>>);
     impl Clone for Key {
@@ -242,5 +242,12 @@ fn single_member_appends_clone_only_incoming_keys_and_reject_duplicates_atomical
     assert_eq!(list.extend(vec![COUNT, 0]), Err(ListError::DuplicateKey));
     assert_eq!(runtime.stats().source_writes, before);
     assert_eq!(list.len_untracked(), COUNT);
-    assert!(list.find(&Key(COUNT, clones)).unwrap().is_none());
+    assert!(list.find(&Key(COUNT, clones.clone())).unwrap().is_none());
+
+    clones.set(0);
+    list.replace(vec![COUNT - 1, COUNT]).unwrap();
+    assert!(clones.get() <= 6, "replacement cloned outgoing keys");
+    assert_eq!(list.len_untracked(), 2);
+    assert!(list.find(&Key(0, clones.clone())).unwrap().is_none());
+    assert!(list.find(&Key(COUNT - 1, clones)).unwrap().is_some());
 }

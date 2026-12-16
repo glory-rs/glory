@@ -23,6 +23,10 @@ pub trait Source: sealed::Source + 'static {
         self.refresh_with(|_| false)
     }
     fn refresh_with(&mut self, mounted: impl Fn(&Self::Key) -> bool) -> Result<usize>;
+    // Only direct members can move without refreshing row values and indices.
+    fn swapped_members(&mut self, _previous: &[Self::Key]) -> Result<Option<(usize, usize)>> {
+        Ok(None)
+    }
     fn key(&self, index: usize) -> Self::Key;
     fn prepare(&self, index: usize, key: &Self::Key) -> Result<Self::Seed>;
     fn row(&self, seed: Self::Seed, owner: &CoreScope) -> (Self::Row, Self::Data);
@@ -75,6 +79,33 @@ impl<K: Clone + Eq + Hash + 'static, T: 'static> Source for Members<K, T> {
             return Err(glory_render::Error::InvalidProps("foreign or disposed list").into());
         }
         Ok(())
+    }
+    fn swapped_members(&mut self, previous: &[u64]) -> Result<Option<(usize, usize)>> {
+        if previous.len() < 2 {
+            return Ok(None);
+        }
+        // Compare generation-bearing IDs, not user keys. A batch may include
+        // multiple edits or a removal and reinsertion under the same key.
+        let swapped = self.source.try_with_order(|order| {
+            if order.len() != previous.len() {
+                return None;
+            }
+            let mut changed = order
+                .iter()
+                .zip(previous)
+                .enumerate()
+                .filter_map(|(i, (token, &id))| (token.id() != id).then_some(i));
+            let a = changed.next()?;
+            let b = changed.next()?;
+            (order[a].id() == previous[b]
+                && order[b].id() == previous[a]
+                && changed.next().is_none())
+            .then_some((a, b))
+        })?;
+        if swapped.is_some() {
+            self.tokens.clear();
+        }
+        Ok(swapped)
     }
     fn refresh_with(&mut self, mounted: impl Fn(&u64) -> bool) -> Result<usize> {
         // Snapshot new tokens before any row factory can mutate the list.

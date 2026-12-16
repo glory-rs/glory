@@ -62,3 +62,8 @@ path = 'tests/graph_stats.rs'
 name = "graph"
 path = "benches/graph.rs"
 harness = false
+
+[[bench]]
+name = "selector"
+path = "benches/selector.rs"
+harness = false

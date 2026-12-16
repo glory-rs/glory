@@ -183,13 +183,137 @@ impl RuntimeStats {
     }
 }
 
+// Most leaf owners only register one or two callbacks. Keep the common
+// case inline and preserve LIFO execution across the spill boundary.
+#[derive(Default)]
+enum Callbacks {
+    #[default]
+    Empty,
+    One(Cancel),
+    Two([Cancel; 2]),
+    Many(Vec<Cancel>),
+}
+impl Callbacks {
+    fn push(&mut self, callback: Cancel) {
+        *self = match std::mem::take(self) {
+            Self::Empty => Self::One(callback),
+            Self::One(first) => Self::Two([first, callback]),
+            Self::Two([first, second]) => Self::Many(vec![first, second, callback]),
+            Self::Many(mut callbacks) => {
+                callbacks.push(callback);
+                Self::Many(callbacks)
+            }
+        };
+    }
+    fn run(self) {
+        match self {
+            Self::Empty => {}
+            Self::One(callback) => callback(),
+            Self::Two([first, second]) => {
+                second();
+                first();
+            }
+            Self::Many(callbacks) => {
+                for callback in callbacks.into_iter().rev() {
+                    callback();
+                }
+            }
+        }
+    }
+}
+
+// A small leaf can own its sources and bindings without allocating a tree.
+// Keep the same Key order as the tree, including after arena slot reuse.
+enum OwnedNodes {
+    Inline { len: u8, keys: [Key; 4] },
+    Tree(BTreeSet<Key>),
+}
+impl Default for OwnedNodes {
+    fn default() -> Self {
+        Self::Inline {
+            len: 0,
+            keys: [Key::unpack(0); 4],
+        }
+    }
+}
+impl OwnedNodes {
+    // Only called for a newly allocated identity.
+    fn insert(&mut self, key: Key) {
+        match self {
+            Self::Inline { keys, len } if usize::from(*len) < keys.len() => {
+                let used = usize::from(*len);
+                let index = keys[..used].partition_point(|k| *k < key);
+                keys.copy_within(index..used, index + 1);
+                keys[index] = key;
+                *len += 1;
+            }
+            Self::Inline { keys, .. } => {
+                let mut tree = BTreeSet::from(*keys);
+                tree.insert(key);
+                *self = Self::Tree(tree);
+            }
+            Self::Tree(tree) => {
+                tree.insert(key);
+            }
+        }
+    }
+    fn remove(&mut self, key: &Key) {
+        match self {
+            Self::Inline { keys, len } => {
+                let used = usize::from(*len);
+                if let Some(index) = keys[..used].iter().position(|k| k == key) {
+                    keys.copy_within(index + 1..used, index);
+                    *len -= 1;
+                }
+            }
+            Self::Tree(tree) => {
+                tree.remove(key);
+            }
+        }
+    }
+    fn for_each(self, f: impl FnMut(Key)) {
+        match self {
+            Self::Inline { keys, len } => keys.into_iter().take(usize::from(len)).for_each(f),
+            Self::Tree(tree) => tree.into_iter().for_each(f),
+        }
+    }
+}
+
+// Leaf owners rarely own child owners or tasks. Keep their empty state to a
+// single nullable pointer rather than two inline BTreeSet headers per row.
+#[derive(Default)]
+struct SparseKeys(
+    #[expect(
+        clippy::box_collection,
+        reason = "shrinks every leaf OwnerData by two words per set"
+    )]
+    Option<Box<BTreeSet<Key>>>,
+);
+impl SparseKeys {
+    fn insert(&mut self, key: Key) {
+        self.0.get_or_insert_with(Default::default).insert(key);
+    }
+    fn remove(&mut self, key: &Key) {
+        if let Some(keys) = &mut self.0 {
+            keys.remove(key);
+            if keys.is_empty() {
+                self.0 = None;
+            }
+        }
+    }
+    #[cfg(test)]
+    fn is_empty(&self) -> bool {
+        self.0.is_none()
+    }
+}
+
 #[derive(Default)]
 struct OwnerData {
     parent: Option<Key>,
-    children: BTreeSet<Key>,
-    nodes: BTreeSet<Key>,
-    tasks: BTreeSet<Key>,
-    cleanup: Vec<Cancel>,
+    children: SparseKeys,
+    nodes: OwnedNodes,
+    tasks: SparseKeys,
+    cleanup: Callbacks,
     instance: Option<Key>,
 }
 
@@ -199,6 +323,10 @@ struct Instance {
 }
 
 struct State {
+    // Empty, bounded scratch space. Cleanup owns the buffers exclusively
+    // through callbacks, so a nested disposal cannot see retired values.
+    spare_nodes: Vec<Node>,
+    spare_fields: Vec<fields::FieldData>,
     pending_invalidations: Vec<Key>,
     root: Key,
     nodes: Arena<Node>,
@@ -311,6 +439,8 @@ impl State {
         let mut owners = Arena::default();
         let root = owners.insert(OwnerData::default());
         Self {
+            spare_nodes: Vec::new(),
+            spare_fields: Vec::new(),
             pending_invalidations: Vec::new(),
             root,
             owners,
@@ -430,10 +560,13 @@ impl State {
         if self.pending_invalidations.capacity() / 2 > self.nodes.len() {
             self.pending_invalidations = Vec::new();
         }
-        let removal = self.fields.detach(key, node.owner);
-        cleanup.fields.extend(removal.fields);
+        if cleanup.nodes.is_empty() {
+            cleanup.nodes = std::mem::take(&mut self.spare_nodes);
+            cleanup.fields = std::mem::take(&mut self.spare_fields);
+        }
+        let aliases = self.fields.detach(key, node.owner, &mut cleanup.fields);
         cleanup.nodes.push(node);
-        for alias in removal.aliases {
+        for alias in aliases {
             self.remove_node(alias, cleanup);
         }
     }
@@ -451,21 +584,30 @@ impl State {
             if let Some(parent) = owner.parent.and_then(|parent| self.owners.get_mut(parent)) {
                 parent.children.remove(&key);
             }
-            pending.extend(owner.children);
+            if let Some(children) = owner.children.0 {
+                pending.extend(*children);
+            }
             if let Some(instance) = owner.instance {
                 self.instances.remove(instance);
             }
-            if !owner.cleanup.is_empty() {
-                cleanup.callbacks.push((key, owner.cleanup));
-            }
-            for task in owner.tasks {
-                if let Some(task) = self.remove_task(task) {
-                    cleanup.tasks.push(task);
+            if !matches!(owner.cleanup, Callbacks::Empty) {
+                // A leaf can hand off its callbacks without another allocation.
+                if cleanup.first_callbacks.is_none() {
+                    cleanup.first_callbacks = Some((key, owner.cleanup));
+                } else {
+                    cleanup.callbacks.push((key, owner.cleanup));
                 }
             }
-            for node in owner.nodes {
-                self.remove_node(node, &mut cleanup);
+            if let Some(tasks) = owner.tasks.0 {
+                for task in *tasks {
+                    if let Some(task) = self.remove_task(task) {
+                        cleanup.tasks.push(task);
+                    }
+                }
             }
+            owner
+                .nodes
+                .for_each(|node| self.remove_node(node, &mut cleanup));
             loop {
                 let Some(next) = pending.pop() else {
                     return cleanup;
@@ -484,11 +626,12 @@ impl State {
 struct Cleanup {
     nodes: Vec<Node>,
     tasks: Vec<TaskState>,
-    callbacks: Vec<(Key, Vec<Cancel>)>,
+    first_callbacks: Option<(Key, Callbacks)>,
+    callbacks: Vec<(Key, Callbacks)>,
     fields: Vec<fields::FieldData>,
 }
 impl Cleanup {
-    fn run(self, runtime: RuntimeId) {
+    fn run(self, runtime: RuntimeId, state: &Shared) {
         // All identities and subscriptions have already been invalidated.
         // Destructors and callbacks execute with no graph borrow held.
         struct Deferred {
@@ -527,6 +670,7 @@ impl Cleanup {
         let Cleanup {
             nodes,
             tasks,
+            first_callbacks,
             callbacks,
             fields,
         } = self;
@@ -539,21 +683,26 @@ impl Cleanup {
         for task in deferred.tasks.by_ref() {
             Deferred::cancel_one(runtime, task);
         }
-        for (owner, callbacks) in callbacks.into_iter().rev() {
-            untracked(|| {
-                enter_owner(runtime, owner, || {
-                    for callback in callbacks.into_iter().rev() {
-                        callback();
-                    }
-                });
-            });
+        for (owner, callbacks) in first_callbacks.into_iter().chain(callbacks).rev() {
+            untracked(|| enter_owner(runtime, owner, || callbacks.run()));
         }
-        let nodes = deferred.nodes.take();
-        let fields = deferred.fields.take();
-        untracked(|| {
-            drop(nodes);
-            drop(fields);
+        let mut nodes = deferred.nodes.take().unwrap();
+        let mut fields = deferred.fields.take().unwrap();
+        let (nodes, fields) = untracked(move || {
+            nodes.clear();
+            fields.clear();
+            (nodes, fields)
         });
+        if nodes.capacity() != 0 {
+            let mut state = state.borrow_mut();
+            // Keep only leaf-sized buffers. A subtree disposal can be huge.
+            if nodes.capacity() <= 8 && state.spare_nodes.capacity() == 0 {
+                state.spare_nodes = nodes;
+            }
+            if fields.capacity() <= 8 && state.spare_fields.capacity() == 0 {
+                state.spare_fields = fields;
+            }
+        }
     }
 }
 
@@ -1018,7 +1167,7 @@ impl Drop for Runtime {
         RUNTIMES.with_borrow_mut(|runtimes| runtimes.remove(&self.id));
         let root = self.state.borrow().root;
         let cleanup = self.state.borrow_mut().dispose_owner(root);
-        cleanup.run(self.id);
+        cleanup.run(self.id, &self.state);
     }
 }
 
@@ -1074,7 +1223,7 @@ impl Owner {
     pub fn dispose(&self) {
         if let Ok(state) = lookup(self.runtime) {
             let cleanup = state.borrow_mut().dispose_owner(self.key);
-            cleanup.run(self.runtime);
+            cleanup.run(self.runtime, &state);
         }
     }
     /// Run untracked after this Owner and its descendants have been invalidated.
@@ -1200,12 +1349,11 @@ impl Owner {
     }
 }
 
-fn make_cage<T: 'static>(runtime: RuntimeId, owner: Key, value: T) -> Result<Cage<T>, AccessError> {
-    allow_creation()?;
-    let node = Node {
+fn source_node(owner: Key, value: Option<Value>) -> Node {
+    Node {
         owner,
         compute: Compute::Source,
-        value: Some(Rc::new(RefCell::new(Box::new(value)))),
+        value,
         version: 1,
         status: Status::Clean,
         rerun: false,
@@ -1215,7 +1363,12 @@ fn make_cage<T: 'static>(runtime: RuntimeId, owner: Key, value: T) -> Result<Cag
         flush_runs: 0,
         dependencies: Dependencies::new(),
         subscribers: Subscribers::new(),
-    };
+    }
+}
+
+fn make_cage<T: 'static>(runtime: RuntimeId, owner: Key, value: T) -> Result<Cage<T>, AccessError> {
+    allow_creation()?;
+    let node = source_node(owner, Some(Rc::new(RefCell::new(Box::new(value)))));
     let key = lookup(runtime)?.borrow_mut().insert_node(owner, node)?;
     Ok(Cage {
         handle: Handle::new(runtime, key),
@@ -1398,7 +1551,7 @@ impl BindingId {
         if let Ok(state) = lookup(self.runtime) {
             let mut cleanup = Cleanup::default();
             state.borrow_mut().remove_node(self.key, &mut cleanup);
-            cleanup.run(self.runtime);
+            cleanup.run(self.runtime, &state);
         }
     }
     pub fn is_alive(self) -> bool {
@@ -1753,6 +1906,103 @@ impl<T> From<Bond<T>> for Vary<T> {
 impl From<&str> for Vary<String> {
     fn from(value: &str) -> Self {
         Self::Value(value.to_owned())
+    }
+}
+
+#[cfg(test)]
+mod retirement_tests {
+    use super::{Key, OwnedNodes, OwnerData, Runtime};
+
+    #[test]
+    fn leaf_owner_releases_optional_child_and_task_sets_when_empty() {
+        assert!(std::mem::size_of::<OwnerData>() <= 16 * std::mem::size_of::<usize>());
+        let runtime = Runtime::new();
+        let parent = runtime.owner();
+        let child = parent.child();
+        let task = parent.task();
+        assert!(
+            !runtime
+                .state
+                .borrow()
+                .owners
+                .get(parent.key)
+                .unwrap()
+                .children
+                .is_empty()
+        );
+        assert!(
+            !runtime
+                .state
+                .borrow()
+                .owners
+                .get(parent.key)
+                .unwrap()
+                .tasks
+                .is_empty()
+        );
+        child.dispose();
+        drop(task);
+        let state = runtime.state.borrow();
+        let data = state.owners.get(parent.key).unwrap();
+        assert!(data.children.is_empty());
+        assert!(data.tasks.is_empty());
+    }
+
+    #[test]
+    fn node_order_survives_removal_reuse_and_spill() {
+        for count in 1..=8 {
+            let mut nodes = OwnedNodes::default();
+            for slot in (0..count).rev() {
+                nodes.insert(Key {
+                    slot,
+                    generation: 0,
+                });
+            }
+            let mid = count / 2;
+            nodes.remove(&Key {
+                slot: mid,
+                generation: 0,
+            });
+            nodes.insert(Key {
+                slot: mid,
+                generation: 1,
+            });
+            let mut actual = Vec::new();
+            nodes.for_each(|key| actual.push(key));
+            assert!(actual.into_iter().eq((0..count).map(|slot| Key {
+                slot,
+                generation: u32::from(slot == mid),
+            })));
+        }
+    }
+
+    #[test]
+    fn nested_disposal_returns_only_empty_leaf_buffers() {
+        let runtime = Runtime::new();
+        let outer = runtime.owner();
+        let inner = runtime.owner();
+        let first = outer.cage(1);
+        let second = inner.cage(2);
+        outer
+            .on_cleanup(move || {
+                assert!(!first.is_alive());
+                assert_eq!(second.get(), 2);
+                inner.dispose();
+            })
+            .unwrap();
+        outer.dispose();
+        assert!(!second.is_alive());
+        {
+            let state = runtime.state.borrow();
+            assert!(state.spare_nodes.is_empty());
+            assert!((1..=8).contains(&state.spare_nodes.capacity()));
+        }
+        let wide = runtime.owner();
+        for i in 0..100 {
+            wide.cage(i);
+        }
+        wide.dispose();
+        assert_eq!(runtime.state.borrow().spare_nodes.capacity(), 0);
     }
 }
 
