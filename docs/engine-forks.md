@@ -1,6 +1,6 @@
 # 引擎依赖维护
 
-Glory 0.13.0 使用 Apace 0.6.0、Takia 0.17.0 和 Wingy 0.32.0。
+Glory 0.13.1 使用 Apace 0.6.0、Takia 0.17.0 和 Wingy 0.32.0。
 Apace 和 Wingy 的同级源码检出均使用 `crates/` 目录。
 构建和质量检查使用 `docs/engine-forks.json` 中的发布提交。
 

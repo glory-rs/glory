@@ -1,6 +1,6 @@
 # Coordinated release versions
 
-Glory 0.13.0 uses Apace 0.6.0, Takia 0.17.0 and Wingy 0.32.0.
+Glory 0.13.1 uses Apace 0.6.0, Takia 0.17.0 and Wingy 0.32.0.
 Publish Glory before Sapid, after validating the exact published engine prerequisites.
 Use the five sibling source repositories. Exact dependency requirements prevent
 silently mixing these changes with older published packages.
