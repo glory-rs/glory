@@ -333,7 +333,7 @@ impl Render for Renderer {
                     "file control outside document modal scope",
                 ));
             }
-            mapper.admit_file_action(action)?;
+            mapper.requests().admit(action)?;
             match action {
                 Action::PickFiles {
                     node,
@@ -376,7 +376,7 @@ impl Render for Renderer {
                     "clipboard source outside document modal scope",
                 ));
             }
-            mapper.admit_clipboard(action)?;
+            mapper.requests().admit(action)?;
             let text = mapper
                 .tree()
                 .node(node)?

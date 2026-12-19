@@ -764,7 +764,70 @@ impl Drop for Evaluation {
     }
 }
 
+// Only suspended checks occupy the heap stack. Clean reads and observers
+// whose dependencies are already current take no extra allocation.
+struct Validation {
+    evaluation: Evaluation,
+    _span: Option<crate::profile::Span>,
+    compute: Compute,
+    old_dependencies: Dependencies,
+    old_value: Option<Value>,
+    profile: Option<Profile>,
+    changed: bool,
+    check: bool,
+    resume: Option<(Key, u64)>,
+}
+
 fn ensure(runtime: RuntimeId, state: &Shared, key: Key) -> Result<(), AccessError> {
+    let mut stack = Vec::new();
+    let mut current = begin_validation(state, key)?;
+    while let Some(mut job) = current {
+        let mut next = None;
+        if job.check {
+            let graph = state.borrow();
+            let resume = job.resume.take();
+            if let Some((child, version)) = resume {
+                job.changed |= graph
+                    .nodes
+                    .get(child)
+                    .is_none_or(|node| node.version != version);
+            }
+            for (&child, &version) in job.old_dependencies.after(resume.map(|(key, _)| key)) {
+                match graph.nodes.get(child) {
+                    None => job.changed = true,
+                    Some(node) if node.status == Status::Clean => {
+                        job.changed |= node.version != version
+                    }
+                    Some(_) => {
+                        next = Some((child, version));
+                        break;
+                    }
+                }
+            }
+        }
+        if let Some((dependency, version)) = next {
+            job.resume = Some((dependency, version));
+            stack.push(job);
+            current = match begin_validation(state, dependency) {
+                Ok(Some(child)) => Some(child),
+                Ok(None) => stack.pop(),
+                Err(error) => {
+                    while stack.pop().is_some() {}
+                    return Err(error);
+                }
+            };
+        } else {
+            if let Err(error) = finish_validation(runtime, state, job) {
+                while stack.pop().is_some() {}
+                return Err(error);
+            }
+            current = stack.pop();
+        }
+    }
+    Ok(())
+}
+
+fn begin_validation(state: &Shared, key: Key) -> Result<Option<Validation>, AccessError> {
     let (compute, old_status, old_dependencies, old_value, profile) = {
         let mut state = state.try_borrow_mut().map_err(|_| AccessError::Borrowed)?;
         let node = state.nodes.get_mut(key).ok_or(AccessError::Disposed)?;
@@ -772,7 +835,7 @@ fn ensure(runtime: RuntimeId, state: &Shared, key: Key) -> Result<(), AccessErro
             return Err(AccessError::Cycle);
         }
         if node.status == Status::Clean {
-            return Ok(());
+            return Ok(None);
         }
         let job = (
             node.compute.clone(),
@@ -803,28 +866,41 @@ fn ensure(runtime: RuntimeId, state: &Shared, key: Key) -> Result<(), AccessErro
     } else {
         Mode::Pure
     };
-    let mut evaluation = Evaluation::new(state, key, mode);
-    if old_status == Status::Check {
-        let mut changed = false;
-        for (dependency, version) in &old_dependencies {
-            if state.borrow().nodes.get(*dependency).is_none() {
-                changed = true;
-                continue;
-            }
-            ensure(runtime, state, *dependency)?;
-            changed |= state
-                .borrow()
-                .nodes
-                .get(*dependency)
-                .is_none_or(|source| source.version != *version);
+    Ok(Some(Validation {
+        evaluation: Evaluation::new(state, key, mode),
+        _span: _validation,
+        compute,
+        old_dependencies,
+        old_value,
+        profile,
+        changed: old_status != Status::Check,
+        check: old_status == Status::Check,
+        resume: None,
+    }))
+}
+
+fn finish_validation(
+    runtime: RuntimeId,
+    state: &Shared,
+    job: Validation,
+) -> Result<(), AccessError> {
+    let Validation {
+        mut evaluation,
+        _span,
+        compute,
+        old_dependencies,
+        old_value,
+        profile,
+        changed,
+        ..
+    } = job;
+    let key = evaluation.key;
+    if !changed {
+        if let Some(node) = state.borrow_mut().nodes.get_mut(key) {
+            node.status = Status::Clean;
         }
-        if !changed {
-            if let Some(node) = state.borrow_mut().nodes.get_mut(key) {
-                node.status = Status::Clean;
-            }
-            evaluation.complete = true;
-            return Ok(());
-        }
+        evaluation.complete = true;
+        return Ok(());
     }
 
     evaluation.start_tracking(runtime);

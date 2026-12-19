@@ -115,7 +115,10 @@ impl Dom {
             {
                 continue;
             }
-            if mapper.finish_clipboard(node, request, revision)? {
+            if mapper
+                .requests()
+                .finish_clipboard(node, request, revision)?
+            {
                 self.inputs.borrow_mut().push(Input::Event {
                     node,
                     event: Event::Clipboard {

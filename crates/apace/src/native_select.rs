@@ -29,6 +29,7 @@ pub(super) struct Control {
     pub options: glory_html::SelectOptions,
     pub rows: Vec<Row>,
     pub panel: EngineId,
+    placement: Option<[f64; 4]>,
     caption: Option<EngineId>,
     #[cfg(feature = "shell-base")]
     pub inline: bool,
@@ -132,6 +133,7 @@ impl Control {
             }
         }
         Self {
+            placement: None,
             options,
             rows,
             panel,
@@ -293,16 +295,19 @@ pub(super) fn position(dom: &mut Dom) -> bool {
         main.y - height
     }
     .clamp(0., (f64::from(vh) - height).max(0.));
-    let css = format!("left:{x}px;top:{y}px;width:{width}px;max-height:{height}px");
-    let panel = control.panel;
-    if dom
-        .doc
-        .get_node(panel)
-        .and_then(|n| n.attr(attr("style").local))
-        == Some(css.as_str())
-    {
+    let placement = [x, y, width, height];
+    if control.placement == Some(placement) {
         return false;
     }
+    let panel = control.panel;
+    let css = format!("left:{x}px;top:{y}px;width:{width}px;max-height:{height}px");
+    dom.ranges
+        .get_mut(&id)
+        .unwrap()
+        .select
+        .as_mut()
+        .unwrap()
+        .placement = Some(placement);
     dom.doc.mutate().set_attribute(panel, attr("style"), &css);
     true
 }

@@ -188,7 +188,11 @@ fn queue(
         origin: FileOrigin::Drop,
         outcome,
     };
-    if state.mapper.finish_files(node, document, &event)? {
+    if state
+        .mapper
+        .requests()
+        .finish_files(node, document, &event)?
+    {
         state.files.batch = batch;
         state.inputs.push(Input::Event {
             node,

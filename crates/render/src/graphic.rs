@@ -1,55 +1,20 @@
 //! Finite vector geometry. No host markup, fonts, resources or GPU objects.
 use glory_style::Color;
+pub use glory_style::graphic::{
+    GraphicPoint, GraphicStroke, MAX_GRAPHIC_COMMANDS, MAX_GRAPHIC_COORDINATE, PathCommand,
+    StrokeCap,
+};
 
 use crate::Error;
 
-pub const MAX_GRAPHIC_COMMANDS: usize = 256;
-pub const MAX_GRAPHIC_COORDINATE: f64 = 1_000_000.0;
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct GraphicPoint {
-    pub x: f64,
-    pub y: f64,
-}
-impl GraphicPoint {
-    pub const fn new(x: f64, y: f64) -> Self {
-        Self { x, y }
-    }
-    fn validate(self) -> Result<(), Error> {
-        if [self.x, self.y]
-            .into_iter()
-            .any(|value| !value.is_finite() || value.abs() > MAX_GRAPHIC_COORDINATE)
-        {
-            return Err(Error::InvalidProps(
-                "graphic coordinates must be finite and within +/-1000000",
-            ));
-        }
+fn validate_point(point: GraphicPoint) -> Result<(), Error> {
+    if point.is_valid() {
         Ok(())
+    } else {
+        Err(Error::InvalidProps(
+            "graphic coordinates must be finite and within +/-1000000",
+        ))
     }
-}
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum PathCommand {
-    Move(GraphicPoint),
-    Line(GraphicPoint),
-    Cubic {
-        first: GraphicPoint,
-        second: GraphicPoint,
-        end: GraphicPoint,
-    },
-    Close,
-}
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum StrokeCap {
-    #[default]
-    Butt,
-    Round,
-    Square,
-}
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct GraphicStroke {
-    pub color: Color,
-    pub width: f64,
-    pub cap: StrokeCap,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -144,7 +109,7 @@ impl GraphicProps {
         for command in &self.commands {
             match command {
                 PathCommand::Move(point) => {
-                    point.validate()?;
+                    validate_point(*point)?;
                     open = true;
                 }
                 PathCommand::Line(point) => {
@@ -153,7 +118,7 @@ impl GraphicProps {
                             "graphic segments require a preceding Move",
                         ));
                     }
-                    point.validate()?;
+                    validate_point(*point)?;
                 }
                 PathCommand::Cubic { first, second, end } => {
                     if !open {
@@ -161,9 +126,9 @@ impl GraphicProps {
                             "graphic segments require a preceding Move",
                         ));
                     }
-                    first.validate()?;
-                    second.validate()?;
-                    end.validate()?;
+                    validate_point(*first)?;
+                    validate_point(*second)?;
+                    validate_point(*end)?;
                 }
                 PathCommand::Close => {
                     if !open {

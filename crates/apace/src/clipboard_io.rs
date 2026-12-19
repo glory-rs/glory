@@ -120,7 +120,11 @@ fn finish(state: &mut State, consumer: Consumer, result: Completion) {
         Ok(_) => ClipboardOutcome::Written,
         Err(error) => outcome(error),
     };
-    match state.mapper.finish_clipboard(node, request, revision) {
+    match state
+        .mapper
+        .requests()
+        .finish_clipboard(node, request, revision)
+    {
         Ok(true) => state.inputs.push(Input::Event {
             node,
             event: Event::Clipboard {
@@ -149,7 +153,8 @@ pub(super) fn copy(
     }
     state
         .mapper
-        .admit_clipboard(glory_render::Action::CopyText {
+        .requests()
+        .admit(glory_render::Action::CopyText {
             node,
             revision,
             request,

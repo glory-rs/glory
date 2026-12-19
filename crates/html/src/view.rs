@@ -220,10 +220,8 @@ impl Template {
                             self.roots.push_str("[0,\"\"]");
                         }
                         Node::Outlet(value) => {
-                            if parent.is_some_and(|p| !matches!(p, "div" | "tbody" | "td")) {
-                                return Err(Error(
-                                    "dynamic outlets require a div parent in this profile",
-                                ));
+                            if !glory_href::content::outlet(parent) {
+                                return Err(Error(glory_href::content::OUTLET_ERROR));
                             }
                             self.slot(path, value.0, Kind::Range)?;
                             if path.len() == 1 {
@@ -310,7 +308,7 @@ impl Template {
                                         self.slot(path, value.0, Kind::Click)?;
                                     }
                                     Attribute::Children(value) => {
-                                        if !matches!(*tag, "div" | "tbody" | "td")
+                                        if !glory_href::content::outlet(Some(tag))
                                             || names.contains(&"children")
                                         {
                                             return Err(Error(

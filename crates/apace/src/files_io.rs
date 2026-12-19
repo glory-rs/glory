@@ -189,7 +189,11 @@ fn finish(
         origin: FileOrigin::Picker,
         outcome,
     };
-    if state.mapper.finish_files(node, document, &event)? {
+    if state
+        .mapper
+        .requests()
+        .finish_files(node, document, &event)?
+    {
         if next.is_some() {
             state.files.batch = batch;
         }
@@ -210,7 +214,7 @@ pub(super) fn action(state: &mut State, action: Action) -> Result<(), Error> {
     if !state.layers.allowed(state.mapper.tree(), action.node()) {
         return Err(Error::Unsupported("file control outside modal scope"));
     }
-    state.mapper.admit_file_action(action)?;
+    state.mapper.requests().admit(action)?;
     #[cfg(all(
         feature = "shell-base",
         any(target_os = "windows", target_os = "linux", target_os = "macos")

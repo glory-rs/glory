@@ -92,7 +92,10 @@ impl Observation {
         if state.inputs.len().saturating_add(state.pending.len()) >= protocol::MAX_INPUTS {
             return Err(Error::InvalidEvent("Wry input queue budget"));
         }
-        let accepted = state.mapper.finish_files(node, document, &event)?;
+        let accepted = state
+            .mapper
+            .requests()
+            .finish_files(node, document, &event)?;
         if matches!(event.outcome, FileOutcome::Selected(_)) {
             // Preserve the previous authorized handles when a selection and a disable,
             // retirement or program revision cross on their way through IPC.
@@ -127,7 +130,7 @@ pub(super) fn action(action: Action, state: &mut State) -> Result<Value, Error> 
         }
         _ => return Err(Error::InvalidProps("invalid Wry file action")),
     };
-    state.mapper.admit_file_action(action)?;
+    state.mapper.requests().admit(action)?;
     Ok(value)
 }
 pub(super) fn query(query: Query, state: &State) -> Result<Value, Error> {

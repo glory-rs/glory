@@ -276,8 +276,80 @@ impl Heights {
         }
     }
 
+    // Only ancestors of the previous last row can straddle the seam.
+    // Walk its disjoint prefix blocks once, carrying their sum into each
+    // new ancestor. Sparse lists need no work for wholly estimated blocks.
+    fn append(&mut self, len: usize, estimate: f64) -> Result<(), Error> {
+        let old = self.len();
+        if len == old {
+            return Ok(());
+        }
+        let extra = len - old;
+        if !valid_extent(self.total() + extra as f64 * estimate) {
+            return Err(Error::InvalidSize);
+        }
+        match &mut self.mode {
+            HeightMode::Fixed { .. } => unreachable!(),
+            HeightMode::Variable { values, tree } => {
+                values.try_reserve(extra).map_err(|_| Error::Allocation)?;
+                tree.try_reserve(extra).map_err(|_| Error::Allocation)?;
+                values.resize(len, estimate);
+                let mut cursor = old;
+                let mut sum = 0.;
+                for i in old + 1..=len {
+                    let start = i - i.isolate_lowest_one();
+                    while cursor > start {
+                        sum += tree[cursor - 1];
+                        cursor &= cursor - 1;
+                    }
+                    tree.push(if start < old {
+                        sum + (i - old) as f64 * estimate
+                    } else {
+                        (i - start) as f64 * estimate
+                    });
+                }
+            }
+            HeightMode::Sparse {
+                len: size,
+                estimate: base,
+                tree,
+                ..
+            } => {
+                if *base != estimate || !valid_extent(len as f64 * estimate) {
+                    return Err(Error::InvalidSize);
+                }
+                let mut cursor = old;
+                let mut carried = Deviation::default();
+                let mut end = old;
+                while end > 0 {
+                    let Some(next) = end
+                        .checked_add(end.isolate_lowest_one())
+                        .filter(|n| *n <= len)
+                    else {
+                        break;
+                    };
+                    end = next;
+                    let start = end - end.isolate_lowest_one();
+                    while cursor > start {
+                        if let Some(block) = tree.get(&cursor) {
+                            carried.sum += block.sum;
+                            carried.count += block.count;
+                        }
+                        cursor &= cursor - 1;
+                    }
+                    if carried.count != 0 {
+                        tree.insert(end, carried);
+                    }
+                }
+                *size = len;
+            }
+        }
+        Ok(())
+    }
+
     /// Explicit data edits, never called for a scroll. Fixed-size edits are
-    /// O(1); variable-size edits rebuild O(n), preserving unaffected measures.
+    /// O(1). Tail growth extends the tree in O(inserted + log n) amortized
+    /// time (O(log n) for sparse lists). Interior edits rebuild measurements.
     pub fn splice(
         &mut self,
         range: Range<usize>,
@@ -295,6 +367,9 @@ impl Heights {
             .checked_sub(range.len())
             .and_then(|len| len.checked_add(inserted))
             .ok_or(Error::InvalidSize)?;
+        if range.start == self.len() && !matches!(self.mode, HeightMode::Fixed { .. }) {
+            return self.append(len, estimate);
+        }
         match &mut self.mode {
             HeightMode::Fixed {
                 len: current,
@@ -508,5 +583,39 @@ impl Layout {
             }
         };
         self.restore(next).map(Some)
+    }
+}
+
+#[cfg(test)]
+mod append_tests {
+    use super::*;
+
+    #[test]
+    fn tail_growth_matches_prefix_oracle_across_every_block_boundary() {
+        for mut h in [
+            Heights::variable(0, 5.).unwrap(),
+            Heights::sparse(0, 5.).unwrap(),
+        ] {
+            let mut rows = Vec::new();
+            for extra in (1..=60).map(|i| i % 13 + 1) {
+                let old = rows.len();
+                h.splice(old..old, extra, 5.).unwrap();
+                rows.resize(old + extra, 5.);
+                for i in [old, old / 2, old + extra - 1] {
+                    rows[i] = (i % 11 + 1) as f64;
+                    h.measure(i, rows[i]).unwrap();
+                }
+                let mut sum = 0.;
+                for (i, row) in rows.iter().enumerate() {
+                    assert_eq!(h.prefix(i).unwrap(), sum);
+                    assert_eq!(h.complete_before(sum), i);
+                    sum += row;
+                }
+                let n = h.len();
+                assert!(h.splice(n..n, 2, f64::MAX).is_err());
+                assert_eq!(h.total(), sum);
+                assert_eq!(h.len(), n);
+            }
+        }
     }
 }

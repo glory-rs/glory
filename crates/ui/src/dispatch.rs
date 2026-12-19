@@ -140,14 +140,21 @@ impl Session {
                 let files = self.renderer.borrow().capabilities().files.ok_or(
                     RenderError::InvalidEvent("file observation without a file consumer"),
                 )?;
-                if !present.tree.finish_files(node, files.document, result)? {
+                if !present
+                    .tree
+                    .requests()
+                    .finish_files(node, files.document, result)?
+                {
                     return Ok(false);
                 }
             }
             if let Event::Clipboard {
                 request, revision, ..
             } = event
-                && !present.tree.finish_clipboard(node, request, revision)?
+                && !present
+                    .tree
+                    .requests()
+                    .finish_clipboard(node, request, revision)?
             {
                 return Ok(false);
             }

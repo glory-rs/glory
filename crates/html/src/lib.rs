@@ -55,7 +55,7 @@ pub use glory_style::Sheet;
 pub use mapping::{preflight, shape, shape_in};
 #[doc(hidden)]
 pub use serialize::serialize_with_shapes;
-pub use serialize::{escape, rich_document, select_options, serialize};
+pub use serialize::{escape, rich_document, select_options, serialize, write_escaped};
 #[cfg(feature = "css")]
 pub use sheets::sheet;
 pub use styles::style;
@@ -145,17 +145,22 @@ pub fn normalize(value: &str) -> String {
 /// entity escaping is wrong here: script text does not decode &quot;/&lt;.
 pub fn escape_script_data(json: &str) -> String {
     let mut escaped = String::with_capacity(json.len());
+    write_script_data(json, &mut escaped).expect("String writes are infallible");
+    escaped
+}
+
+pub fn write_script_data(json: &str, escaped: &mut impl std::fmt::Write) -> std::fmt::Result {
     for ch in json.chars() {
         match ch {
-            '<' => escaped.push_str("\\u003c"),
-            '>' => escaped.push_str("\\u003e"),
-            '&' => escaped.push_str("\\u0026"),
-            '\u{2028}' => escaped.push_str("\\u2028"),
-            '\u{2029}' => escaped.push_str("\\u2029"),
-            _ => escaped.push(ch),
-        }
+            '<' => escaped.write_str("\\u003c"),
+            '>' => escaped.write_str("\\u003e"),
+            '&' => escaped.write_str("\\u0026"),
+            '\u{2028}' => escaped.write_str("\\u2028"),
+            '\u{2029}' => escaped.write_str("\\u2029"),
+            _ => escaped.write_char(ch),
+        }?;
     }
-    escaped
+    Ok(())
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -399,28 +404,8 @@ impl Mapper {
     pub fn tree(&self) -> &Memory {
         &self.tree
     }
-    /// Admit a host action identity without exposing mutable descriptors.
-    pub fn admit_file_action(&mut self, action: glory_render::Action) -> Result<(), Error> {
-        self.tree.admit_file_action(action)
-    }
-    pub fn finish_files(
-        &mut self,
-        node: NodeId,
-        document: glory_render::FileDocumentId,
-        event: &glory_render::FileEvent,
-    ) -> Result<bool, Error> {
-        self.tree.finish_files(node, document, event)
-    }
-    pub fn admit_clipboard(&mut self, action: glory_render::Action) -> Result<(), Error> {
-        self.tree.admit_clipboard(action)
-    }
-    pub fn finish_clipboard(
-        &mut self,
-        node: NodeId,
-        request: u64,
-        revision: u64,
-    ) -> Result<bool, Error> {
-        self.tree.finish_clipboard(node, request, revision)
+    pub fn requests(&mut self) -> glory_render::memory::Requests<'_> {
+        self.tree.requests()
     }
     pub fn key(&self, id: NodeId) -> Option<u64> {
         self.keys.get(&id).copied()
@@ -942,5 +927,25 @@ fn stream_script_accepts_the_current_html_format_at_start_and_end() {
         assert!(
             STREAM_SCRIPT.contains(&format!("{envelope}.html_version !== {FORMAT_VERSION} ||"))
         );
+    }
+}
+
+// Reserve the final byte for the shell closing bracket or the edit separator.
+// Reject a large write before it can grow the destination buffer.
+pub struct LimitedJson<'a> {
+    pub bytes: &'a mut Vec<u8>,
+    pub limit: usize,
+}
+
+impl std::io::Write for LimitedJson<'_> {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        if buf.len() >= self.limit.saturating_sub(self.bytes.len()) {
+            return Err(std::io::ErrorKind::WriteZero.into());
+        }
+        self.bytes.extend_from_slice(buf);
+        Ok(buf.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
     }
 }

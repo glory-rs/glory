@@ -2,20 +2,9 @@
 //!
 //! Currently exposes [`HistoryStore`], an on-disk browsing-history store.
 //!
-//! ## Best-effort durability
-//!
-//! Every write path here is best-effort and may silently no-op:
-//!
-//! - On desktop, if `ProjectDirs::from` returns `None` or the data dir is unwritable, the sqlite
-//!   connection is in-memory only — the on-disk view is empty across restarts but the in-process
-//!   store still works.
-//! - On mobile (Android, iOS) the store always opens an in-memory connection; history is in-process
-//!   only and does not persist across launches.
-//! - Per-statement sqlite errors are logged at `warn` and swallowed; callers never see a `Result`.
-//!
-//! This is intentional: history is UX state, not load-bearing on the rest of
-//! the browser, and a transient disk failure must not propagate into a
-//! navigation error. Callers must not rely on a write being durable.
+//! Visit and favicon updates are best-effort. Explicit deletion returns a
+//! result, including when the desktop store had to fall back to memory.
+//! Mobile stores intentionally keep history in memory only.
 //!
 //! ## Threading
 //!
@@ -97,11 +86,19 @@ fn next_history_entry_id() -> HistoryEntryId {
 #[derive(Clone)]
 pub struct HistoryStore {
     conn: Arc<Mutex<Connection>>,
+    disk_unavailable: bool,
 }
 
 impl HistoryStore {
     pub fn open() -> Self {
-        Self::configured(open_connection())
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        match open_file_connection() {
+            Ok(conn) => return Self::configured(conn),
+            Err(e) => tracing::warn!("history_store: file-backed open failed: {e}"),
+        }
+        let mut store = Self::in_memory().expect("sqlite in-memory open must not fail");
+        store.disk_unavailable = !cfg!(any(target_os = "android", target_os = "ios"));
+        store
     }
 
     pub fn in_memory() -> rusqlite::Result<Self> {
@@ -114,6 +111,7 @@ impl HistoryStore {
         }
         Self {
             conn: Arc::new(Mutex::new(conn)),
+            disk_unavailable: false,
         }
     }
 
@@ -133,8 +131,14 @@ impl HistoryStore {
         self.with_conn(|conn| record_visit_inner(conn, entry));
     }
 
-    pub fn clear(&self) {
-        self.with_conn(clear_inner);
+    pub fn clear(&self) -> Result<(), String> {
+        self.with_conn(clear_inner)
+            .ok_or("history connection lock poisoned")?
+            .map_err(|e| e.to_string())?;
+        if self.disk_unavailable {
+            return Err("on-disk history unavailable".into());
+        }
+        Ok(())
     }
 
     // Patch the favicon for every row of `page_url` that doesn't yet have
@@ -266,10 +270,9 @@ fn record_visit_tx(conn: &Connection, entry: &HistoryEntry) -> rusqlite::Result<
     tx.commit()
 }
 
-fn clear_inner(conn: &Connection) {
-    if let Err(e) = conn.execute("DELETE FROM history_entries", []) {
-        tracing::warn!("history_store: clear failed: {e}");
-    }
+fn clear_inner(conn: &Connection) -> rusqlite::Result<()> {
+    conn.execute("DELETE FROM history_entries", [])?;
+    Ok(())
 }
 
 fn set_favicon_by_url_inner(conn: &Connection, page_url: &Url, favicon_url: &Url) {
@@ -296,19 +299,6 @@ fn open_file_connection() -> Result<Connection, String> {
             .map_err(|e| format!("create_dir_all({}): {e}", parent.display()))?;
     }
     Connection::open(&db_path).map_err(|e| format!("open({}): {e}", db_path.display()))
-}
-
-fn open_connection() -> Connection {
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
-    {
-        match open_file_connection() {
-            Ok(c) => return c,
-            Err(e) => tracing::warn!(
-                "history_store: file-backed open failed: {e}; falling back to in-memory"
-            ),
-        }
-    }
-    Connection::open_in_memory().expect("sqlite in-memory open must not fail")
 }
 
 // Tests target the inner SQL fns directly so a freshly migrated in-memory
@@ -414,7 +404,7 @@ mod tests {
         let conn = make_conn();
         record_visit_inner(&conn, &entry_at("https://a.test/", 1_000));
         record_visit_inner(&conn, &entry_at("https://b.test/", 2_000));
-        clear_inner(&conn);
+        clear_inner(&conn).unwrap();
         assert!(load_recent_inner(&conn, 10).is_empty());
     }
 
@@ -524,5 +514,51 @@ mod tests {
             url(&format!("https://site{}.test/", overflow - 1))
         );
         assert_eq!(loaded.last().unwrap().url, url("https://site100.test/"));
+    }
+}
+
+#[cfg(test)]
+mod clear_tests {
+    use super::*;
+
+    #[test]
+    fn failed_delete_is_visible_and_retry_survives_reopen() {
+        let path = std::env::temp_dir().join(format!(
+            "glory-history-{}-{}.db",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let store = HistoryStore::configured(Connection::open(&path).unwrap());
+        let visit = |name: &str| {
+            HistoryEntry::new(
+                Url::parse(&format!("https://example.org/{name}")).unwrap(),
+                name.into(),
+                None,
+            )
+        };
+        store.record_visit(&visit("old"));
+        store.with_conn(|conn| conn.execute_batch("PRAGMA query_only=ON").unwrap());
+        assert!(store.clear().is_err());
+        assert_eq!(store.load_recent(3).len(), 1);
+        store.with_conn(|conn| conn.execute_batch("PRAGMA query_only=OFF").unwrap());
+        store.clear().unwrap();
+        store.record_visit(&visit("new"));
+        drop(store);
+        let reopened = HistoryStore::configured(Connection::open(&path).unwrap());
+        let entries = reopened.load_recent(3);
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].title, "new");
+        drop(reopened);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn fallback_cannot_confirm_disk_deletion() {
+        let mut store = HistoryStore::in_memory().unwrap();
+        store.disk_unavailable = true;
+        assert!(store.clear().is_err());
     }
 }

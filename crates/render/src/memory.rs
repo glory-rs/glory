@@ -206,7 +206,89 @@ impl Drop for PreparedPatch<'_> {
     }
 }
 
+/// Narrow capability for host request admission and terminal delivery.
+/// State stays on the generation-checked node and retires with it.
+pub struct Requests<'a>(&'a mut Memory);
+
+impl Requests<'_> {
+    pub fn admit(&mut self, action: Action) -> Result<(), Error> {
+        self.0.validate_file_action(action)?;
+        match action {
+            Action::PickFiles {
+                node,
+                revision,
+                request,
+            } => self.0.admit_file_picker(node, revision, request),
+            Action::ClearFiles { node, revision } => self.0.clear_files(node, revision),
+            Action::RemoveFile(file) => self.0.remove_file(file),
+            Action::CopyText { .. } => self.admit_clipboard(action),
+            _ => Ok(()),
+        }
+    }
+
+    pub fn finish_files(
+        &mut self,
+        node: NodeId,
+        document: FileDocumentId,
+        event: &FileEvent,
+    ) -> Result<bool, Error> {
+        if !self.0.validate_file_event(node, document, event)? {
+            return Ok(false);
+        }
+        let target = self.0.nodes.get_mut(&node).expect("validated file node");
+        let Props::File(props) = target.descriptor.view().props else {
+            unreachable!()
+        };
+        target
+            .files
+            .get_or_insert_with(Default::default)
+            .observe(node, props, document, event)
+    }
+    /// Shared request admission. Call after capability checks, immediately
+    /// before queuing/performing the host action. No payload or callback cache.
+    fn admit_clipboard(&mut self, action: Action) -> Result<(), Error> {
+        let Action::CopyText {
+            node,
+            revision,
+            request,
+        } = action
+        else {
+            return Ok(());
+        };
+        self.0.validate_clipboard_action(action)?;
+        self.0
+            .nodes
+            .get_mut(&node)
+            .expect("validated node")
+            .clipboard
+            .get_or_insert_with(Default::default)
+            .admit(request, revision)
+    }
+    /// First terminal delivery consumes the current pending numeric request.
+    pub fn finish_clipboard(
+        &mut self,
+        node: NodeId,
+        request: u64,
+        revision: u64,
+    ) -> Result<bool, Error> {
+        self.0.node(node)?;
+        self.0
+            .nodes
+            .get_mut(&node)
+            .expect("validated node")
+            .clipboard
+            .as_mut()
+            .ok_or(Error::InvalidEvent(
+                "clipboard completion names an unadmitted request",
+            ))?
+            .observe(request, revision)
+    }
+}
+
 impl Memory {
+    pub fn requests(&mut self) -> Requests<'_> {
+        Requests(self)
+    }
     pub fn file_pending(&self, node: NodeId, request: u64, revision: u64) -> Result<bool, Error> {
         let node = self.node(node)?;
         Ok(node
@@ -236,20 +318,6 @@ impl Memory {
         }
         Ok(())
     }
-    pub fn admit_file_action(&mut self, action: Action) -> Result<(), Error> {
-        self.validate_file_action(action)?;
-        match action {
-            Action::PickFiles {
-                node,
-                revision,
-                request,
-            } => self.admit_file_picker(node, revision, request),
-            Action::ClearFiles { node, revision } => self.clear_files(node, revision),
-            Action::RemoveFile(file) => self.remove_file(file),
-            _ => Ok(()),
-        }
-    }
-
     pub fn next_file_request(&self, node: NodeId) -> Result<u64, Error> {
         self.node(node)?
             .files
@@ -304,24 +372,6 @@ impl Memory {
                 crate::files::state::State::default().validate_event(node, props, document, event)
             }
         }
-    }
-    pub fn finish_files(
-        &mut self,
-        node: NodeId,
-        document: FileDocumentId,
-        event: &FileEvent,
-    ) -> Result<bool, Error> {
-        if !self.validate_file_event(node, document, event)? {
-            return Ok(false);
-        }
-        let target = self.nodes.get_mut(&node).expect("validated file node");
-        let Props::File(props) = target.descriptor.view().props else {
-            unreachable!()
-        };
-        target
-            .files
-            .get_or_insert_with(Default::default)
-            .observe(node, props, document, event)
     }
     pub fn selected_file(&self, token: FileToken) -> Result<&FileInfo, Error> {
         token.validate()?;
@@ -411,43 +461,6 @@ impl Memory {
             ));
         }
         Ok(())
-    }
-    /// Shared request admission. Call after capability checks, immediately
-    /// before queuing/performing the host action. No payload or callback cache.
-    pub fn admit_clipboard(&mut self, action: Action) -> Result<(), Error> {
-        let Action::CopyText {
-            node,
-            revision,
-            request,
-        } = action
-        else {
-            return Ok(());
-        };
-        self.validate_clipboard_action(action)?;
-        self.nodes
-            .get_mut(&node)
-            .expect("validated node")
-            .clipboard
-            .get_or_insert_with(Default::default)
-            .admit(request, revision)
-    }
-    /// First terminal delivery consumes the current pending numeric request.
-    pub fn finish_clipboard(
-        &mut self,
-        node: NodeId,
-        request: u64,
-        revision: u64,
-    ) -> Result<bool, Error> {
-        self.node(node)?;
-        self.nodes
-            .get_mut(&node)
-            .expect("validated node")
-            .clipboard
-            .as_mut()
-            .ok_or(Error::InvalidEvent(
-                "clipboard completion names an unadmitted request",
-            ))?
-            .observe(request, revision)
     }
     pub fn cancel_clipboard(&mut self, node: NodeId) -> Result<(), Error> {
         self.node(node)?;

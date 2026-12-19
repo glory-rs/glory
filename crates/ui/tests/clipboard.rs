@@ -29,7 +29,7 @@ impl Render for Host {
         self.tree.request(q, t)
     }
     fn action(&mut self, a: Action) -> Result<(), Error> {
-        self.tree.admit_clipboard(a)?;
+        self.tree.requests().admit(a)?;
         self.wire.actions.borrow_mut().push(a);
         if self.wire.reject.get() {
             Err(Error::Unsupported("test policy"))

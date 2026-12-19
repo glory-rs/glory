@@ -65,6 +65,17 @@ impl Dependencies {
             Self::Many(map) => map.contains_key(key),
         }
     }
+    pub(super) fn after(&self, previous: Option<Key>) -> Iter<'_> {
+        use std::ops::Bound::{Excluded, Unbounded};
+        let Some(previous) = previous else {
+            return self.into_iter();
+        };
+        match self {
+            Self::Many(map) => Iter::Range(map.range((Excluded(previous), Unbounded))),
+            Self::Two(entries) if entries[0].0 == previous => Iter::Two(entries[1..].iter()),
+            _ => Iter::Empty,
+        }
+    }
     pub(super) fn keys(&self) -> impl Iterator<Item = &Key> {
         self.into_iter().map(|(key, _)| key)
     }
@@ -74,6 +85,7 @@ pub(super) enum Iter<'a> {
     Empty,
     One(Option<(&'a Key, &'a u64)>),
     Two(std::slice::Iter<'a, (Key, u64)>),
+    Range(btree_map::Range<'a, Key, u64>),
     Many(btree_map::Iter<'a, Key, u64>),
 }
 impl<'a> Iterator for Iter<'a> {
@@ -84,6 +96,7 @@ impl<'a> Iterator for Iter<'a> {
             Self::One(entry) => entry.take(),
             Self::Two(iter) => iter.next().map(|(key, stamp)| (key, stamp)),
             Self::Many(iter) => iter.next(),
+            Self::Range(iter) => iter.next(),
         }
     }
 }

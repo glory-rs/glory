@@ -365,7 +365,7 @@ impl Dom {
             origin: FileOrigin::Picker,
             outcome: FileOutcome::Rejected(reason),
         };
-        if mapper.finish_files(node, document, &event)? {
+        if mapper.requests().finish_files(node, document, &event)? {
             self.inputs.borrow_mut().push(Input::Event {
                 node,
                 event: Event::Files(Box::new(event)),
@@ -518,7 +518,7 @@ impl Dom {
             origin,
             outcome,
         };
-        if mapper.finish_files(node, document, &event)? {
+        if mapper.requests().finish_files(node, document, &event)? {
             self.inputs.borrow_mut().push(Input::Event {
                 node,
                 event: Event::Files(Box::new(event)),
