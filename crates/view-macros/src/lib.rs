@@ -433,10 +433,10 @@ impl Emitter {
                     if !self.live {
                         return Err(syn::Error::new(path.span(), "widgets require view!"));
                     }
-                    if parent.is_some_and(|p| !matches!(p, "div" | "tbody" | "td")) {
+                    if !glory_href::content::outlet(parent) {
                         return Err(syn::Error::new(
                             path.span(),
-                            "nested widgets require a div parent in this profile",
+                            glory_href::content::OUTLET_ERROR,
                         ));
                     }
                     let tag = path.to_token_stream().to_string();
@@ -548,32 +548,23 @@ impl Emitter {
                             "slot declaration must be <field slot={FIELD}/> or <outlet slot={OUTLET}/>",
                         ));
                     }
-                    if tag == "outlet"
-                        && parent.is_some_and(|p| !matches!(p, "div" | "tbody" | "td"))
-                    {
-                        return Err(syn::Error::new(path.span(), "outlets require a div parent"));
+                    if tag == "outlet" && !glory_href::content::outlet(parent) {
+                        return Err(syn::Error::new(
+                            path.span(),
+                            glory_href::content::OUTLET_ERROR,
+                        ));
                     }
                     let value = Self::value(&attrs[0].value)?;
                     let function = Ident::new(&tag, path.span());
                     return Ok(quote!(#api::#function(#value)));
                 }
-                if !matches!(
-                    tag.as_str(),
-                    "div" | "span" | "button" | "a" | "h1" | "table" | "tbody" | "tr" | "td"
-                ) {
+                if !glory_href::content::supported(&tag) {
                     return Err(syn::Error::new(
                         path.span(),
                         "unsupported HTML tag in the display template",
                     ));
                 }
-                if match parent {
-                    Some("table") => tag != "tbody",
-                    Some("tbody") => tag != "tr",
-                    Some("tr") => tag != "td",
-                    Some("span" | "button" | "a" | "h1") => tag != "span",
-                    _ => parent.is_some() && matches!(tag.as_str(), "tbody" | "tr" | "td"),
-                } || in_button && matches!(tag.as_str(), "button" | "a")
-                {
+                if !glory_href::content::context(parent, &tag, in_button) {
                     return Err(syn::Error::new(path.span(), "invalid HTML content context"));
                 }
                 let mut attributes = Vec::new();
@@ -603,10 +594,10 @@ impl Emitter {
                         continue;
                     }
                     if name == "children" {
-                        if !matches!(tag.as_str(), "div" | "tbody" | "td") || !children.is_empty() {
+                        if !glory_href::content::outlet(Some(&tag)) || !children.is_empty() {
                             return Err(syn::Error::new(
                                 attr.span,
-                                "children outlet requires an empty div",
+                                "children outlet requires an empty div, tbody or td",
                             ));
                         }
                         attributes.push(quote!(#api::children(#value)));

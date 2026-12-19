@@ -419,7 +419,6 @@ fn respond(
         Encoding::Gzip => gzip.as_ref().expect("negotiated gzip sidecar"),
         Encoding::Brotli => brotli.as_ref().expect("negotiated Brotli sidecar"),
     };
-    let mut body = std::fs::read(selected).map_err(|e| e.to_string())?;
     let kind = match file
         .extension()
         .and_then(|extension| extension.to_str())
@@ -438,12 +437,17 @@ fn respond(
         "woff2" => "font/woff2",
         _ => "application/octet-stream",
     };
-    if (reload || spa_fallback)
-        && file
-            .extension()
-            .is_some_and(|extension| extension == "html")
-        && let Ok(html) = std::str::from_utf8(&body)
-    {
+    if !(reload || spa_fallback) || kind != "text/html; charset=utf-8" {
+        let file = std::fs::File::open(selected).map_err(|e| e.to_string())?;
+        let length = file.metadata().map_err(|e| e.to_string())?.len();
+        send_headers(stream, "200 OK", kind, length, encoding)?;
+        if !head && io::copy(&mut file.take(length), stream).map_err(|e| e.to_string())? != length {
+            return Err("file truncated while serving".into());
+        }
+        return Ok(());
+    }
+    let mut body = std::fs::read(selected).map_err(|e| e.to_string())?;
+    if let Ok(html) = std::str::from_utf8(&body) {
         let mut rewritten = if spa_fallback {
             inject_root_base(html)
         } else {
@@ -562,15 +566,26 @@ fn reply_encoded(
     head: bool,
     encoding: Encoding,
 ) -> Result<()> {
+    send_headers(stream, status, kind, body.len() as u64, encoding)?;
+    if !head {
+        stream.write_all(body).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+fn send_headers(
+    stream: &mut impl Write,
+    status: &str,
+    kind: &str,
+    length: u64,
+    encoding: Encoding,
+) -> Result<()> {
     let encoding = match encoding {
         Encoding::Identity => "",
         Encoding::Gzip => "Content-Encoding: gzip\r\n",
         Encoding::Brotli => "Content-Encoding: br\r\n",
     };
-    write!(stream, "HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\n{encoding}Vary: Accept-Encoding\r\nCache-Control: no-store\r\nConnection: close\r\nX-Content-Type-Options: nosniff\r\n\r\n", body.len()).map_err(|e| e.to_string())?;
-    if !head {
-        stream.write_all(body).map_err(|e| e.to_string())?;
-    }
+    write!(stream, "HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\n{encoding}Vary: Accept-Encoding\r\nCache-Control: no-store\r\nConnection: close\r\nX-Content-Type-Options: nosniff\r\n\r\n", length).map_err(|e| e.to_string())?;
     Ok(())
 }
 

@@ -777,41 +777,54 @@ fn match_parts(
     steps: &mut usize,
     limit: usize,
 ) -> Result<Captured> {
+    let mut hits = Vec::new();
+    let Some(penalty) = walk(parts, values, &mut hits, &mut ranks, penalty, steps, limit)? else {
+        return Ok(None);
+    };
+    for (name, slice) in hits {
+        params.0.insert(name.to_owned(), slice.to_vec());
+    }
+    Ok(Some((params, ranks, penalty)))
+}
+
+fn walk<'a>(
+    parts: &'a [Segment],
+    values: &'a [String],
+    hits: &mut Vec<(&'a str, &'a [String])>,
+    ranks: &mut Vec<u8>,
+    penalty: Omissions,
+    steps: &mut usize,
+    limit: usize,
+) -> Result<Option<Omissions>> {
     step(steps, limit)?;
     let Some((first, rest)) = parts.split_first() else {
-        return Ok(values.is_empty().then_some((params, ranks, penalty)));
+        return Ok(values.is_empty().then_some(penalty));
     };
     match first {
         Segment::Rest(name) => {
-            params.0.insert(name.clone(), values.to_vec());
+            hits.push((name, values));
             ranks.extend(std::iter::repeat_n(1, values.len()));
-            Ok(Some((
-                params,
-                ranks,
-                Omissions {
-                    empty_rest: values.is_empty(),
-                    ..penalty
-                },
-            )))
+            return Ok(Some(Omissions {
+                empty_rest: values.is_empty(),
+                ..penalty
+            }));
         }
         Segment::Optional(name) => {
-            if let Some((value, tail)) = values.split_first()
-                && !value.is_empty()
-            {
-                let mut captured = params.clone();
-                captured.insert(name, value);
-                let mut rank = ranks.clone();
-                rank.push(2);
-                if let Some(result) =
-                    match_parts(rest, tail, captured, rank, penalty, steps, limit)?
+            if values.first().is_some_and(|v| !v.is_empty()) {
+                let checkpoint = (hits.len(), ranks.len());
+                hits.push((name, &values[..1]));
+                ranks.push(2);
+                if let Some(result) = walk(rest, &values[1..], hits, ranks, penalty, steps, limit)?
                 {
                     return Ok(Some(result));
                 }
+                hits.truncate(checkpoint.0);
+                ranks.truncate(checkpoint.1);
             }
-            match_parts(
+            return walk(
                 rest,
                 values,
-                params,
+                hits,
                 ranks,
                 Omissions {
                     optional: penalty.optional + 1,
@@ -819,28 +832,23 @@ fn match_parts(
                 },
                 steps,
                 limit,
-            )
+            );
         }
         Segment::Param(name) => {
-            let Some((value, tail)) = values.split_first().filter(|(value, _)| !value.is_empty())
-            else {
+            if values.first().is_none_or(String::is_empty) {
                 return Ok(None);
-            };
-            params.insert(name, value);
+            }
+            hits.push((name, &values[..1]));
             ranks.push(3);
-            match_parts(rest, tail, params, ranks, penalty, steps, limit)
         }
         Segment::Static(expected) => {
-            let Some((value, tail)) = values.split_first() else {
-                return Ok(None);
-            };
-            if value != expected {
+            if values.first() != Some(expected) {
                 return Ok(None);
             }
             ranks.push(4);
-            match_parts(rest, tail, params, ranks, penalty, steps, limit)
         }
     }
+    walk(rest, &values[1..], hits, ranks, penalty, steps, limit)
 }
 
 #[cfg(test)]

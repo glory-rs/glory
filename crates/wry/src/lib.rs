@@ -193,8 +193,7 @@ struct Pending {
 }
 struct Transport {
     session: String,
-    commands: Vec<String>,
-    bytes: usize,
+    commands: Vec<u8>,
     in_flight_bytes: usize,
     ready: bool,
     sequence: u64,
@@ -219,15 +218,40 @@ impl Transport {
     }
     fn push(&mut self, command: Value) -> Result<(), Error> {
         self.check()?;
-        let text = command.to_string();
-        let bytes = self.bytes.saturating_add(text.len() + 1);
-        if self.in_flight_bytes.saturating_add(bytes) > protocol::MAX_PENDING_BYTES {
+        let start = self.commands.len();
+        if start == 0 {
+            let next = self
+                .sequence
+                .checked_add(1)
+                .ok_or(Error::InvalidProps("Wry batch sequence exhausted"))?;
+            self.commands = format!(
+                r#"{{"v":{},"session":{},"sequence":"{}","commands":["#,
+                protocol::VERSION,
+                json!(self.session),
+                next
+            )
+            .into_bytes();
+        } else {
+            self.commands.push(b',');
+        }
+        // The writer reserves one byte, reserve the other closing byte here.
+        let limit = protocol::MAX_PENDING_BYTES
+            .saturating_sub(self.in_flight_bytes)
+            .saturating_sub(1);
+        if serde_json::to_writer(
+            glory_html::LimitedJson {
+                bytes: &mut self.commands,
+                limit,
+            },
+            &command,
+        )
+        .is_err()
+        {
+            self.commands.truncate(start);
             let error = Error::Backend("Wry pending command budget exceeded".into());
             self.fault = Some(error.clone());
             return Err(error);
         }
-        self.bytes = bytes;
-        self.commands.push(text);
         Ok(())
     }
 }
@@ -533,7 +557,6 @@ impl Renderer {
             transport: Transport {
                 session: format!("{}.{}", runtime.value(), document),
                 commands: Vec::new(),
-                bytes: 0,
                 in_flight_bytes: 0,
                 ready: false,
                 sequence: 0,
@@ -670,20 +693,14 @@ impl Renderer {
             .sequence
             .checked_add(1)
             .ok_or(Error::InvalidProps("Wry batch sequence exhausted"))?;
-        let commands = std::mem::take(&mut transport.commands).join(",");
-        let flight_bytes = std::mem::replace(&mut transport.bytes, 0);
+        let mut batch_json = std::mem::take(&mut transport.commands);
+        batch_json.extend_from_slice(b"]}");
+        let flight_bytes = batch_json.len();
         transport.in_flight_bytes = transport.in_flight_bytes.saturating_add(flight_bytes);
         transport
             .flights
             .push_back((transport.sequence, flight_bytes));
         let sequence_str = transport.sequence.to_string();
-        let batch_json = format!(
-            "{{\"v\":{},\"session\":{},\"sequence\":{},\"commands\":[{}]}}",
-            protocol::VERSION,
-            json!(transport.session),
-            json!(sequence_str),
-            commands
-        );
         if batch_json.len() >= pull_threshold_bytes {
             Ok(Some(Outbound::Pull {
                 script: format!(
@@ -693,9 +710,10 @@ impl Renderer {
                 ),
                 session: transport.session.clone(),
                 sequence: transport.sequence,
-                payload: batch_json.into_bytes(),
+                payload: batch_json,
             }))
         } else {
+            let batch_json = std::str::from_utf8(&batch_json).expect("JSON encoder emits UTF-8");
             Ok(Some(Outbound::Inline(format!(
                 "window.__gloryWryReceive({batch_json});"
             ))))
@@ -709,7 +727,6 @@ impl Renderer {
         state.transport.closed = true;
         state.transport.commands.clear();
         state.edit_receipts.clear();
-        state.transport.bytes = 0;
         state.transport.in_flight_bytes = 0;
         state.transport.flights.clear();
         let _ = state.display.queue.take();
@@ -953,7 +970,10 @@ impl Renderer {
                 if let Event::Clipboard {
                     request, revision, ..
                 } = &event
-                    && !state.mapper.finish_clipboard(node, *request, *revision)?
+                    && !state
+                        .mapper
+                        .requests()
+                        .finish_clipboard(node, *request, *revision)?
                 {
                     return Ok(false);
                 }
@@ -1423,7 +1443,7 @@ impl Render for Renderer {
                     .ok_or(Error::Unsupported("No clipboard source"))?
                     .text
                     .clone();
-                state.mapper.admit_clipboard(action)?;
+                state.mapper.requests().admit(action)?;
                 json!({"kind":"copy_text","revision":revision.to_string(),"request":request.to_string(),"text":text})
             }
             Action::RaiseLayer(_) => json!({"kind":"raise_layer"}),

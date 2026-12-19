@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex, mpsc};
 
 use apace_traits::net::Url;
 use browser_persistence::{HistoryEntry, HistoryStore};
+use tokio::sync::oneshot;
 
 const MAX_PENDING: usize = 128;
 const MAX_PAYLOAD_BYTES: usize = 1024 * 1024;
@@ -13,7 +14,7 @@ const MAX_PAYLOAD_BYTES: usize = 1024 * 1024;
 enum Write {
     Record(HistoryEntry),
     Favicon(Url, Url),
-    Clear,
+    Clear(oneshot::Sender<Result<(), String>>),
 }
 
 impl Write {
@@ -28,7 +29,7 @@ impl Write {
                         .map_or(0, |url| url.as_str().len())
             }
             Self::Favicon(page, icon) => page.as_str().len() + icon.as_str().len(),
-            Self::Clear => 0,
+            Self::Clear(_) => 0,
         }
     }
 }
@@ -49,7 +50,7 @@ impl Pending {
 
 pub(crate) struct HistoryWriter {
     epoch: u64,
-    pending: Arc<Mutex<Pending>>,
+    pending: std::sync::Weak<Mutex<Pending>>,
     wake: mpsc::SyncSender<()>,
 }
 
@@ -63,7 +64,8 @@ impl HistoryWriter {
     fn channel(disk: HistoryStore) -> (Self, impl FnOnce()) {
         let (wake, events) = mpsc::sync_channel(1);
         let pending = Arc::new(Mutex::new(Pending::default()));
-        let queue = pending.clone();
+        let queue = pending;
+        let pending = Arc::downgrade(&queue);
         let drain = move || {
             while events.recv().is_ok() {
                 loop {
@@ -72,7 +74,9 @@ impl HistoryWriter {
                     match write {
                         Some(Write::Record(entry)) => disk.record_visit(&entry),
                         Some(Write::Favicon(page, icon)) => disk.set_favicon_by_url(&page, &icon),
-                        Some(Write::Clear) => disk.clear(),
+                        Some(Write::Clear(reply)) => {
+                            let _ = reply.send(disk.clear());
+                        }
                         None => break,
                     }
                 }
@@ -90,9 +94,11 @@ impl HistoryWriter {
         self.epoch
     }
 
-    pub(crate) fn clear(&mut self) {
+    pub(crate) fn clear(&mut self) -> oneshot::Receiver<Result<(), String>> {
         self.epoch += 1;
-        self.enqueue(Write::Clear);
+        let (reply, result) = oneshot::channel();
+        self.enqueue(Write::Clear(reply));
+        result
     }
 
     pub(crate) fn record(&self, entry: HistoryEntry) {
@@ -109,8 +115,11 @@ impl HistoryWriter {
 
     fn enqueue(&self, write: Write) {
         let bytes = write.bytes();
-        let mut pending = self.pending.lock().unwrap();
-        if matches!(write, Write::Clear) {
+        let Some(queue) = self.pending.upgrade() else {
+            return;
+        };
+        let mut pending = queue.lock().unwrap();
+        if matches!(write, Write::Clear(_)) {
             pending.writes.clear();
             pending.bytes = 0;
         } else if pending.writes.len() >= MAX_PENDING || bytes > MAX_PAYLOAD_BYTES - pending.bytes {
@@ -156,7 +165,7 @@ mod tests {
         let rows = stalled_writer(|writer| {
             writer.record(visit("a"));
             let stale = writer.epoch();
-            writer.clear();
+            drop(writer.clear());
             writer.record(visit("a"));
             let current = writer.epoch();
             writer.record(visit("b"));
@@ -177,24 +186,58 @@ mod tests {
             for _ in 0..=MAX_PENDING {
                 writer.record(visit("a"));
             }
-            assert_eq!(writer.pending.lock().unwrap().writes.len(), MAX_PENDING);
-            writer.clear();
+            assert_eq!(
+                writer
+                    .pending
+                    .upgrade()
+                    .unwrap()
+                    .lock()
+                    .unwrap()
+                    .writes
+                    .len(),
+                MAX_PENDING
+            );
+            drop(writer.clear());
 
             let mut large = visit("large");
             large.title = "x".repeat(MAX_PAYLOAD_BYTES - large.url.as_str().len());
             writer.record(large);
             writer.record(visit("overflow"));
             {
-                let pending = writer.pending.lock().unwrap();
+                let queue = writer.pending.upgrade().unwrap();
+                let pending = queue.lock().unwrap();
                 assert_eq!(pending.writes.len(), 2);
                 assert_eq!(pending.bytes, MAX_PAYLOAD_BYTES);
             }
-            writer.clear();
+            drop(writer.clear());
             writer.record(visit("first"));
             writer.record(visit("last"));
         });
         assert_eq!(rows.len(), 2);
         assert_eq!(rows[0].title, "last");
         assert_eq!(rows[1].title, "first");
+    }
+
+    #[test]
+    fn clear_waits_for_commit_and_detects_worker_exit() {
+        let disk = HistoryStore::in_memory().unwrap();
+        disk.record_visit(&visit("before"));
+        let (mut writer, drain) = HistoryWriter::channel(disk.clone());
+        let mut reply = writer.clear();
+        assert!(matches!(
+            reply.try_recv(),
+            Err(oneshot::error::TryRecvError::Empty)
+        ));
+        writer.record(visit("after"));
+        drop(writer);
+        drain();
+        reply.blocking_recv().unwrap().unwrap();
+        assert_eq!(disk.load_recent(2).len(), 1);
+        assert_eq!(disk.load_recent(2)[0].title, "after");
+        let (mut writer, drain) = HistoryWriter::channel(disk);
+        let pending = writer.clear();
+        drop(drain);
+        assert!(pending.blocking_recv().is_err());
+        assert!(writer.clear().blocking_recv().is_err());
     }
 }

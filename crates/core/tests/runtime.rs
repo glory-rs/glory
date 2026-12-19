@@ -1621,3 +1621,26 @@ fn batched_writes_coalesce_host_wakes_and_handles_preserve_option_niches() {
     assert_eq!(host.wakes.get(), 2);
     assert_eq!((a.get(), b.get()), (12, 23));
 }
+
+#[test]
+fn warmed_dependency_chain_validates_on_a_small_stack() {
+    std::thread::Builder::new()
+        .stack_size(512 * 1024)
+        .spawn(|| {
+            let runtime = Runtime::new();
+            let owner = runtime.owner();
+            let source = owner.cage(0usize);
+            let mut last = owner.bond(move || source.get());
+            for _ in 0..12000 {
+                let previous = last;
+                previous.get();
+                last = owner.bond(move || previous.get() + 1);
+            }
+            assert_eq!(last.get(), 12000);
+            source.revise(|n| *n += 1);
+            assert_eq!(last.get(), 12001);
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}

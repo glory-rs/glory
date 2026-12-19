@@ -7,6 +7,8 @@ use super::*;
 struct State {
     records: BTreeMap<u64, Option<PermissionState>>,
     native: Option<u64>,
+    notify: bool,
+    registration: Option<Waker>,
     begins: usize,
     cancels: usize,
     closes: usize,
@@ -46,6 +48,14 @@ impl PermissionDriver for Fake {
             state.records.remove(&id);
         }
         Ok(value)
+    }
+    fn register(&self, _id: u64, waker: &Waker) -> bool {
+        let mut state = self.0.borrow_mut();
+        if !state.notify {
+            return false;
+        }
+        state.registration = Some(waker.clone());
+        true
     }
     fn cancel(&self, id: u64) {
         let mut state = self.0.borrow_mut();
@@ -344,4 +354,89 @@ fn owner_retirement_drops_the_permission_future_and_never_runs_a_late_applicatio
     std::thread::sleep(Duration::from_millis(8));
     assert!(!executor.poll_one());
     assert!(!called.get());
+}
+
+#[test]
+fn callback_drivers_skip_retry_timer_and_close_wakes_waiters() {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    struct Count(AtomicUsize);
+    impl std::task::Wake for Count {
+        fn wake(self: Arc<Self>) {
+            self.0.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+    let count = Arc::new(Count(AtomicUsize::new(0)));
+    let waker = Waker::from(count.clone());
+    let mut cx = Context::from_waker(&waker);
+    let fake = Fake::default();
+    fake.0.borrow_mut().notify = true;
+    let service = Permissions::new(fake.clone(), limits()).unwrap();
+    let mut first = service.request(Permission::Camera);
+    assert!(Pin::new(&mut first).poll(&mut cx).is_pending());
+    assert!(first.delay.is_none() && first.timeout.is_some());
+    fake.complete();
+    fake.0.borrow_mut().registration.take().unwrap().wake();
+    assert_eq!(count.0.load(Ordering::Relaxed), 1);
+    assert!(matches!(
+        Pin::new(&mut first).poll(&mut cx),
+        Poll::Ready(Ok(_))
+    ));
+    let mut second = service.request(Permission::Camera);
+    assert!(Pin::new(&mut second).poll(&mut cx).is_pending());
+    service.close();
+    assert_eq!(count.0.load(Ordering::Relaxed), 2);
+    assert_eq!(poll(&mut second), Poll::Ready(Err(PermissionError::Closed)));
+}
+
+#[test]
+fn polling_requests_share_a_tick_but_keep_independent_deadlines() {
+    let fake = Fake::default();
+    let service = Permissions::new(
+        fake,
+        PermissionLimits {
+            poll_interval: Duration::from_secs(1),
+            ..limits()
+        },
+    )
+    .unwrap();
+    let mut first = service.query(Permission::Camera);
+    let mut second = service.query(Permission::Camera);
+    assert!(poll(&mut first).is_pending());
+    assert!(poll(&mut second).is_pending());
+    assert!(Shared::ptr_eq(
+        first.delay.as_ref().unwrap(),
+        second.delay.as_ref().unwrap()
+    ));
+    assert!(first.timeout.is_some() && second.timeout.is_some());
+    drop(first);
+    assert_eq!(service.stats().waiting, 1);
+    service.close();
+    assert_eq!(poll(&mut second), Poll::Ready(Err(PermissionError::Closed)));
+}
+
+#[test]
+#[ignore = "30 second idle wakeup measurement"]
+fn callback_request_has_no_periodic_wakeups() {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    struct Count(AtomicUsize);
+    impl std::task::Wake for Count {
+        fn wake(self: Arc<Self>) {
+            self.0.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+    let fake = Fake::default();
+    fake.0.borrow_mut().notify = true;
+    let service = Permissions::new(fake, limits()).unwrap();
+    let mut request = service.request(Permission::Camera);
+    let count = Arc::new(Count(AtomicUsize::new(0)));
+    let waker = Waker::from(count.clone());
+    assert!(
+        Pin::new(&mut request)
+            .poll(&mut Context::from_waker(&waker))
+            .is_pending()
+    );
+    std::thread::sleep(Duration::from_secs(30));
+    assert_eq!(count.0.load(Ordering::Relaxed), 0);
 }

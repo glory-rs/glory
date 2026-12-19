@@ -44,7 +44,7 @@ impl Render for Host {
         self.tree.request(query, token)
     }
     fn action(&mut self, action: Action) -> Result<(), Error> {
-        self.tree.admit_file_action(action)?;
+        self.tree.requests().admit(action)?;
         self.wire.actions.borrow_mut().push(action);
         if self.wire.reject.get() {
             Err(Error::Unsupported("test file policy"))
@@ -283,7 +283,7 @@ fn clearing_a_file_in_an_earlier_event_revokes_its_already_drained_read_or_previ
             self.tree.apply(mutations)
         }
         fn action(&mut self, action: Action) -> Result<(), Error> {
-            self.tree.admit_file_action(action).map(|_| ())
+            self.tree.requests().admit(action).map(|_| ())
         }
         fn request(&mut self, query: Query, token: QueryToken) -> Result<(), Error> {
             let result = match query {

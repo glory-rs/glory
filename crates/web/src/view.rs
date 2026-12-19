@@ -236,15 +236,56 @@ impl<A> View<A> {
         self.template
     }
 }
+#[doc(hidden)]
+#[derive(Default)]
+pub struct SeenSlots {
+    first: u64,
+    extra: Vec<u64>,
+    count: usize,
+}
+impl SeenSlots {
+    fn insert(&mut self, slot: u16) -> bool {
+        let index = usize::from(slot / 64);
+        let word = if index == 0 {
+            &mut self.first
+        } else {
+            if self.extra.len() < index {
+                self.extra.resize(index, 0);
+            }
+            &mut self.extra[index - 1]
+        };
+        let bit = 1u64 << (slot % 64);
+        if *word & bit != 0 {
+            return false;
+        }
+        *word |= bit;
+        self.count += 1;
+        true
+    }
+}
+#[test]
+fn reverse_slots_are_unique() {
+    for n in [4, 32, 256] {
+        let mut seen = SeenSlots::default();
+        for i in (0..n).rev() {
+            assert!(seen.insert(i));
+        }
+        for i in 0..n {
+            assert!(!seen.insert(i));
+        }
+        assert_eq!(seen.count, n as usize);
+        assert_eq!(seen.extra.is_empty(), n <= 64);
+    }
+}
 fn resolve(
     definition: &Compiled,
     name: &str,
     expected: fn(Kind) -> bool,
-    seen: &mut Vec<u16>,
+    seen: &mut SeenSlots,
 ) -> Result<u16> {
     // Try declaration order first. Actions may omit slots or bind them in
     // another order, so only accept the hint when the name matches.
-    let next = seen.len();
+    let next = seen.count;
     let (slot, kind) = definition
         .slots
         .get(next)
@@ -255,21 +296,20 @@ fn resolve(
     if !expected(kind) {
         return Err(error(format!("wrong kind for slot: {name}")));
     }
-    if seen.contains(&slot) {
+    if !seen.insert(slot) {
         return Err(error(format!("duplicate configuration: {name}")));
     }
-    seen.push(slot);
     Ok(slot)
 }
 /// Implemented only by built-in configuration actions; not a host extension API.
 #[doc(hidden)]
 pub trait Actions: sealed::Actions {
-    fn validate(&self, definition: &Compiled, scope: &Scope, seen: &mut Vec<u16>) -> Result<()>;
+    fn validate(&self, definition: &Compiled, scope: &Scope, seen: &mut SeenSlots) -> Result<()>;
     fn apply(self, mount: &impl mounting::Mount) -> glory_ui::Result;
 }
 impl sealed::Actions for () {}
 impl Actions for () {
-    fn validate(&self, _: &Compiled, _: &Scope, _: &mut Vec<u16>) -> Result<()> {
+    fn validate(&self, _: &Compiled, _: &Scope, _: &mut SeenSlots) -> Result<()> {
         Ok(())
     }
     fn apply(self, _: &impl mounting::Mount) -> glory_ui::Result {
@@ -278,7 +318,7 @@ impl Actions for () {
 }
 impl<A: Actions, B: Actions> sealed::Actions for (A, B) {}
 impl<A: Actions, B: Actions> Actions for (A, B) {
-    fn validate(&self, d: &Compiled, s: &Scope, seen: &mut Vec<u16>) -> Result<()> {
+    fn validate(&self, d: &Compiled, s: &Scope, seen: &mut SeenSlots) -> Result<()> {
         self.0.validate(d, s, seen)?;
         self.1.validate(d, s, seen)
     }
@@ -289,7 +329,7 @@ impl<A: Actions, B: Actions> Actions for (A, B) {
 }
 impl<V: TextValue> sealed::Actions for Bind<V> {}
 impl<V: TextValue + 'static> Actions for Bind<V> {
-    fn validate(&self, d: &Compiled, s: &Scope, seen: &mut Vec<u16>) -> Result<()> {
+    fn validate(&self, d: &Compiled, s: &Scope, seen: &mut SeenSlots) -> Result<()> {
         resolve(
             d,
             self.field.0,
@@ -304,7 +344,7 @@ impl<V: TextValue + 'static> Actions for Bind<V> {
 }
 impl<F: FnMut() + 'static> sealed::Actions for On<F> {}
 impl<F: FnMut() + 'static> Actions for On<F> {
-    fn validate(&self, d: &Compiled, _: &Scope, seen: &mut Vec<u16>) -> Result<()> {
+    fn validate(&self, d: &Compiled, _: &Scope, seen: &mut SeenSlots) -> Result<()> {
         resolve(d, self.click.0, |k| k == Kind::Click, seen)?;
         Ok(())
     }
@@ -314,7 +354,7 @@ impl<F: FnMut() + 'static> Actions for On<F> {
 }
 impl<C: Content> sealed::Actions for ChildValue<C> {}
 impl<C: Content> Actions for ChildValue<C> {
-    fn validate(&self, d: &Compiled, s: &Scope, seen: &mut Vec<u16>) -> Result<()> {
+    fn validate(&self, d: &Compiled, s: &Scope, seen: &mut SeenSlots) -> Result<()> {
         resolve(
             d,
             self.outlet.0,
@@ -329,7 +369,7 @@ impl<C: Content> Actions for ChildValue<C> {
 }
 impl<V: BoolValue> sealed::Actions for Toggle<V> {}
 impl<V: BoolValue> Actions for Toggle<V> {
-    fn validate(&self, d: &Compiled, s: &Scope, seen: &mut Vec<u16>) -> Result<()> {
+    fn validate(&self, d: &Compiled, s: &Scope, seen: &mut SeenSlots) -> Result<()> {
         resolve(d, self.field.0, |k| matches!(k, Kind::Class(..)), seen)?;
         self.value.validate_bool(s.runtime())
     }
@@ -353,7 +393,7 @@ impl<A: Actions> View<A> {
         self.actions
             .as_ref()
             .ok_or_else(|| error("view already built"))?
-            .validate(&definition, scope, &mut Vec::new())
+            .validate(&definition, scope, &mut SeenSlots::default())
     }
     #[cfg(target_arch = "wasm32")]
     fn mount_direct(&mut self, app: &crate::template::App, scope: &Scope) -> Result<Mounted> {

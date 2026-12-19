@@ -3,6 +3,7 @@
 //! This crate has no reactive runtime, CSS engine, window or platform dependencies.
 //! CSS cascade and geometry belong to the selected engine, not to these values.
 
+pub mod graphic;
 mod grid;
 mod profile;
 mod style;

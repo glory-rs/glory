@@ -1,14 +1,15 @@
 //! App-owned permission requests. Futures work on the existing ready-only Host;
 //! dropping an Owner's future revokes delivery, not the operating system dialog.
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::fmt;
 use std::future::Future;
 use std::pin::Pin;
 use std::rc::Rc;
-use std::task::{Context, Poll};
+use std::task::{Context, Poll, Waker};
 use std::time::{Duration, Instant};
 
 use futures_timer::Delay;
+use futures_util::future::{FutureExt, Shared};
 
 #[cfg(target_os = "android")]
 mod android;
@@ -79,6 +80,11 @@ pub enum Action {
 pub trait PermissionDriver {
     fn begin(&self, id: u64, kind: Permission, action: Action) -> Result<(), PermissionError>;
     fn poll(&self, id: u64) -> Result<Option<PermissionState>, PermissionError>;
+    /// Replace the completion waker before polling. Return true only if
+    /// completion wakes it. Clear registration on delivery, cancel or close.
+    fn register(&self, _id: u64, _waker: &Waker) -> bool {
+        false
+    }
     fn cancel(&self, id: u64);
     fn close(&self);
     fn stats(&self) -> Result<NativeStats, PermissionError> {
@@ -116,6 +122,8 @@ struct Inner {
     driver: Box<dyn PermissionDriver>,
     limits: PermissionLimits,
     next: Cell<u64>,
+    tick: RefCell<Option<Shared<Delay>>>,
+    waiters: RefCell<std::collections::BTreeMap<u64, Waker>>,
     waiting: Cell<usize>,
     peak: Cell<usize>,
     closed: Cell<bool>,
@@ -124,6 +132,10 @@ impl Inner {
     fn close(&self) {
         if !self.closed.replace(true) {
             self.driver.close();
+            let pending = self.waiters.take();
+            for waker in pending.into_values() {
+                waker.wake()
+            }
         }
     }
 }
@@ -153,6 +165,8 @@ impl Permissions {
             driver: Box::new(driver),
             limits,
             next: Cell::new(1),
+            tick: RefCell::default(),
+            waiters: RefCell::default(),
             waiting: Cell::new(0),
             peak: Cell::new(0),
             closed: Cell::new(false),
@@ -175,6 +189,7 @@ impl Permissions {
             id: None,
             deadline: None,
             delay: None,
+            timeout: None,
             finished: false,
         }
     }
@@ -198,18 +213,21 @@ pub struct PermissionFuture {
     action: Action,
     id: Option<u64>,
     deadline: Option<Instant>,
-    delay: Option<Delay>,
+    delay: Option<Shared<Delay>>,
+    timeout: Option<Delay>,
     finished: bool,
 }
 impl PermissionFuture {
     fn release(&mut self, cancel: bool) {
         if let Some(id) = self.id.take() {
+            self.inner.waiters.borrow_mut().remove(&id);
             self.inner.waiting.set(self.inner.waiting.get() - 1);
             if cancel {
                 self.inner.driver.cancel(id);
             }
         }
         self.delay = None;
+        self.timeout = None;
         self.finished = true;
     }
 }
@@ -251,12 +269,30 @@ impl Future for PermissionFuture {
             this.release(true);
             return Poll::Ready(Err(PermissionError::Deadline));
         }
+        let id = this.id.expect("accepted request");
+        this.inner
+            .waiters
+            .borrow_mut()
+            .insert(id, cx.waker().clone());
+        let timeout = this.timeout.get_or_insert_with(|| {
+            Delay::new(
+                this.deadline
+                    .unwrap()
+                    .saturating_duration_since(Instant::now()),
+            )
+        });
+        if Pin::new(timeout).poll(cx).is_ready() {
+            this.release(true);
+            return Poll::Ready(Err(PermissionError::Deadline));
+        }
         if let Some(delay) = this.delay.as_mut()
             && Pin::new(delay).poll(cx).is_pending()
         {
             return Poll::Pending;
         }
-        let reply = this.inner.driver.poll(this.id.expect("accepted request"));
+        this.delay = None;
+        let notified = this.inner.driver.register(id, cx.waker());
+        let reply = this.inner.driver.poll(id);
         if this.inner.closed.get() {
             this.release(true);
             return Poll::Ready(Err(PermissionError::Closed));
@@ -275,15 +311,20 @@ impl Future for PermissionFuture {
                 Poll::Ready(Err(error))
             }
             Ok(None) => {
-                let remaining = this
-                    .deadline
-                    .expect("accepted deadline")
-                    .saturating_duration_since(Instant::now());
-                let mut delay = Delay::new(remaining.min(this.inner.limits.poll_interval));
-                if Pin::new(&mut delay).poll(cx).is_ready() {
-                    cx.waker().wake_by_ref();
+                if !notified {
+                    let mut tick = this.inner.tick.borrow_mut();
+                    if tick.as_ref().is_some_and(|timer| timer.peek().is_some()) {
+                        *tick = None;
+                    }
+                    let mut wait = tick
+                        .get_or_insert_with(|| Delay::new(this.inner.limits.poll_interval).shared())
+                        .clone();
+                    drop(tick);
+                    if Pin::new(&mut wait).poll(cx).is_ready() {
+                        cx.waker().wake_by_ref();
+                    }
+                    this.delay = Some(wait);
                 }
-                this.delay = Some(delay);
                 Poll::Pending
             }
         }

@@ -11,17 +11,21 @@ pub fn escape(value: &str) -> String {
     out
 }
 fn escape_into(value: &str, out: &mut String) {
+    write_escaped(value, out).expect("String writes are infallible");
+}
+pub fn write_escaped(value: &str, out: &mut impl Write) -> std::fmt::Result {
     for ch in value.chars() {
         match ch {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            '"' => out.push_str("&quot;"),
-            '\'' => out.push_str("&#39;"),
-            '\0' => out.push('\u{fffd}'),
-            _ => out.push(ch),
-        }
+            '&' => out.write_str("&amp;"),
+            '<' => out.write_str("&lt;"),
+            '>' => out.write_str("&gt;"),
+            '"' => out.write_str("&quot;"),
+            '\'' => out.write_str("&#39;"),
+            '\0' => out.write_char('\u{fffd}'),
+            _ => out.write_char(ch),
+        }?;
     }
+    Ok(())
 }
 pub fn serialize(tree: &Memory, key: impl Fn(NodeId) -> Option<u64>) -> Result<String, Error> {
     serialize_with_shapes(tree, key, |_, _, _| Ok(()))

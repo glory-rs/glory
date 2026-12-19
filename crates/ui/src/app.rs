@@ -1115,8 +1115,7 @@ impl Scope {
         }
         let mut present = session.present.borrow_mut();
         present.tree.node(action.node())?;
-        present.tree.admit_clipboard(action)?;
-        present.tree.admit_file_action(action)?;
+        present.tree.requests().admit(action)?;
         present.actions.push(action);
         Ok(())
     }

@@ -93,12 +93,13 @@ fn guard_rollback_prefix_and_source_cancellation_preserve_request_watermark() {
         },
     ])
     .unwrap();
-    tree.admit_clipboard(Action::CopyText {
-        node: id,
-        revision: 3,
-        request: 5,
-    })
-    .unwrap();
+    tree.requests()
+        .admit(Action::CopyText {
+            node: id,
+            revision: 3,
+            request: 5,
+        })
+        .unwrap();
     let before = tree.stats();
     assert!(tree.prepare_patch(id, &patch("bad", 3)).is_err());
     assert_eq!(tree.stats(), before);
@@ -133,19 +134,21 @@ fn guard_rollback_prefix_and_source_cancellation_preserve_request_watermark() {
     assert!(!tree.clipboard_pending(id, 5, 3).unwrap());
     assert_eq!(tree.next_clipboard_request(id), Ok(6));
     assert!(
-        tree.admit_clipboard(Action::CopyText {
+        tree.requests()
+            .admit(Action::CopyText {
+                node: id,
+                revision: 4,
+                request: 5
+            })
+            .is_err()
+    );
+    tree.requests()
+        .admit(Action::CopyText {
             node: id,
             revision: 4,
-            request: 5
+            request: 6,
         })
-        .is_err()
-    );
-    tree.admit_clipboard(Action::CopyText {
-        node: id,
-        revision: 4,
-        request: 6,
-    })
-    .unwrap();
+        .unwrap();
     assert!(
         tree.validate_event(
             id,
@@ -169,8 +172,8 @@ fn guard_rollback_prefix_and_source_cancellation_preserve_request_watermark() {
             )
             .unwrap()
     );
-    assert!(tree.finish_clipboard(id, 6, 4).unwrap());
-    assert!(!tree.finish_clipboard(id, 6, 4).unwrap());
+    assert!(tree.requests().finish_clipboard(id, 6, 4).unwrap());
+    assert!(!tree.requests().finish_clipboard(id, 6, 4).unwrap());
     assert!(
         !tree
             .validate_event(

@@ -56,11 +56,17 @@ fn configuration_guard_revokes_only_on_committed_change_and_never_reuses_request
         },
     ])
     .unwrap();
-    tree.admit_file_picker(id, 0, 1).unwrap();
+    tree.requests()
+        .admit(Action::PickFiles {
+            node: id,
+            revision: 0,
+            request: 1,
+        })
+        .unwrap();
     let event = selected(id, document, 0, Some(1), 1);
-    assert!(tree.finish_files(id, document, &event).unwrap());
+    assert!(tree.requests().finish_files(id, document, &event).unwrap());
     assert!(tree.selected_file(file(&event)).is_ok());
-    assert!(!tree.finish_files(id, document, &event).unwrap());
+    assert!(!tree.requests().finish_files(id, document, &event).unwrap());
     tree.prepare_patch(
         id,
         &Patch::File {
@@ -103,13 +109,32 @@ fn configuration_guard_revokes_only_on_committed_change_and_never_reuses_request
     .commit();
     assert!(tree.selected_file(file(&event)).is_err());
     assert!(
-        !tree.finish_files(id, document, &event).unwrap(),
+        !tree.requests().finish_files(id, document, &event).unwrap(),
         "old filter result is discarded without validating against the new filter"
     );
     assert_eq!(tree.next_file_request(id).unwrap(), 2);
-    assert!(tree.admit_file_picker(id, 1, 1).is_err());
-    tree.admit_file_picker(id, 1, 2).unwrap();
-    tree.clear_files(id, 1).unwrap();
+    assert!(
+        tree.requests()
+            .admit(Action::PickFiles {
+                node: id,
+                revision: 1,
+                request: 1
+            })
+            .is_err()
+    );
+    tree.requests()
+        .admit(Action::PickFiles {
+            node: id,
+            revision: 1,
+            request: 2,
+        })
+        .unwrap();
+    tree.requests()
+        .admit(Action::ClearFiles {
+            node: id,
+            revision: 1,
+        })
+        .unwrap();
     assert_eq!(tree.next_file_request(id).unwrap(), 3);
 }
 
@@ -142,21 +167,36 @@ fn document_identity_target_lifetime_inert_disabled_and_clear_have_explicit_boun
         },
     ])
     .unwrap();
-    tree.admit_file_picker(id, 0, 1).unwrap();
+    tree.requests()
+        .admit(Action::PickFiles {
+            node: id,
+            revision: 0,
+            request: 1,
+        })
+        .unwrap();
     let event = selected(id, document, 0, Some(1), 1);
     assert!(
-        tree.finish_files(id, FileDocumentId::new().unwrap(), &event)
+        tree.requests()
+            .finish_files(id, FileDocumentId::new().unwrap(), &event)
             .is_err()
     );
-    assert!(tree.finish_files(id, document, &event).unwrap());
+    assert!(tree.requests().finish_files(id, document, &event).unwrap());
     let token = file(&event);
-    tree.remove_file(token).unwrap();
+    tree.requests().admit(Action::RemoveFile(token)).unwrap();
     assert!(tree.selected_file(token).is_err());
-    assert!(tree.remove_file(token).is_err());
+    assert!(tree.requests().admit(Action::RemoveFile(token)).is_err());
     tree.prepare_patch(id, &Patch::Enabled(Change::Set(false)))
         .unwrap()
         .commit();
-    assert!(tree.admit_file_picker(id, 0, 2).is_err());
+    assert!(
+        tree.requests()
+            .admit(Action::PickFiles {
+                node: id,
+                revision: 0,
+                request: 2
+            })
+            .is_err()
+    );
     tree.prepare_patch(id, &Patch::Enabled(Change::Set(true)))
         .unwrap()
         .commit();
@@ -169,10 +209,18 @@ fn document_identity_target_lifetime_inert_disabled_and_clear_have_explicit_boun
     )
     .unwrap()
     .commit();
-    assert!(tree.admit_file_picker(id, 0, 2).is_err());
+    assert!(
+        tree.requests()
+            .admit(Action::PickFiles {
+                node: id,
+                revision: 0,
+                request: 2
+            })
+            .is_err()
+    );
     tree.apply(&[Mutation::Dispose { id: parent }]).unwrap();
     assert!(tree.next_file_request(id).is_err());
-    assert!(tree.finish_files(id, document, &event).is_err());
+    assert!(tree.requests().finish_files(id, document, &event).is_err());
 }
 #[test]
 fn disabling_selection_keeps_selected_file_queries_but_blocks_picker_and_removal() {
@@ -198,9 +246,15 @@ fn disabling_selection_keeps_selected_file_queries_but_blocks_picker_and_removal
         },
     ])
     .unwrap();
-    tree.admit_file_picker(id, 0, 1).unwrap();
+    tree.requests()
+        .admit(Action::PickFiles {
+            node: id,
+            revision: 0,
+            request: 1,
+        })
+        .unwrap();
     let event = selected(id, document, 0, Some(1), 1);
-    tree.finish_files(id, document, &event).unwrap();
+    tree.requests().finish_files(id, document, &event).unwrap();
     let token = file(&event);
     tree.prepare_patch(id, &Patch::Enabled(Change::Set(false)))
         .unwrap()
@@ -218,19 +272,21 @@ fn disabling_selection_keeps_selected_file_queries_but_blocks_picker_and_removal
         .unwrap();
     assert!(tree.selected_file(token).is_ok());
     assert!(
-        tree.admit_file_action(Action::PickFiles {
+        tree.requests()
+            .admit(Action::PickFiles {
+                node: id,
+                revision: 0,
+                request: 2,
+            })
+            .is_err()
+    );
+    assert!(tree.requests().admit(Action::RemoveFile(token)).is_err());
+    tree.requests()
+        .admit(Action::ClearFiles {
             node: id,
             revision: 0,
-            request: 2,
         })
-        .is_err()
-    );
-    assert!(tree.admit_file_action(Action::RemoveFile(token)).is_err());
-    tree.admit_file_action(Action::ClearFiles {
-        node: id,
-        revision: 0,
-    })
-    .unwrap();
+        .unwrap();
     assert!(tree.selected_file(token).is_err());
 }
 #[test]
@@ -253,14 +309,19 @@ fn adoption_is_fresh_lifetime_only_and_reuses_neither_picker_requests_nor_retire
     .unwrap();
     let mut event = selected(id, document, 0, None, 1);
     event.origin = FileOrigin::Adopted;
-    assert!(tree.finish_files(id, document, &event).unwrap());
+    assert!(tree.requests().finish_files(id, document, &event).unwrap());
     assert!(tree.selected_file(file(&event)).is_ok());
-    assert!(!tree.finish_files(id, document, &event).unwrap());
-    tree.clear_files(id, 0).unwrap();
-    assert!(!tree.finish_files(id, document, &event).unwrap());
+    assert!(!tree.requests().finish_files(id, document, &event).unwrap());
+    tree.requests()
+        .admit(Action::ClearFiles {
+            node: id,
+            revision: 0,
+        })
+        .unwrap();
+    assert!(!tree.requests().finish_files(id, document, &event).unwrap());
     event.batch = 2;
     assert!(matches!(
-        tree.finish_files(id, document, &event),
+        tree.requests().finish_files(id, document, &event),
         Err(Error::InvalidEvent(_))
     ));
     assert!(tree.selected_file(file(&event)).is_err());

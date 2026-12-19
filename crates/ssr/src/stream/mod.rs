@@ -85,7 +85,7 @@ pub struct Frame {
     sequence: u64,
     body: String,
     initial: Option<String>,
-    limit: usize,
+    raw_limit: usize,
 }
 impl Frame {
     pub fn kind(&self) -> FrameKind {
@@ -101,47 +101,97 @@ impl Frame {
     /// data block. Serve [`crate::STREAM_SCRIPT`] at script_url; no inline eval.
     /// Emit Bootstrap::head_script before the shell to capture early editing.
     pub fn to_html(&self, bootstrap: &Bootstrap) -> Result<String, Error> {
+        self.to_html_with_limit(bootstrap, self.raw_limit)
+    }
+
+    /// Encode one atomic HTML block. The wire budget includes escaped content,
+    /// attributes and bootstrap tags, independently of the raw frame budget.
+    pub fn to_html_with_limit(
+        &self,
+        bootstrap: &Bootstrap,
+        html_bytes: usize,
+    ) -> Result<String, Error> {
         bootstrap.validate()?;
         if self.sequence > 9_007_199_254_740_991 {
             return Err(Error::Limit("HTML frame sequence"));
         }
-        let data: std::borrow::Cow<'_, str> = if self.kind == FrameKind::Shell {
-            // The manifest is already trusted serialized JSON. Avoid parsing
-            // and rebuilding its complete node tree only to wrap it for HTML.
-            std::borrow::Cow::Owned(format!(
-                "{{\"version\":2,\"kind\":\"start\",\"sequence\":0,\"html_version\":{},\"data_id\":{},\"nodes\":{}}}",
-                glory_html::FORMAT_VERSION,
-                serde_json::to_string(&bootstrap.data_id)?,
-                self.initial.as_deref().expect("shell manifest")
-            ))
-        } else {
-            std::borrow::Cow::Borrowed(&self.body)
+        let mut output = HtmlBlock {
+            text: String::new(),
+            limit: html_bytes.min(8 * 1024 * 1024),
         };
-        let nonce = bootstrap
-            .nonce
-            .as_ref()
-            .map(|value| format!(" nonce=\"{}\"", glory_html::escape(value)))
-            .unwrap_or_default();
-        let root = glory_html::escape(&bootstrap.root_id);
-        let block = format!(
-            "<script type=\"application/json\" data-gly-stream=\"{root}\"{nonce}>{}</script><script src=\"{}\"{nonce}></script>",
-            glory_html::escape_script_data(&data),
-            glory_html::escape(&bootstrap.script_url)
-        );
-        let html = if self.kind == FrameKind::Shell {
-            format!(
-                "<div id=\"{root}\" data-gly-stream-pending=\"\">{}</div>{block}",
-                self.body
-            )
-        } else {
-            block
+        self.encode(bootstrap, &mut output)
+            .map_err(|_| Error::Limit("HTML frame bytes"))?;
+        Ok(output.text)
+    }
+
+    fn encode(&self, bootstrap: &Bootstrap, out: &mut HtmlBlock) -> std::fmt::Result {
+        use std::fmt::Write;
+
+        use glory_html::{write_escaped, write_script_data};
+        let nonce = |out: &mut HtmlBlock| {
+            if let Some(nonce) = &bootstrap.nonce {
+                out.write_str(" nonce=\"")?;
+                write_escaped(nonce, out)?;
+                out.write_char('"')?;
+            }
+            Ok(())
         };
-        if html.len() > self.limit || html.len() > 8 * 1024 * 1024 {
-            return Err(Error::Limit("HTML frame bytes"));
+        if self.kind == FrameKind::Shell {
+            out.write_str("<div id=\"")?;
+            write_escaped(&bootstrap.root_id, out)?;
+            out.write_str("\" data-gly-stream-pending=\"\">")?;
+            out.write_str(&self.body)?;
+            out.write_str("</div>")?;
         }
-        Ok(html)
+        out.write_str("<script type=\"application/json\" data-gly-stream=\"")?;
+        write_escaped(&bootstrap.root_id, out)?;
+        out.write_char('"')?;
+        nonce(out)?;
+        out.write_char('>')?;
+        if self.kind == FrameKind::Shell {
+            write!(
+                out,
+                r#"{{"version":2,"kind":"start","sequence":0,"html_version":{},"data_id":"#,
+                glory_html::FORMAT_VERSION
+            )?;
+            let mut id = Vec::new();
+            serde_json::to_writer(
+                glory_html::LimitedJson {
+                    bytes: &mut id,
+                    limit: out.limit - out.text.len(),
+                },
+                &bootstrap.data_id,
+            )
+            .map_err(|_| std::fmt::Error)?;
+            write_script_data(std::str::from_utf8(&id).expect("JSON is UTF-8"), out)?;
+            out.write_str(",\"nodes\":")?;
+            write_script_data(self.initial.as_deref().expect("shell manifest"), out)?;
+            out.write_char('}')?;
+        } else {
+            write_script_data(&self.body, out)?;
+        }
+        out.write_str("</script><script src=\"")?;
+        write_escaped(&bootstrap.script_url, out)?;
+        out.write_char('"')?;
+        nonce(out)?;
+        out.write_str("></script>")
     }
 }
+
+struct HtmlBlock {
+    text: String,
+    limit: usize,
+}
+impl std::fmt::Write for HtmlBlock {
+    fn write_str(&mut self, s: &str) -> std::fmt::Result {
+        if s.len() > self.limit - self.text.len() {
+            return Err(std::fmt::Error);
+        }
+        self.text.push_str(s);
+        Ok(())
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Bootstrap {
     pub root_id: String,
@@ -273,7 +323,7 @@ impl Stream {
             body,
             sequence,
             initial,
-            limit: self.config.chunk_bytes,
+            raw_limit: self.config.chunk_bytes,
         })
     }
     fn finish_end(&mut self) -> Poll<Result<Frame, Error>> {

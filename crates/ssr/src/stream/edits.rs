@@ -15,25 +15,7 @@ struct Declaration {
     sent: bool,
 }
 
-// Reserve the final byte for the shell closing bracket or the edit separator.
-// Reject a large write before it can grow the destination buffer.
-struct LimitedJson<'a> {
-    bytes: &'a mut Vec<u8>,
-    limit: usize,
-}
-
-impl std::io::Write for LimitedJson<'_> {
-    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-        if buf.len() >= self.limit.saturating_sub(self.bytes.len()) {
-            return Err(std::io::ErrorKind::WriteZero.into());
-        }
-        self.bytes.extend_from_slice(buf);
-        Ok(buf.len())
-    }
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
-    }
-}
+use glory_html::LimitedJson;
 
 pub(crate) struct Edits {
     keys: HashMap<NodeId, u64>,

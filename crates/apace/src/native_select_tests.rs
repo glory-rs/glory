@@ -152,6 +152,11 @@ fn native_select_keyboard_popup_cancel_typeahead_and_single_selection_skip_unava
     assert_eq!(f.selected.get(), vec![name("beta")]);
     key(&mut f.host, Key::Named(NamedKey::Enter), Modifiers::empty());
     assert_eq!(f.host.renderer.0.borrow().dom.open_select, Some(f.id));
+    {
+        let mut state = f.host.renderer.0.borrow_mut();
+        let _ = super::native_select::position(&mut state.dom);
+        assert!(!super::native_select::position(&mut state.dom));
+    }
     key(&mut f.host, Key::Named(NamedKey::End), Modifiers::empty());
     assert_eq!(
         f.selected.get(),

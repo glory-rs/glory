@@ -1,5 +1,7 @@
-//! Link target policy shared by the XML compiler and runtime hosts.
+//! HTML content and link policies shared by the XML compiler and runtime hosts.
 #![no_std]
+
+pub mod content;
 
 /// Check the allowed scheme and characters of an anchor target.
 ///

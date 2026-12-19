@@ -830,3 +830,32 @@ fn background_tasks_parking_on_exact_poll_budget_still_emit_end() {
 
 #[path = "select_tests.rs"]
 mod select;
+
+#[test]
+fn html_budget_counts_the_final_escaped_block_exactly() {
+    let mut stream = stream_with(Resources::default(), Config::default(), |_, _| {
+        text().content("<&>".repeat(100))
+    })
+    .unwrap();
+    let bootstrap = Bootstrap {
+        root_id: "app".into(),
+        data_id: "meta</script>".into(),
+        script_url: "/a&b".into(),
+        nonce: Some("n&".into()),
+    };
+    for frame in [frame(&mut stream), frame(&mut stream)] {
+        let block = frame.to_html(&bootstrap).unwrap();
+        assert_eq!(block.matches("</script>").count(), 2);
+        assert_eq!(block.matches("n&amp;").count(), 2);
+        assert!(block.contains("/a&amp;b"));
+        assert_eq!(
+            frame.to_html_with_limit(&bootstrap, block.len()).unwrap(),
+            block
+        );
+        assert!(
+            frame
+                .to_html_with_limit(&bootstrap, block.len() - 1)
+                .is_err()
+        );
+    }
+}

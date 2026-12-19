@@ -38,6 +38,7 @@ pub(crate) enum Command {
     CaptureScene,
     External,
     ResourceReady,
+    HistoryCleared(u64, Result<(), String>),
     Loaded(TabId, u64),
     Favicon {
         tab: TabId,
@@ -126,12 +127,20 @@ pub(crate) struct ChromeView {
     pub(crate) visits: Cage<Vec<HistoryEntry>>,
 }
 
+#[derive(PartialEq)]
+enum ClearStatus {
+    Idle,
+    Pending,
+    Failed,
+}
+
 struct State {
     tabs: Vec<Tab>,
     current: usize,
     next_id: TabId,
     history: Vec<HistoryEntry>,
     history_writer: HistoryWriter,
+    clear: ClearStatus,
 }
 
 pub(crate) struct Browser {
@@ -167,6 +176,7 @@ impl Browser {
                 next_id: 0,
                 history,
                 history_writer: HistoryWriter::new(disk),
+                clear: ClearStatus::Idle,
             }),
             renderer,
             surface,
@@ -215,14 +225,44 @@ impl Browser {
                         if state.tabs[index].resolved.as_str() != "about:history" {
                             return Ok(());
                         }
+                        if state.clear == ClearStatus::Pending {
+                            return Ok(());
+                        }
+                        state.clear = ClearStatus::Pending;
                         state.history.clear();
                         self.visits.revise(Vec::clear);
-                        state.history_writer.clear();
+                        let receipt = state.history_writer.clear();
+                        let epoch = state.history_writer.epoch();
+                        let commands = self.commands.clone();
+                        tokio::spawn(async move {
+                            let result = receipt
+                                .await
+                                .unwrap_or_else(|_| Err("history writer stopped".into()));
+                            let _ = commands.send(Command::HistoryCleared(epoch, result));
+                        });
+                        for i in 0..state.tabs.len() {
+                            if i != index && state.tabs[i].resolved.as_str() == "about:history" {
+                                self.load(&mut state, i);
+                                repaint |= i == state.current;
+                            }
+                        }
                     } else {
                         state.tabs[index].history.navigate(request);
                     }
                     load = Some(index);
                 }
+            }
+            Command::HistoryCleared(epoch, result) => {
+                if state.history_writer.epoch() != epoch || state.clear != ClearStatus::Pending {
+                    return Ok(());
+                }
+                state.clear = match result {
+                    Ok(()) => ClearStatus::Idle,
+                    Err(error) => {
+                        eprintln!("Could not clear history: {error}");
+                        ClearStatus::Failed
+                    }
+                };
             }
             Command::Submit(address) => {
                 let Some(request) = address_request(&address) else {
@@ -565,7 +605,13 @@ impl Browser {
                 .transfer
                 .as_ref()
                 .is_some_and(|transfer| transfer.result.is_some()),
-            status: tab.resolved.to_string(),
+            status: match state.clear {
+                ClearStatus::Idle => tab.resolved.to_string(),
+                ClearStatus::Pending => "Clearing history…".into(),
+                ClearStatus::Failed => {
+                    "Could not clear saved history. Open History and retry Clear history.".into()
+                }
+            },
         };
         if self.chrome.get_untracked() != chrome {
             self.chrome.revise(|value| *value = chrome);
@@ -615,6 +661,29 @@ mod tests {
             browser
                 .handle(Command::Open(address_request(page).unwrap()))
                 .unwrap();
+            let epoch = browser.state.borrow().history_writer.epoch();
+            browser.state.borrow_mut().clear = ClearStatus::Pending;
+            browser
+                .handle(Command::HistoryCleared(epoch.wrapping_add(1), Ok(())))
+                .unwrap();
+            assert!(browser.state.borrow().clear == ClearStatus::Pending);
+            browser
+                .handle(Command::HistoryCleared(
+                    epoch,
+                    Err("test write failure".into()),
+                ))
+                .unwrap();
+            assert!(browser.state.borrow().clear == ClearStatus::Failed);
+            browser
+                .handle(Command::HistoryCleared(epoch, Ok(())))
+                .unwrap();
+            assert!(browser.state.borrow().clear == ClearStatus::Failed);
+            browser.state.borrow_mut().clear = ClearStatus::Pending;
+            browser
+                .handle(Command::HistoryCleared(epoch, Ok(())))
+                .unwrap();
+            assert!(browser.state.borrow().clear == ClearStatus::Idle);
+
             let (first, old) = signal();
             let (tx, rx) = oneshot::channel();
             browser.state.borrow_mut().tabs[0]

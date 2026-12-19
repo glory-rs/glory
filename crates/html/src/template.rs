@@ -32,16 +32,4 @@ pub(crate) fn class_token(token: &str) -> bool {
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
 }
-pub(crate) fn context(parent: Option<&str>, child: &str, in_button: bool) -> bool {
-    matches!(
-        child,
-        "div" | "span" | "button" | "a" | "h1" | "table" | "tbody" | "tr" | "td"
-    ) && !(in_button && matches!(child, "button" | "a"))
-        && match parent {
-            Some("table") => child == "tbody",
-            Some("tbody") => child == "tr",
-            Some("tr") => child == "td",
-            Some("span" | "button" | "a" | "h1") => child == "span",
-            _ => !matches!(child, "tbody" | "tr" | "td") || parent.is_none(),
-        }
-}
+pub(crate) use glory_href::content::context;
