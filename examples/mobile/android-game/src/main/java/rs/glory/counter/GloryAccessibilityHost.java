@@ -66,17 +66,25 @@ public final class GloryAccessibilityHost {
             this.description = description;
             this.children = children;
         }
+
+        boolean allows(int action) {
+            return (flags & (FLAG_HIDDEN | FLAG_DISABLED)) == 0 && (actions & action) != 0;
+        }
     }
 
     private final Object lock = new Object();
     private boolean claimed = false;
     private boolean closed = false;
     private boolean focused = false;
+    private boolean deactivated = false;
     private long rootId = 0;
     private long focusId = 0;
     private int accessibilityFocusId = View.NO_ID;
     private final Map<Long, NodeSnapshot> nodes = new HashMap<>();
     private final ArrayDeque<byte[]> events = new ArrayDeque<>();
+    // One coalesced lifecycle state after the FIFO, even when all slots are
+    // occupied. A later action must first move this state into the FIFO.
+    private byte pendingLifecycle;
 
     public long protocolVersion() {
         return PROTOCOL_VERSION;
@@ -98,6 +106,7 @@ public final class GloryAccessibilityHost {
             accessibilityFocusId = View.NO_ID;
             nodes.clear();
             events.clear();
+            pendingLifecycle = 0;
         }
     }
 
@@ -112,27 +121,62 @@ public final class GloryAccessibilityHost {
     }
 
     public void requestInitialTree() {
-        enqueue(new byte[] { 1 });
+        synchronized (lock) {
+            if (closed) return;
+            deactivated = false;
+            pendingLifecycle = 1;
+        }
     }
 
     public void deactivate() {
-        enqueue(new byte[] { 2 });
+        synchronized (lock) {
+            if (closed) return;
+            deactivated = true;
+            nodes.clear();
+            accessibilityFocusId = View.NO_ID;
+            pendingLifecycle = 2;
+        }
     }
 
     public byte[] pollEvent() {
         synchronized (lock) {
-            if (closed) {
-                return null;
-            }
-            return events.pollFirst();
+            if (closed) return null;
+            if (!events.isEmpty()) return events.removeFirst();
+            if (pendingLifecycle == 0) return null;
+            return takeLifecycleLocked();
         }
     }
 
-    private void enqueue(byte[] packet) {
+    private byte[] takeLifecycleLocked() {
+        byte state = pendingLifecycle;
+        pendingLifecycle = 0;
+        return new byte[] { state };
+    }
+
+    // Success acknowledges queue admission only. Rust validates the request
+    // against the live tree again when it drains the packet.
+    boolean enqueueAction(int virtualViewId, int action) {
+        final byte kind;
+        final int required;
+        if (action == AccessibilityNodeInfo.ACTION_CLICK) {
+            kind = 1;
+            required = ACTION_CLICK;
+        } else if (action == AccessibilityNodeInfo.ACTION_FOCUS) {
+            kind = 2;
+            required = ACTION_FOCUS;
+        } else {
+            return false;
+        }
         synchronized (lock) {
-            if (!closed && events.size() < MAX_EVENTS) {
-                events.addLast(packet);
-            }
+            if (closed || deactivated) return false;
+            long target = virtualViewId == View.NO_ID ? rootId : (long) virtualViewId;
+            NodeSnapshot node = nodes.get(target);
+            if (node == null || !node.allows(required)) return false;
+            int needed = pendingLifecycle == 0 ? 1 : 2;
+            if (events.size() + needed > MAX_EVENTS) return false;
+            if (pendingLifecycle != 0) events.addLast(takeLifecycleLocked());
+            events.addLast(encodeAction(kind, target));
+            return true;
         }
     }
 
@@ -200,7 +244,7 @@ public final class GloryAccessibilityHost {
             return false;
         }
         synchronized (lock) {
-            if (closed) return false;
+            if (closed || deactivated) return false;
             if (hasTree == 1) {
                 nodes.clear();
                 rootId = nextRoot;
@@ -240,9 +284,9 @@ public final class GloryAccessibilityHost {
                 }
             }
         }
-        if (reachable.size() < nodes.size()) {
-            nodes.keySet().retainAll(reachable);
-        }
+        // Missing child references may make both sets the same size even
+        // when a previously reachable action target has been removed.
+        nodes.keySet().retainAll(reachable);
     }
 
     private static String readString(ByteBuffer buf) {
@@ -347,11 +391,11 @@ public final class GloryAccessibilityHost {
                     screenBounds.offset(location[0], location[1]);
                     info.setBoundsInScreen(screenBounds);
                 }
-                if ((snap.actions & ACTION_CLICK) != 0) {
+                if (snap.allows(ACTION_CLICK)) {
                     info.setClickable(true);
                     info.addAction(AccessibilityNodeInfo.ACTION_CLICK);
                 }
-                if ((snap.actions & ACTION_FOCUS) != 0) {
+                if (snap.allows(ACTION_FOCUS)) {
                     info.setFocusable(true);
                     info.addAction(AccessibilityNodeInfo.ACTION_FOCUS);
                 }
@@ -415,16 +459,7 @@ public final class GloryAccessibilityHost {
                             AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUS_CLEARED);
                     return true;
                 }
-                long target = virtualViewId == View.NO_ID ? rootId : (long) virtualViewId;
-                if (action == AccessibilityNodeInfo.ACTION_CLICK) {
-                    enqueue(encodeAction((byte) 1, target));
-                    return true;
-                }
-                if (action == AccessibilityNodeInfo.ACTION_FOCUS) {
-                    enqueue(encodeAction((byte) 2, target));
-                    return true;
-                }
-                return false;
+                return enqueueAction(virtualViewId, action);
             }
         };
     }
