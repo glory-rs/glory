@@ -20,6 +20,25 @@ struct GloryAxNode: Equatable {
     let value: String
     let description: String
     let children: [UInt64]
+
+    // Protocol-v1 action kinds and node capability bits are separate fields.
+    enum Action: UInt8 {
+        case click = 1
+        case focus = 2
+
+        var mask: UInt32 {
+            switch self {
+            case .click: return 1 << 0
+            case .focus: return 1 << 1
+            }
+        }
+    }
+
+    func actionPacket(_ action: Action) -> Data? {
+        let unavailable = GloryAccessibilityTree.flagHidden | GloryAccessibilityTree.flagDisabled
+        guard flags & unavailable == 0, actions & action.mask != 0 else { return nil }
+        return GloryAccessibilityTree.encodeAction(kind: action.rawValue, target: id)
+    }
 }
 
 final class GloryAccessibilityTree {
@@ -194,11 +213,12 @@ import UIKit
 
 @MainActor
 final class GloryVoiceOverElement: UIAccessibilityElement {
-    let nodeId: UInt64
+    private let node: GloryAxNode
+    var nodeId: UInt64 { node.id }
     private let onAction: (Data) -> Void
 
     init(container: Any, node: GloryAxNode, resolvedBounds: GloryAxRect? = nil, containerScale: CGFloat? = nil, onAction: @escaping (Data) -> Void) {
-        self.nodeId = node.id
+        self.node = node
         self.onAction = onAction
         super.init(accessibilityContainer: container)
         self.isAccessibilityElement = (node.flags & GloryAccessibilityTree.flagHidden) == 0
@@ -234,7 +254,7 @@ final class GloryVoiceOverElement: UIAccessibilityElement {
     }
 
     override func accessibilityActivate() -> Bool {
-        guard let packet = GloryAccessibilityTree.encodeAction(kind: 1, target: nodeId) else {
+        guard let packet = node.actionPacket(.click) else {
             return false
         }
         onAction(packet)
@@ -242,7 +262,7 @@ final class GloryVoiceOverElement: UIAccessibilityElement {
     }
 
     override func accessibilityElementDidBecomeFocused() {
-        if let packet = GloryAccessibilityTree.encodeAction(kind: 2, target: nodeId) {
+        if let packet = node.actionPacket(.focus) {
             onAction(packet)
         }
     }
