@@ -128,14 +128,6 @@ impl Snapshot {
         snapshot.validate()?;
         Ok(snapshot)
     }
-    pub(crate) fn from_records(records: Vec<Record>, limits: Limits) -> Result<Self, Error> {
-        let mut snapshot = Self {
-            records,
-            ..Self::new(limits)
-        };
-        snapshot.validate_wire_size()?;
-        Ok(snapshot)
-    }
     pub(crate) fn into_records(self) -> Vec<Record> {
         self.records
     }
@@ -211,12 +203,19 @@ impl Snapshot {
         if self.records.len() >= self.limits.records {
             return Err(Error::Limit("snapshot records"));
         }
-        let record = encode(name, schema, key, result)?;
-        // Imported and registry-built snapshots can start with existing records.
-        // Measure their canonical wire representation once, on the first seed.
+        self.push_unique(encode(name, schema, key, result)?)
+    }
+
+    // The registry enforces valid names, uniqueness and the record count at
+    // bind time. Explicit seeds check the same constraints before encoding.
+    pub(crate) fn push_unique(&mut self, record: Record) -> Result<(), Error> {
         let previous = self.validate_wire_size()?;
+        let base = previous
+            .checked_add(usize::from(!self.records.is_empty()))
+            .filter(|bytes| *bytes <= self.limits.bytes)
+            .ok_or(Error::Limit("snapshot bytes"))?;
         let mut record_counter = ByteCounter {
-            bytes: 0,
+            bytes: base,
             limit: self.limits.bytes,
             overflowed: false,
         };
@@ -226,16 +225,11 @@ impl Snapshot {
             }
             return Err(error.into());
         }
-        let bytes = previous
-            .checked_add(usize::from(!self.records.is_empty()))
-            .and_then(|base| base.checked_add(record_counter.bytes))
-            .filter(|bytes| *bytes <= self.limits.bytes)
-            .ok_or(Error::Limit("snapshot bytes"))?;
         if let Some(names) = &mut self.seeded_names {
             names.insert(record.name.clone());
         }
         self.records.push(record);
-        self.seeded_bytes = Some(bytes);
+        self.seeded_bytes = Some(record_counter.bytes);
         Ok(())
     }
     fn validate(&self) -> Result<(), Error> {

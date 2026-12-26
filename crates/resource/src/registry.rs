@@ -183,13 +183,15 @@ impl Resources {
             (store.limits, readers)
         };
         untracked(|| {
-            let mut records = Vec::new();
+            let mut snapshot = Snapshot::new(limits);
             for read in readers {
                 if let Some(record) = read()? {
-                    records.push(record);
+                    // Stop before invoking another user serializer if this
+                    // record has already exhausted the wire budget.
+                    snapshot.push_unique(record)?;
                 }
             }
-            Snapshot::from_records(records, limits)
+            Ok(snapshot)
         })
     }
 }

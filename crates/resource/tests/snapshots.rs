@@ -363,3 +363,50 @@ fn unused_seeds_are_explicitly_discarded_and_snapshot_order_is_stable() {
     assert_eq!(resources.discard_unused(), ["unmounted"]);
     assert_eq!(resources.remaining(), 0);
 }
+
+#[test]
+fn export_stops_before_reading_later_resources_when_the_wire_budget_is_exhausted() {
+    // Restore compact seeds whose application values serialize to a larger form.
+    #[derive(Deserialize)]
+    struct Expanding(String);
+    impl Serialize for Expanding {
+        fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+            if self.0 == "later" {
+                return Err(serde::ser::Error::custom("read past the byte limit"));
+            }
+            serializer.serialize_str(&self.0.repeat(512))
+        }
+    }
+
+    let mut seeds = Snapshot::new(Limits {
+        bytes: 512,
+        records: 2,
+    });
+    for (name, value) in [("a", "large"), ("b", "later")] {
+        seeds
+            .seed(name, "v1", &0, Ok::<_, &String>(&value))
+            .unwrap();
+    }
+    let resources = Resources::restore(seeds).unwrap();
+    let runtime = Runtime::new();
+    let owner = runtime.owner();
+    for name in ["a", "b"] {
+        resources
+            .bind(
+                &owner,
+                name,
+                "v1",
+                || 0,
+                |_| async { Ok::<_, String>(Expanding("loaded".into())) },
+            )
+            .unwrap();
+    }
+    runtime.flush().unwrap();
+    assert_eq!(resources.remaining(), 0);
+    assert_eq!(
+        resources.snapshot().unwrap_err(),
+        Error::Limit("snapshot bytes")
+    );
+    owner.dispose();
+    assert!(resources.snapshot().unwrap().is_empty());
+}
