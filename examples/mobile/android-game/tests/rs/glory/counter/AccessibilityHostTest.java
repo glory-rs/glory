@@ -71,6 +71,32 @@ public final class AccessibilityHostTest {
         check(host.pollEvent() == null);
     }
 
+    private static void focusTargets() {
+        GloryAccessibilityHost host = host();
+        int input = AccessibilityNodeInfo.FOCUS_INPUT;
+        int accessibility = AccessibilityNodeInfo.FOCUS_ACCESSIBILITY;
+        check(host.focusedVirtualViewId(input) == View.NO_ID); // 64-bit root
+        check(host.focusedVirtualViewId(accessibility) == null);
+        check(host.requestAccessibilityFocus(1) == View.NO_ID);
+        check(host.requestAccessibilityFocus(1) == null);
+        check(host.requestAccessibilityFocus(2) == null); // hidden
+        check(host.focusedVirtualViewId(accessibility) == 1);
+
+        // Hide the focused child without detaching it.
+        ByteBuffer buf = ByteBuffer.allocate(128);
+        buf.putInt(1).put((byte) 0).putLong(0).putLong(1).putInt(1).put(new byte[3]);
+        node(buf, 1, 1, 1);
+        check(host.applyUpdate(Arrays.copyOf(buf.array(), buf.position())));
+        check(host.focusedVirtualViewId(accessibility) == null);
+        check(host.focusedVirtualViewId(input) == null);
+        check(host.requestAccessibilityFocus(3) == View.NO_ID); // disabled but visible
+        check(host.focusedVirtualViewId(accessibility) == 3);
+        check(host.pollEvent() == null);
+        host.close();
+        check(host.focusedVirtualViewId(accessibility) == null);
+        check(host.requestAccessibilityFocus(3) == null);
+    }
+
     private static void saturation() {
         GloryAccessibilityHost host = host();
         for (int i = 0; i < 32; i++) {
@@ -155,6 +181,7 @@ public final class AccessibilityHostTest {
 
     public static void main(String[] args) throws InterruptedException {
         validateTargets();
+        focusTargets();
         saturation();
         pendingStatePrecedesNewAction();
         concurrentAdmission();
