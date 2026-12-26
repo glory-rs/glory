@@ -67,6 +67,10 @@ public final class GloryAccessibilityHost {
             this.children = children;
         }
 
+        boolean visible() {
+            return (flags & FLAG_HIDDEN) == 0;
+        }
+
         boolean allows(int action) {
             return (flags & (FLAG_HIDDEN | FLAG_DISABLED)) == 0 && (actions & action) != 0;
         }
@@ -254,7 +258,8 @@ public final class GloryAccessibilityHost {
                 nodes.put(node.id, node);
             }
             pruneUnreachableLocked();
-            if (accessibilityFocusId != View.NO_ID && !nodes.containsKey((long) accessibilityFocusId)) {
+            NodeSnapshot target = nodes.get((long) accessibilityFocusId);
+            if (target == null || !target.visible()) {
                 accessibilityFocusId = View.NO_ID;
             }
             return true;
@@ -306,6 +311,37 @@ public final class GloryAccessibilityHost {
         return buf.array();
     }
 
+    // View.NO_ID identifies the host root. Only null means no focused node.
+    Integer focusedVirtualViewId(int focus) {
+        synchronized (lock) {
+            if (focus == AccessibilityNodeInfo.FOCUS_ACCESSIBILITY) {
+                return accessibilityFocusId == View.NO_ID ? null : accessibilityFocusId;
+            }
+            NodeSnapshot target = nodes.get(focusId);
+            if (focus != AccessibilityNodeInfo.FOCUS_INPUT || target == null || !target.visible()) {
+                return null;
+            }
+            if (focusId == rootId) return View.NO_ID;
+            if (focusId < 0 || focusId > Integer.MAX_VALUE) return null;
+            return (int) focusId;
+        }
+    }
+
+    // Return the previous virtual ID on success, or null for a rejected request.
+    // Visible disabled controls can still be inspected with TalkBack.
+    Integer requestAccessibilityFocus(int virtualViewId) {
+        synchronized (lock) {
+            NodeSnapshot target = nodes.get((long) virtualViewId);
+            if (closed || virtualViewId == View.NO_ID || accessibilityFocusId == virtualViewId
+                    || target == null || !target.visible()) {
+                return null;
+            }
+            int previous = accessibilityFocusId;
+            accessibilityFocusId = virtualViewId;
+            return previous;
+        }
+    }
+
     private static void sendAccessibilityEvent(View hostView, int virtualViewId, int eventType) {
         ViewParent parent = hostView.getParent();
         if (parent == null) {
@@ -341,15 +377,15 @@ public final class GloryAccessibilityHost {
                 }
                 AccessibilityNodeInfo info = AccessibilityNodeInfo.obtain(hostView, virtualViewId);
                 info.setPackageName(hostView.getContext().getPackageName());
-                info.setVisibleToUser((snap.flags & FLAG_HIDDEN) == 0);
+                info.setVisibleToUser(snap.visible());
                 info.setEnabled((snap.flags & FLAG_DISABLED) == 0);
                 info.setSelected((snap.flags & FLAG_SELECTED) != 0);
                 info.setChecked((snap.flags & FLAG_TOGGLED_TRUE) != 0);
                 // Keep Rust input focus distinct from Android TalkBack accessibility focus.
-                info.setFocused(snap.id == currentFocus);
+                info.setFocused(snap.visible() && snap.id == currentFocus);
                 boolean isA11yFocused = virtualViewId != View.NO_ID && virtualViewId == currentA11yFocus;
                 info.setAccessibilityFocused(isA11yFocused);
-                if (virtualViewId != View.NO_ID) {
+                if (virtualViewId != View.NO_ID && snap.visible()) {
                     if (isA11yFocused) {
                         info.addAction(AccessibilityNodeInfo.ACTION_CLEAR_ACCESSIBILITY_FOCUS);
                     } else {
@@ -409,37 +445,15 @@ public final class GloryAccessibilityHost {
 
             @Override
             public AccessibilityNodeInfo findFocus(int focus) {
-                int targetId;
-                synchronized (lock) {
-                    if (focus == AccessibilityNodeInfo.FOCUS_ACCESSIBILITY) {
-                        targetId = accessibilityFocusId;
-                    } else if (focus == AccessibilityNodeInfo.FOCUS_INPUT
-                            && focusId <= Integer.MAX_VALUE) {
-                        targetId = (int) focusId;
-                    } else {
-                        return null;
-                    }
-                }
-                return targetId == View.NO_ID ? null : createAccessibilityNodeInfo(targetId);
+                Integer targetId = focusedVirtualViewId(focus);
+                return targetId == null ? null : createAccessibilityNodeInfo(targetId);
             }
 
             @Override
             public boolean performAction(int virtualViewId, int action, Bundle arguments) {
                 if (action == AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS) {
-                    if (virtualViewId == View.NO_ID) {
-                        return false;
-                    }
-                    int previous;
-                    synchronized (lock) {
-                        if (closed || !nodes.containsKey((long) virtualViewId)) {
-                            return false;
-                        }
-                        if (accessibilityFocusId == virtualViewId) {
-                            return false;
-                        }
-                        previous = accessibilityFocusId;
-                        accessibilityFocusId = virtualViewId;
-                    }
+                    Integer previous = requestAccessibilityFocus(virtualViewId);
+                    if (previous == null) return false;
                     if (previous != View.NO_ID) {
                         sendAccessibilityEvent(hostView, previous,
                                 AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUS_CLEARED);
