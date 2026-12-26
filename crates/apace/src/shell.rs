@@ -1792,7 +1792,7 @@ pub struct Shell {
         feature = "accesskit-base",
         any(target_os = "android", target_os = "ios")
     ))]
-    mobile_accessibility_host: Option<Arc<dyn mobile_accessibility::MobileAccessibilityHost>>,
+    mobile_registration: mobile_accessibility::Registration,
     #[cfg(all(
         feature = "accesskit-base",
         any(target_os = "android", target_os = "ios")
@@ -1873,7 +1873,7 @@ impl Shell {
                 feature = "accesskit-base",
                 any(target_os = "android", target_os = "ios")
             ))]
-            mobile_accessibility_host: None,
+            mobile_registration: Default::default(),
             #[cfg(all(
                 feature = "accesskit-base",
                 any(target_os = "android", target_os = "ios")
@@ -1902,7 +1902,10 @@ impl Shell {
     }
     /// Explicitly attach an application-owned mobile accessibility host
     /// (Android TalkBack `AccessibilityNodeProvider` or iOS VoiceOver
-    /// `UIAccessibilityContainer`). Without a host, no mobile AX bridge runs.
+    /// `UIAccessibilityContainer`). The host belongs to the first app passed
+    /// to `add_window`, regardless of creation order. It closes with that
+    /// window. Other windows do not share its native tree or action handle.
+    /// Without a host, no mobile AX bridge runs.
     #[cfg(all(
         feature = "accesskit-base",
         any(target_os = "android", target_os = "ios")
@@ -1911,10 +1914,15 @@ impl Shell {
         &mut self,
         host: Arc<dyn mobile_accessibility::MobileAccessibilityHost>,
     ) {
-        self.mobile_accessibility_host = Some(host);
+        self.mobile_registration.host = Some(host);
     }
 
     pub fn add_window(&mut self, app: WindowApp, attributes: WindowAttributes) {
+        #[cfg(all(
+            feature = "accesskit-base",
+            any(target_os = "android", target_os = "ios")
+        ))]
+        self.mobile_registration.register(app.app.runtime().id());
         #[cfg(all(
             feature = "accesskit-base",
             not(any(target_os = "android", target_os = "ios"))
@@ -2057,16 +2065,21 @@ impl Shell {
             feature = "accesskit-base",
             any(target_os = "android", target_os = "ios")
         ))]
-        if let Some(host) = self.mobile_accessibility_host.clone() {
-            for (id, view) in &mut self.inner.windows {
-                let platform = self.mobile_accessibility.entry(*id).or_insert_with(|| {
-                    mobile_accessibility::MobilePlatform::new(view, host.clone())
-                });
-                if let Err(error) = platform.update(view) {
-                    view.downcast_doc_mut::<WindowApp>()
-                        .error
-                        .get_or_insert(error);
+        for (id, view) in &mut self.inner.windows {
+            let platform = match self.mobile_accessibility.entry(*id) {
+                std::collections::hash_map::Entry::Occupied(entry) => entry.into_mut(),
+                std::collections::hash_map::Entry::Vacant(entry) => {
+                    let runtime = view.downcast_doc_mut::<WindowApp>().app.runtime().id();
+                    let Some(host) = self.mobile_registration.take_for(runtime) else {
+                        continue;
+                    };
+                    entry.insert(mobile_accessibility::MobilePlatform::new(view, host))
                 }
+            };
+            if let Err(error) = platform.update(view) {
+                view.downcast_doc_mut::<WindowApp>()
+                    .error
+                    .get_or_insert(error);
             }
         }
         for view in self.inner.windows.values_mut() {

@@ -26,6 +26,36 @@ below; opt-in native HTTP(S) is also available. Runtime permissions, real-device
 networks and mobile accessibility remain separate gaps.
 iOS has Apple-host build and simulator evidence; see the iOS boundaries below.
 
+## Mobile accessibility host integration
+
+The counter does not install an accessibility provider by default. To integrate
+the protocol helpers in an application, enable the Glory facade feature
+`apace-accesskit` (or `apace-accesskit-cpu` for the CPU backend) alongside the
+matching shell configuration.
+
+1. Create a fresh host for the Activity or scene. Pass it to
+   `Shell::set_accessibility_host` before running the shell. This registration
+   belongs to the **first** app passed to `add_window`, even if another window
+   finishes creating first. It cannot be reused after that window closes.
+2. On Android, expose `GloryAccessibilityHost.createProvider(view)` from the
+   owning View and pass the same Java host to `AndroidAccessibilityHost::new`.
+   Retain a clone of the Rust Arc. Schedule `drain_events()` after attachment
+   and when Java queues events, including service activation and deactivation.
+   Serialize drains on one thread and schedule follow-up ticks for bursts.
+   Each call reads at most 32 packets, so a single tick may leave work pending.
+3. On iOS, supply a `MobileAccessibilityHost` backed by the application's
+   accessibility container. Keep the handle from `attach` and dispatch requests
+   through it. Never re-enter the renderer from a native callback.
+4. Request the initial tree when assistive technology activates. On failed
+   delivery the bridge clears cached mappings and schedules one full retry.
+   If delivery still fails, request an initial tree when the host is ready.
+   Deactivate on service shutdown and stop scheduled drains on detach.
+
+Validate on a device with TalkBack or VoiceOver. Read the counter, activate
+the button once, confirm one increment, then deactivate and recreate the
+Activity or scene. Verify that the new host reads a full tree and callbacks
+from the previous host cannot change the new counter.
+
 ## Android
 
 Install an Android SDK, NDK, JDK and the Rust target first. The build script reads

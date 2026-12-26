@@ -126,7 +126,8 @@ pub trait MobileAccessibilityHost: Send + Sync + 'static {
     fn attach(&self, handle: MobileAccessibilityHandle);
     /// Publish an initial or incremental `TreeUpdate`. Return `false` if
     /// encoding or platform delivery failed so the bridge resets its
-    /// incremental cache and sends a full tree on the next revision.
+    /// incremental cache and retries once with a full tree. Repeated failure
+    /// waits for a change or an explicit initial-tree request.
     fn update(&self, update: TreeUpdate) -> bool;
     fn set_focus(&self, focused: bool) {
         let _ = focused;
@@ -137,14 +138,60 @@ pub trait MobileAccessibilityHost: Send + Sync + 'static {
     fn detach(&self) {}
 }
 
+// A host owns one native tree and one return handle. Select the first
+// registered app before the window map can reorder it, and never reuse a
+// host that may already have been closed by MobilePlatform::drop.
+#[derive(Default)]
+pub(super) struct Registration {
+    primary: Option<RuntimeId>,
+    pub(super) host: Option<Arc<dyn MobileAccessibilityHost>>,
+}
+
+impl Registration {
+    pub(super) fn register(&mut self, runtime: RuntimeId) {
+        self.primary.get_or_insert(runtime);
+    }
+
+    pub(super) fn take_for(
+        &mut self,
+        runtime: RuntimeId,
+    ) -> Option<Arc<dyn MobileAccessibilityHost>> {
+        if self.primary == Some(runtime) {
+            self.host.take()
+        } else {
+            None
+        }
+    }
+}
+
+#[derive(Default)]
+struct Delivery {
+    revision: Option<u64>,
+    title: String,
+    incremental: bool,
+    retry_pending: bool,
+}
+
+impl Delivery {
+    fn should_send(&self, revision: u64, title: &str) -> bool {
+        self.retry_pending || self.revision != Some(revision) || self.title != title
+    }
+
+    fn record(&mut self, revision: u64, title: String, delivered: bool) {
+        let retry = self.retry_pending && self.revision == Some(revision) && self.title == title;
+        self.retry_pending = !delivered && !retry;
+        self.incremental = delivered;
+        self.revision = Some(revision);
+        self.title = title;
+    }
+}
+
 #[cfg(any(target_os = "android", target_os = "ios"))]
 pub(super) struct MobilePlatform {
     host: Arc<dyn MobileAccessibilityHost>,
     window: Arc<dyn wingy::window::Window>,
     active: bool,
-    full: bool,
-    revision: Option<u64>,
-    title: String,
+    delivery: Delivery,
 }
 
 #[cfg(any(target_os = "android", target_os = "ios"))]
@@ -161,9 +208,7 @@ impl MobilePlatform {
             host,
             window,
             active: false,
-            full: true,
-            revision: None,
-            title: String::new(),
+            delivery: Delivery::default(),
         };
         platform.bounds();
         platform
@@ -183,7 +228,7 @@ impl MobilePlatform {
             Rect::from_origin_size(outer, size),
             Rect::from_origin_size(inner, inner_size),
         );
-        self.revision = None;
+        self.delivery.revision = None;
     }
 
     pub(super) fn window_event(&mut self, event: &WindowEvent) {
@@ -204,12 +249,11 @@ impl MobilePlatform {
         match event {
             MobileAccessibilityEvent::InitialTreeRequested => {
                 self.active = true;
-                self.full = true;
-                self.revision = None;
+                self.delivery = Delivery::default();
             }
             MobileAccessibilityEvent::AccessibilityDeactivated => {
                 self.active = false;
-                self.revision = None;
+                self.delivery = Delivery::default();
                 view.downcast_doc_mut::<WindowApp>()
                     .accessibility
                     .borrow_mut()
@@ -244,11 +288,11 @@ impl MobilePlatform {
         let title = self.window.title();
         let app = view.downcast_doc_mut::<WindowApp>();
         let mut state = app.renderer.0.borrow_mut();
-        if self.revision == Some(state.dom.ax_revision) && self.title == title {
+        if !self.delivery.should_send(state.dom.ax_revision, &title) {
             return Ok(());
         }
         let next_revision = state.dom.ax_revision;
-        let full = self.full;
+        let full = !self.delivery.incremental;
         let update = app.accessibility.borrow_mut().build(
             &mut state,
             full,
@@ -257,19 +301,12 @@ impl MobilePlatform {
         )?;
         let needs_poll = !state.inputs.is_empty() || state.observation_pending;
         drop(state);
-        if self.host.update(update) {
-            self.title = title;
-            self.full = false;
-            self.revision = Some(next_revision);
-        } else {
-            // Encoding or native delivery failed: clear the incremental cache
-            // so the next revision publishes a complete tree, while recording
-            // `next_revision` to avoid spinning on an unchanged document.
-            self.full = true;
-            self.revision = Some(next_revision);
+        let delivered = self.host.update(update);
+        self.delivery.record(next_revision, title, delivered);
+        if !delivered {
             app.accessibility.borrow_mut().clear();
         }
-        if needs_poll {
+        if needs_poll || self.delivery.retry_pending {
             view.proxy.send_event(ApaceShellEvent::Poll {
                 window_id: view.window.id(),
             });
@@ -741,6 +778,60 @@ mod tests {
     use ::accesskit::{Affine, TreeId, TreeInfo};
 
     use super::*;
+
+    #[test]
+    fn host_belongs_to_first_app_even_when_windows_arrive_in_reverse_order() {
+        struct Host;
+        impl MobileAccessibilityHost for Host {
+            fn attach(&self, _: MobileAccessibilityHandle) {}
+            fn update(&self, _: TreeUpdate) -> bool {
+                true
+            }
+        }
+        let first = WindowApp::new();
+        let second = WindowApp::new();
+        let a = first.app.runtime().id();
+        let b = second.app.runtime().id();
+        let mut registration = Registration::default();
+        registration.register(a);
+        registration.register(b);
+        registration.host = Some(Arc::new(Host));
+        assert!(registration.take_for(b).is_none());
+        assert!(registration.take_for(a).is_some());
+        assert!(registration.take_for(a).is_none());
+        assert!(registration.take_for(b).is_none());
+    }
+
+    #[test]
+    fn transient_failure_gets_a_full_retry_without_a_document_change() {
+        let mut d = Delivery::default();
+        assert!(d.should_send(1, "Title"));
+        d.record(1, "Title".into(), true);
+        assert!(d.incremental);
+        assert!(!d.should_send(1, "Title"));
+        d.record(2, "Title".into(), false);
+        assert!(d.should_send(2, "Title"));
+        assert!(!d.incremental);
+        d.record(2, "Title".into(), true);
+        assert!(d.incremental);
+        assert!(!d.should_send(2, "Title"));
+    }
+
+    #[test]
+    fn persistent_failure_stops_until_title_or_revision_changes() {
+        let mut d = Delivery::default();
+        d.record(1, "Title".into(), false);
+        d.record(1, "Title".into(), false);
+        assert!(!d.should_send(1, "Title"));
+        assert!(!d.incremental);
+        assert!(d.should_send(1, "New"));
+        d.record(1, "New".into(), false);
+        assert!(d.retry_pending);
+        d.record(2, "New".into(), false);
+        assert!(d.retry_pending);
+        d.record(2, "New".into(), false);
+        assert!(!d.should_send(2, "New"));
+    }
 
     #[test]
     fn tree_update_protocol_encodes_bounds_flags_actions_and_omits_password_values() {
