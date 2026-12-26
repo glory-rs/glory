@@ -152,4 +152,25 @@ do {
     check(action != nil && action!.count == 17, "accessibility SetValue action packet")
 }
 
+// 4. VoiceOver must only forward available and advertised actions.
+do {
+    let click = GloryAccessibilityTree.encodeAction(kind: 1, target: 42)
+    let focus = GloryAccessibilityTree.encodeAction(kind: 2, target: 42)
+    check(click != nil && focus != nil && click != focus, "distinct action packets")
+    for flags: UInt32 in [0, GloryAccessibilityTree.flagHidden, GloryAccessibilityTree.flagDisabled,
+                          GloryAccessibilityTree.flagSelected] {
+        for mask: UInt32 in [0, 1, 2, 3, 4, 8] {
+            let node = GloryAxNode(
+                id: 42, roleCode: 6, flags: flags, actions: mask,
+                bounds: nil, transform: nil, label: "Tap", value: "", description: "", children: []
+            )
+            let available = flags == 0 || flags == GloryAccessibilityTree.flagSelected
+            let canClick = available && (mask == 1 || mask == 3)
+            let canFocus = available && (mask == 2 || mask == 3)
+            check(node.actionPacket(.click) == (canClick ? click : nil), "click capability")
+            check(node.actionPacket(.focus) == (canFocus ? focus : nil), "focus capability")
+        }
+    }
+}
+
 print("Glory iOS mobile host Swift ledger tests passed")
