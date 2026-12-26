@@ -102,6 +102,18 @@ do {
     check(tree.nodes[1]?.label == "Tap", "accessibility node label")
     check(tree.resolvedBounds(for: 1) == GloryAxRect(x0: 30, y0: 60, x1: 230, y1: 140), "initial root transform projected")
 
+    // Hosts can pass a packet directly from a framed buffer without copying it.
+    var frame = Data([0, 0, 0, 1])
+    frame.append(pkt)
+    frame.append(0)
+    let payload = frame.dropFirst(4).dropLast()
+    let slicedTree = GloryAccessibilityTree()
+    check(payload.startIndex != 0, "framed AX packet has a nonzero start index")
+    check(slicedTree.applyUpdate(payload), "AX decoder accepts a sliced packet")
+    check(slicedTree.nodes == tree.nodes && slicedTree.focusId == tree.focusId, "sliced AX packet decodes identically")
+    check(!slicedTree.applyUpdate(payload.dropLast()), "truncated AX slice is rejected")
+    check(slicedTree.nodes == tree.nodes, "truncated AX slice leaves the tree intact")
+
     // Incremental update changing ONLY root transform (omitting child 1) must reproject child 1.
     var reScale = Data()
     func appendRS(_ v: UInt32) { var x = v.bigEndian; reScale.append(Data(bytes: &x, count: 4)) }
