@@ -54,9 +54,9 @@ final class GloryAccessibilityTree {
     private(set) var nodes: [UInt64: GloryAxNode] = [:]
 
     func applyUpdate(_ data: Data) -> Bool {
-        var offset = 0
+        var offset = data.startIndex
         func readBytes(_ count: Int) -> Data? {
-            guard count >= 0, offset + count <= data.count else { return nil }
+            guard count >= 0, count <= data.endIndex - offset else { return nil }
             let slice = data.subdata(in: offset..<(offset + count))
             offset += count
             return slice
@@ -138,7 +138,7 @@ final class GloryAccessibilityTree {
                 children: children
             ))
         }
-        guard offset == data.count else { return false }
+        guard offset == data.endIndex else { return false }
         if hasTree == 1 {
             nodes.removeAll(keepingCapacity: true)
             rootId = nextRoot
