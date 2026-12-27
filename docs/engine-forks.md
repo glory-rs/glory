@@ -1,12 +1,12 @@
 # 引擎依赖维护
 
-Glory 0.14.0 使用 Apace 0.6.0、Takia 0.17.0 和 Wingy 0.32.0。
+Glory 0.14.1 使用 Apace 0.6.1、Takia 0.17.1 和 Wingy 0.32.1。
 Apace 和 Wingy 的同级源码检出均使用 `crates/` 目录。
 构建和质量检查使用 `docs/engine-forks.json` 中的发布提交。
 
-发布 Glory 前先确认 `takia-v0.17.0`、`wingy-v0.32.0` 和 `apace-v0.6.0`
-对应的依赖已在 crates.io 可用。支持包包括 `apace-stylo-takia` 0.6.0、
-`apace-accesskit-adapter` 0.2.5、`apace-debug-timing` 0.1.5 和 `wingy-dpi` 0.1.4。
+发布 Glory 前先确认 `takia-v0.17.1`、`wingy-v0.32.1` 和 `apace-v0.6.1`
+对应的依赖已在 crates.io 可用。支持包包括 `apace-stylo-takia` 0.6.1、
+`apace-accesskit-adapter` 0.2.6、`apace-debug-timing` 0.1.5 和 `wingy-dpi` 0.1.4。
 
 0.10.0 协调发布使用 Apace 0.4.0、Takia 0.16.0、Wingy 0.31.2；支持包为
 `apace_accesskit` 0.2.3、`apace_debug_timer` 0.1.5、`wingy-dpi` 0.1.4。

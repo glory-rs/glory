@@ -4,7 +4,7 @@
     {
       "name": "takia",
       "git": "https://github.com/glory-rs/takia",
-      "rev": "af493f08699cc01d617eca5f1c2ba80c584721b7",
+      "rev": "ffe368928eaa63bfe0daba7d87100099b3dc345d",
       "upstream": "https://github.com/DioxusLabs/taffy",
       "upstream_rev": "6d53ad8f1512974d8bdeb9d1a298702388106173",
       "packages": [
@@ -15,17 +15,17 @@
         "takia",
         "--lib"
       ],
-      "version": "0.17.0",
+      "version": "0.17.1",
       "previous_release": {
-        "version": "0.16.1",
-        "rev": "485e25ff0f030ac4dbefdbe8f06e6be6e25547d6"
+        "version": "0.17.0",
+        "rev": "af493f08699cc01d617eca5f1c2ba80c584721b7"
       },
       "path": "../takia"
     },
     {
       "name": "apace",
       "git": "https://github.com/glory-rs/apace",
-      "rev": "391d8c8eca44198b3fafd3825c6dd458092eb7b4",
+      "rev": "28238e3675f7198c0b2c0f7f7ffbce1fea421f23",
       "upstream": "https://github.com/DioxusLabs/blitz",
       "upstream_rev": "631cf24bb2246fa9fe6066e436f1f4c821bcbc9a",
       "packages": [
@@ -138,21 +138,21 @@
           "android-game-activity"
         ]
       ],
-      "version": "0.6.0",
+      "version": "0.6.1",
       "versions": {
         "apace-debug-timing": "0.1.5",
-        "apace-accesskit-adapter": "0.2.5"
+        "apace-accesskit-adapter": "0.2.6"
       },
       "previous_release": {
-        "version": "0.5.0",
-        "rev": "685f873bec264523251c0ad6ede8307927f678e7",
+        "version": "0.6.0",
+        "rev": "391d8c8eca44198b3fafd3825c6dd458092eb7b4",
         "versions": {
           "apace-debug-timing": "0.1.5",
-          "apace-accesskit-adapter": "0.2.4"
+          "apace-accesskit-adapter": "0.2.5"
         }
       },
       "path": "../apace",
-      "source_notes": "Apace 0.6.0 uses Takia 0.17.0 and Wingy 0.32.0 and retains the published apace-debug-timing 0.1.5.",
+      "source_notes": "Apace 0.6.1 uses Takia 0.17.1 and Wingy 0.32.1 and retains the published apace-debug-timing 0.1.5.",
       "revisions": {
         "apace-debug-timing": "685f873bec264523251c0ad6ede8307927f678e7"
       }
@@ -181,7 +181,7 @@
         "wingy-win32",
         "wingy-x11"
       ],
-      "rev": "898b18c349db2fd2def227aad3c7be62dc663c4f",
+      "rev": "55caeccb369082453cf121d110b125b1e5386e2c",
       "upstream": "https://github.com/rust-windowing/winit",
       "upstream_rev": "72ee4afe613f9c1e2ca28c4be755fe2b639f2812",
       "rustc_tests": [
@@ -226,13 +226,13 @@
           "game-activity"
         ]
       ],
-      "version": "0.32.0",
+      "version": "0.32.1",
       "versions": {
         "wingy-dpi": "0.1.4"
       },
       "previous_release": {
-        "version": "0.31.3",
-        "rev": "69e1cb608f1f1d107c3fb25ac2adaf36a33933ab",
+        "version": "0.32.0",
+        "rev": "898b18c349db2fd2def227aad3c7be62dc663c4f",
         "versions": {
           "wingy-dpi": "0.1.4"
         }
