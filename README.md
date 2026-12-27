@@ -32,7 +32,12 @@ CommonMark/GFM editing, selection-aware commands and safe semantic previews.
 - **Tools owned by your project.** Build, run, watch, diagnose and bundle with a
   CLI pinned alongside your application dependencies.
 
-> **0.14.1 release line · Rust 1.99+.** This series includes breaking API changes.
+> **Linux and BSD accessibility.** Glory 0.14.2 temporarily disables the native
+> AT-SPI bridge due to [RUSTSEC-2026-0724](https://rustsec.org/advisories/RUSTSEC-2026-0724.html).
+> Screen readers cannot use this bridge to inspect or operate native controls.
+> Browser accessibility is unaffected.
+
+> **0.14.2 release line · Rust 1.99+.** This series includes breaking API changes.
 > Source development uses sibling Glory, Apace, Takia
 > and Wingy repositories; see [engine setup](docs/engine-forks.md) and
 > [release readiness](docs/release-readiness.md).
@@ -43,7 +48,7 @@ Add Glory to your application:
 
 ```toml
 [dependencies]
-glory = { version = "=0.14.1", default-features = false }
+glory = { version = "=0.14.2", default-features = false }
 ```
 
 For sibling-source development, add `path = "../glory/crates/glory"` to that
