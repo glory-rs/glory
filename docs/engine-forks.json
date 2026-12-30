@@ -153,7 +153,7 @@
         }
       },
       "path": "../apace",
-      "checkout_rev": "fa4ec4cfb490cb2f469300e2475ae50189cacf51",
+      "checkout_rev": "32a56db3ac0dbb644e35a1f4cf7166e7d5057813",
       "source_notes": "The development checkout adds local Stylot to the 0.6.1 line. The rev field still identifies the published Apace release.",
       "revisions": {
         "apace-debug-timing": "685f873bec264523251c0ad6ede8307927f678e7"
