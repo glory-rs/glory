@@ -152,7 +152,7 @@
         }
       },
       "path": "../apace",
-      "checkout_rev": "7ddf9b6ee6eaf0486b79f9aa678bf70dde3ee503",
+      "checkout_rev": "63cdeec2fd7e1204f47c4ca61cc69732b0bfcad5",
       "source_notes": "The development checkout adds local Stylot to the 0.6.1 line. The rev field still identifies the published Apace release.",
       "revisions": {
         "apace-debug-timing": "685f873bec264523251c0ad6ede8307927f678e7"
@@ -246,7 +246,7 @@
     {
       "name": "stylot",
       "git": "https://github.com/glory-rs/stylot",
-      "rev": "6c16ce2e469254d0e3f383e99432b36d4cac1565",
+      "rev": "eccdf5bf3c8d0c0e8a295b6b2ac880bd61c27314",
       "upstream": "https://github.com/servo/stylo",
       "upstream_rev": "af11cdb514b6dd99fdcb015298853944c9b422d9",
       "path": "../stylot",
