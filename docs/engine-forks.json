@@ -152,7 +152,8 @@
         }
       },
       "path": "../apace",
-      "source_notes": "Apace 0.6.1 uses Takia 0.17.1 and Wingy 0.32.1 and retains the published apace-debug-timing 0.1.5.",
+      "checkout_rev": "91fec1d420417a9209d521adeacba1201771efc7",
+      "source_notes": "The development checkout adds local Stylot to the 0.6.1 line. The rev field still identifies the published Apace release.",
       "revisions": {
         "apace-debug-timing": "685f873bec264523251c0ad6ede8307927f678e7"
       }
@@ -243,75 +244,107 @@
       }
     },
     {
-      "name": "stylo",
-      "git": "https://github.com/servo/stylo",
-      "rev": "2dca34592ced37c6aa01733e94206a767194cf9d",
+      "name": "stylot",
+      "git": "https://github.com/glory-rs/stylot",
+      "rev": "f6cd868cf18f29f5bf5e151210d120f05d0057b7",
       "upstream": "https://github.com/servo/stylo",
-      "upstream_rev": "2dca34592ced37c6aa01733e94206a767194cf9d",
-      "version": "0.23.0",
+      "upstream_rev": "af11cdb514b6dd99fdcb015298853944c9b422d9",
+      "path": "../stylot",
+      "version": "0.26.0",
       "versions": {
-        "servo_arc": "0.6.0",
-        "to_shmem": "0.7.0",
-        "to_shmem_derive": "0.3.0",
-        "selectors": "0.42.0"
+        "stylot-servo-arc": "0.7.0",
+        "stylot-to-shmem": "0.9.0",
+        "stylot-to-shmem-derive": "0.3.0",
+        "stylot-selectors": "0.44.0"
       },
       "packages": [
-        "servo_arc",
-        "stylo_atoms",
-        "stylo_derive",
-        "stylo_static_prefs",
-        "to_shmem_derive",
-        "to_shmem",
-        "selectors",
-        "stylo_malloc_size_of",
-        "stylo_dom",
-        "stylo_traits",
-        "stylo"
+        "stylot-servo-arc",
+        "stylot-atoms",
+        "stylot-derive",
+        "stylot-static-prefs",
+        "stylot-to-shmem-derive",
+        "stylot-to-shmem",
+        "stylot-selectors",
+        "stylot-malloc-size-of",
+        "stylot-dom",
+        "stylot-traits",
+        "stylot"
       ],
       "tests": [
         "--workspace"
       ],
-      "auxiliary_versions": {
-        "servo_arc": [
-          "0.5.0"
-        ],
-        "selectors": [
-          "0.41.0"
-        ]
-      },
       "previous_release": {
         "name": "stylo",
-        "git": "https://github.com/glory-rs/stylo",
-        "rev": "ec62d42fcaa124ad927ab974aade120d82ce50a2",
-        "upstream": "https://github.com/nicoburns/stylo",
-        "upstream_rev": "78734bf554bb40af9dc11c0eedbe724f6055697c",
-        "version": "0.22.0",
+        "git": "https://github.com/servo/stylo",
+        "rev": "2dca34592ced37c6aa01733e94206a767194cf9d",
+        "upstream": "https://github.com/servo/stylo",
+        "upstream_rev": "2dca34592ced37c6aa01733e94206a767194cf9d",
+        "version": "0.23.0",
         "versions": {
-          "glory-servo-arc": "0.5.0",
-          "glory-to-shmem": "0.6.0",
-          "glory-to-shmem-derive": "0.2.0",
-          "glory-selectors": "0.41.0"
+          "servo_arc": "0.6.0",
+          "to_shmem": "0.7.0",
+          "to_shmem_derive": "0.3.0",
+          "selectors": "0.42.0"
         },
         "packages": [
-          "glory-servo-arc",
-          "glory-stylo-atoms",
-          "glory-stylo-derive",
-          "glory-stylo-static-prefs",
-          "glory-to-shmem-derive",
-          "glory-to-shmem",
-          "glory-selectors",
-          "glory-stylo-malloc-size-of",
-          "glory-stylo-dom",
-          "glory-stylo-traits",
-          "glory-stylo"
+          "servo_arc",
+          "stylo_atoms",
+          "stylo_derive",
+          "stylo_static_prefs",
+          "to_shmem_derive",
+          "to_shmem",
+          "selectors",
+          "stylo_malloc_size_of",
+          "stylo_dom",
+          "stylo_traits",
+          "stylo"
         ],
         "tests": [
           "--workspace"
-        ]
+        ],
+        "auxiliary_versions": {
+          "servo_arc": [
+            "0.5.0"
+          ],
+          "selectors": [
+            "0.41.0"
+          ]
+        },
+        "previous_release": {
+          "name": "stylo",
+          "git": "https://github.com/glory-rs/stylo",
+          "rev": "ec62d42fcaa124ad927ab974aade120d82ce50a2",
+          "upstream": "https://github.com/nicoburns/stylo",
+          "upstream_rev": "78734bf554bb40af9dc11c0eedbe724f6055697c",
+          "version": "0.22.0",
+          "versions": {
+            "glory-servo-arc": "0.5.0",
+            "glory-to-shmem": "0.6.0",
+            "glory-to-shmem-derive": "0.2.0",
+            "glory-selectors": "0.41.0"
+          },
+          "packages": [
+            "glory-servo-arc",
+            "glory-stylo-atoms",
+            "glory-stylo-derive",
+            "glory-stylo-static-prefs",
+            "glory-to-shmem-derive",
+            "glory-to-shmem",
+            "glory-selectors",
+            "glory-stylo-malloc-size-of",
+            "glory-stylo-dom",
+            "glory-stylo-traits",
+            "glory-stylo"
+          ],
+          "tests": [
+            "--workspace"
+          ]
+        },
+        "source_notes": "This release used upstream Stylo 0.23.0 registry archives. Older selectors/servo_arc belong only to Wry dom_query, not the Apace style engine. The prior namespaced 0.22 source record is retained as historical provenance."
       },
-      "source_notes": "Current Cargo manifests use upstream Stylo 0.23.0 registry archives. Older selectors/servo_arc belong only to Wry dom_query, not the Apace style engine. The prior namespaced 0.22 source record is retained as historical provenance."
+      "source_notes": "Local development with the Servo backend. Wry may separately use the registry selectors and servo_arc via dom_query."
     }
   ],
   "source_mode": "sibling-development",
-  "publication": "Development sources: Apace/Takia/Wingy use declared sibling paths; upstream Stylo 0.23.0 registry archives are verified by exact version, VCS identity and checksum. This record does not assert a new publication."
+  "publication": "Local Apace, Takia, Wingy and Stylot checkouts. The recorded revisions identify source baselines, not a new publication."
 }

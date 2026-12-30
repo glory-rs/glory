@@ -1,27 +1,19 @@
 # 引擎依赖维护
 
-Glory 0.14.2 使用 Apace 0.6.1、Takia 0.17.1 和 Wingy 0.32.1。
-Apace 和 Wingy 的同级源码检出均使用 `crates/` 目录。
-构建和质量检查使用 `docs/engine-forks.json` 中的发布提交。
+当前开发版使用同级目录中的 Apace 0.6.1、Takia 0.17.1、Wingy 0.32.1
+和 Stylot 0.26.0。请将四个仓库与 Glory 放在同一父目录，并在 Glory 根目录
+或其子目录运行 Cargo，以便加载 `.cargo/config.toml` 的本地路径覆盖。
+Apace 直接依赖 `../stylot` 内的包，Glory 和独立浏览器沿用同一套类型。
+`style` 是 `stylot` 的 Rust 导入名。Wry 经 `dom_query` 引入的注册表
+`selectors` 和 `servo_arc` 不属于 Apace 的样式引擎。
 
-发布 Glory 前先确认 `takia-v0.17.1`、`wingy-v0.32.1` 和 `apace-v0.6.1`
-对应的依赖已在 crates.io 可用。支持包包括 `apace-stylo-takia` 0.6.1、
-`apace-accesskit-adapter` 0.2.6、`apace-debug-timing` 0.1.5 和 `wingy-dpi` 0.1.4。
+这组改动仅用于本地联调。外部 Git 消费者不会继承 Glory 的 Cargo 配置。
+发布前需要先验证 Stylot 和新版 Apace 的注册表依赖，更新版本与来源记录。
+先前使用的 Servo Stylo 0.23.0 和 glory-rs/stylo 0.22.0 记录保留在
+`docs/engine-forks.json` 的 `previous_release` 中。
 
-0.10.0 协调发布使用 Apace 0.4.0、Takia 0.16.0、Wingy 0.31.2；支持包为
-`apace_accesskit` 0.2.3、`apace_debug_timer` 0.1.5、`wingy-dpi` 0.1.4。
-源码开发仍将 apace、takia、wingy、glory 和 Sapid 放在同一父目录。
-发布的 crate 使用精确注册表依赖，消费者不需要这些同级路径。
-
-Stylo 使用上游注册表 `stylo` 0.23.0 和 `selectors` 0.42.0；
-当前源码、归档校验值和共享类型身份由下面的检查器验证。
-此前的 glory-rs/stylo 命名空间 0.22.0 来源仍保留在 JSON 的历史记录中，
-不代表当前依赖。Glory/Apace 不依赖该引擎的 Git 源。
-
-`docs/engine-forks.json` 记录版本、发布来源、上游来源及此前发布记录。
-`python scripts/check-engine-forks.py` 分别校验同级源码和注册表依赖：注册表包
-必须有匹配的版本、单一类型身份、归档 SHA-256 和 `.cargo_vcs_info.json`。
-`--test` 对声明的维护源码执行测试；注册表 Stylo 在构建缓存中使用固定提交。
+`python scripts/check-engine-forks.py` 校验同级仓库、提交、包版本和共享类型。
+加上 `--test` 会在各引擎的工作区内运行记录的测试。
 原始版权、许可证和第三方来源保留，无 vendor 或全局 Cargo patch。
 
 所有库、示例和基准的 Cargo.lock 均不纳入 Git；website 独立保留锁文件。

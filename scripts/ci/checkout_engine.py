@@ -8,13 +8,19 @@ import subprocess
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("engine", choices=("apace", "wingy"))
+    parser.add_argument("engine", choices=("apace", "wingy", "stylot"))
     name = parser.parse_args().engine
     root = Path(__file__).resolve().parents[2]
+    record = json.loads((root / "docs/engine-forks.json").read_text(encoding="utf-8"))
+    if name == "apace":
+        checkout_engine(root, record, "stylot")
+    checkout_engine(root, record, name)
+
+
+def checkout_engine(root, record, name):
     checkout = root.parent / name
     if (checkout / ".git").exists():
         return
-    record = json.loads((root / "docs/engine-forks.json").read_text(encoding="utf-8"))
     engine = next(fork for fork in record["forks"] if fork["name"] == name)
     revision = engine.get("checkout_rev", engine["rev"])
     if not re.fullmatch(r"[0-9a-f]{40}", revision):

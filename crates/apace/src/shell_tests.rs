@@ -363,7 +363,8 @@ fn native_wheel_bursts_observe_the_final_offset_without_scaling_or_scanning_the_
         tick(&mut app);
         assert!(!app.renderer.needs_observe());
         let root = app.app.tree().roots()[1];
-        let (rect, _) = app.renderer.0.borrow_mut().dom.geometry(root).unwrap();
+        // Geometry reports size only. Hit the list below the leading button.
+        let rect = bounds_now(&app, root);
         let coords = pointer((rect.x + 10.0) as f32, (rect.y + 10.0) as f32, false).coords;
         app.handle_ui_event(UiEvent::PointerMove(pointer(
             coords.page_x,

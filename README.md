@@ -38,7 +38,7 @@ CommonMark/GFM editing, selection-aware commands and safe semantic previews.
 > Browser accessibility is unaffected.
 
 > **0.14.2 release line · Rust 1.99+.** This series includes breaking API changes.
-> Source development uses sibling Glory, Apace, Takia
+> Source development uses sibling Glory, Apace, Stylot, Takia
 > and Wingy repositories; see [engine setup](docs/engine-forks.md) and
 > [release readiness](docs/release-readiness.md).
 
@@ -51,8 +51,11 @@ Add Glory to your application:
 glory = { version = "=0.14.2", default-features = false }
 ```
 
-For sibling-source development, add `path = "../glory/crates/glory"` to that
-dependency. Registry consumers do not need the engine source checkouts.
+For local development, run Cargo inside the Glory checkout to load its
+[engine overrides](.cargo/config.toml). A separate application using
+`path = "../glory/crates/glory"` must also provide those overrides in its own
+Cargo configuration while Stylot is unpublished. Registry consumers of the
+released version do not need the engine source checkouts.
 
 Add the host features your application needs. `web` selects the browser host;
 `ssr` enables server rendering; `hydrate` enables browser adoption of SSR output.
