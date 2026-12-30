@@ -85,9 +85,9 @@ jobs:
       - name: Prepare compiler and verify publisher tests
         run: |
           New-Item -ItemType Directory -Force $env:CARGO_TARGET_DIR,$env:TEMP | Out-Null
-          rustup toolchain install 1.99.0 --profile minimal
+          rustup toolchain install 1.100.0 --profile minimal
           if ($LASTEXITCODE) { throw 'Toolchain installation failed' }
-          rustup default 1.99.0
+          rustup default 1.100.0
           python -m unittest discover -s release-tools/scripts/tests -p test_release.py
           if ($LASTEXITCODE) { throw 'Publisher regression tests failed' }
       - name: Compile outstanding release packages from the validated tag

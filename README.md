@@ -37,7 +37,7 @@ CommonMark/GFM editing, selection-aware commands and safe semantic previews.
 > Screen readers cannot use this bridge to inspect or operate native controls.
 > Browser accessibility is unaffected.
 
-> **0.14.2 release line · Rust 1.99+.** This series includes breaking API changes.
+> **0.14.2 release line · Rust 1.99+ (1.100+ for the local Apace renderer).** This series includes breaking API changes.
 > Source development uses sibling Glory, Apace, Stylot, Takia
 > and Wingy repositories; see [engine setup](docs/engine-forks.md) and
 > [release readiness](docs/release-readiness.md).

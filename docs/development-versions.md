@@ -6,7 +6,8 @@ For local development keep Glory, Apace, Stylot, Takia and Wingy side by side.
 The local Apace and Glory workspaces share Stylot 0.26.0 through path dependencies.
 See [engine setup](engine-forks.md) for the source checks and publication status.
 
-All packages require Rust 1.99 and workspaces use resolver 3. Cargo.lock files
+The core and CLI require Rust 1.99. Local Apace builds require Rust 1.100.
+The workspaces use resolver 3. Cargo.lock files
 in library, example and benchmark workspaces are ignored; the separate website
 repository retains its lockfiles. Check scripts generate a missing local lock once
 and then use --locked. To explicitly refresh an existing resolution, run cargo update.

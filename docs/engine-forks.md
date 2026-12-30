@@ -3,9 +3,11 @@
 当前开发版使用同级目录中的 Apace 0.6.1、Takia 0.17.1、Wingy 0.32.1
 和 Stylot 0.26.0。请将四个仓库与 Glory 放在同一父目录，并在 Glory 根目录
 或其子目录运行 Cargo，以便加载 `.cargo/config.toml` 的本地路径覆盖。
-Apace 直接依赖 `../stylot` 内的包，Glory 和独立浏览器沿用同一套类型。
-`style` 是 `stylot` 的 Rust 导入名。Wry 经 `dom_query` 引入的注册表
-`selectors` 和 `servo_arc` 不属于 Apace 的样式引擎。
+本地原生渲染需要 Rust 1.100 或更新版本。Apace 从 `../stylot/crates/` 引入
+各个包，Glory 和独立浏览器使用相同类型。`style` 是引擎 `stylot` 的依赖别名，
+`style_config` 对应 `stylot-static-refs`。Apace 与 Stylot 共用 crates.io 的
+`selectors` 和 `stylo_traits`，`stylot-servo-arc` 直接导出与 `selectors`、`to_shmem` 相同的
+`servo_arc`。Wry 经 `dom_query` 引入的版本可以独立升级。
 
 这组改动仅用于本地联调。外部 Git 消费者不会继承 Glory 的 Cargo 配置。
 发布前需要先验证 Stylot 和新版 Apace 的注册表依赖，更新版本与来源记录。

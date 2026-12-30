@@ -110,12 +110,34 @@ def main():
     # All native renderer crates must import the same style types. Wry can
     # independently use registry selectors and servo_arc through dom_query.
     if any(fork["name"] == "stylot" for fork in record["forks"]):
-        style_id, = (pkg["id"] for pkg in metadata["packages"] if pkg["name"] == "stylot")
+        packages_by_id = {pkg["id"]: pkg for pkg in metadata["packages"]}
         nodes = {node["id"]: node for node in metadata["resolve"]["nodes"]}
+
+        def package_id(name):
+            result, = (key for key, pkg in packages_by_id.items() if pkg["name"] == name)
+            return result
+
+        def dependency(parent, alias):
+            result, = (dep["pkg"] for dep in nodes[parent]["deps"] if dep["name"] == alias)
+            return result
+
+        style = package_id("stylot")
         for name in ("glory-apace", "apace-dom", "apace-paint", "apace-stylo-takia"):
-            package_id, = (pkg["id"] for pkg in metadata["packages"] if pkg["name"] == name)
-            styles = [dep["pkg"] for dep in nodes[package_id]["deps"] if dep["name"] == "style"]
-            assert styles == [style_id], (name, styles, style_id)
+            assert dependency(package_id(name), "style") == style, name
+        for alias in ("selectors", "style_traits"):
+            shared = dependency(style, alias)
+            assert dependency(package_id("apace-dom"), alias) == shared, alias
+            assert packages_by_id[shared]["source"] == "registry+https://github.com/rust-lang/crates.io-index"
+        traits = dependency(style, "style_traits")
+        assert dependency(traits, "selectors") == dependency(style, "selectors")
+        for alias, upstream in (("servo_arc", "servo_arc"), ("stylo_atoms", "stylo_atoms"),
+                                ("malloc_size_of", "stylo_malloc_size_of")):
+            shared = dependency(traits, alias)
+            wrapper = dependency(style, alias)
+            assert dependency(wrapper, upstream) == shared, alias
+        for alias in ("selectors", "to_shmem"):
+            consumer = dependency(style, alias)
+            assert dependency(consumer, "servo_arc") == dependency(traits, "servo_arc"), alias
     lock = tomllib.loads((root / "Cargo.lock").read_text(encoding="utf-8"))
     for fork in record["forks"]:
         assert len(fork["rev"]) == 40 and all(c in "0123456789abcdef" for c in fork["rev"])

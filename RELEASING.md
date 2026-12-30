@@ -1,6 +1,6 @@
 # Releases
 
-Coordinated releases require the exact Stylo, Takia, Wingy and Apace
+Coordinated releases require the exact Stylot, Takia, Wingy and Apace
 registry versions recorded in docs/engine-forks.json before Glory publication.
 Library, example and benchmark locks remain local and ignored; generate and
 validate them without adding them to Git.
@@ -8,7 +8,7 @@ validate them without adding them to Git.
 
 Push an annotated `v<version>` tag after updating manifests, local resolutions and reviewed `releases/<version>.md` notes.
 The release workflow runs the repository checks before publishing the dependency-ordered `release.json` allowlist to crates.io and creating a GitHub Release.
-The required checks include dependency auditing, Rust 1.99 compatibility,
+The required checks include dependency auditing, Rust 1.99 core and CLI compatibility, Rust 1.100 native builds,
 portable Linux tests, Windows host acceptance and actual Chromium suites.
 The optional Apple runner and device/reader acceptance are recorded separately.
 Configure the repository Actions secret `CARGO_REGISTRY_TOKEN`. Never commit credentials.

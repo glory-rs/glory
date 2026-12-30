@@ -36,9 +36,9 @@ jobs:
       - name: Install pinned auditor and verify target
         run: |
           New-Item -ItemType Directory -Force $env:CARGO_TARGET_DIR,$env:TEMP | Out-Null
-          rustup toolchain install 1.99.0 --profile minimal
+          rustup toolchain install 1.100.0 --profile minimal
           if ($LASTEXITCODE) { throw 'Rust installation failed' }
-          rustup default 1.99.0
+          rustup default 1.100.0
           python scripts/ci/library_lockfiles.py
           if ($LASTEXITCODE) { throw 'Library dependency resolution failed' }
           $meta = cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json
@@ -70,21 +70,23 @@ jobs:
             git clone --filter=blob:none --branch takia-v0.17.1 https://github.com/glory-rs/takia ../takia
           fi
           python scripts/ci/checkout_engine.py wingy
-      - name: Verify Rust 1.99 workspace and independent CLI
+      - name: Verify Rust 1.100 native workspace and Rust 1.99 core and CLI
         run: |
           New-Item -ItemType Directory -Force $env:CARGO_TARGET_DIR,$env:TEMP | Out-Null
-          rustup toolchain install 1.99.0 --profile minimal --component clippy
+          rustup toolchain install 1.100.0 --profile minimal --component clippy
           if ($LASTEXITCODE) { throw 'Rust installation failed' }
-          rustup default 1.99.0
+          rustup default 1.100.0
           python scripts/ci/library_lockfiles.py
           if ($LASTEXITCODE) { throw 'Library dependency resolution failed' }
           $meta = cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json
           if ($LASTEXITCODE -or [IO.Path]::GetFullPath($meta.target_directory) -ne [IO.Path]::GetFullPath($env:CARGO_TARGET_DIR)) { throw 'Unexpected target' }
           cargo check --locked --workspace --all-features
           if ($LASTEXITCODE) { throw 'Workspace MSRV failed' }
-          cargo test --locked --manifest-path tools/cli/Cargo.toml --all-targets
+          rustup toolchain install 1.99.0 --profile minimal
+          if ($LASTEXITCODE) { throw 'Core toolchain installation failed' }
+          cargo +1.99.0 test --locked --manifest-path tools/cli/Cargo.toml --all-targets
           if ($LASTEXITCODE) { throw 'CLI MSRV tests failed' }
-          cargo test --locked -p glory-runtime-types -p glory-core -p glory-routing --all-features
+          cargo +1.99.0 test --locked -p glory-runtime-types -p glory-core -p glory-routing --all-features
           if ($LASTEXITCODE) { throw 'Core/routing MSRV tests failed' }
   linux:
     runs-on: ubuntu-latest
@@ -109,8 +111,8 @@ jobs:
             printf '%s=%s\n' "$name" "${!name}" >> "$GITHUB_ENV"
           done
           mkdir -p "$CARGO_HOME" "$CARGO_TARGET_DIR" "$RUSTUP_HOME" "$TMPDIR"
-          rustup toolchain install 1.99.0 --profile minimal --component clippy
-          rustup default 1.99.0
+          rustup toolchain install 1.100.0 --profile minimal --component clippy
+          rustup default 1.100.0
           python3 scripts/ci/library_lockfiles.py
           cargo metadata --locked --no-deps --format-version 1 > "$TMPDIR/metadata.json"
           python3 -c 'import json,os,pathlib; assert pathlib.Path(json.load(open(os.environ["TMPDIR"]+"/metadata.json"))["target_directory"]).resolve() == pathlib.Path(os.environ["CARGO_TARGET_DIR"]).resolve()'

@@ -4,7 +4,7 @@ version = "0.14.2"
 edition = "2024"
 publish = false
 
-rust-version = "1.99"
+rust-version = "1.100"
 
 license = "Apache-2.0"
 license-file = "../../LICENSE"

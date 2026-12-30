@@ -9,4 +9,4 @@ apace-shell = { path = "../apace/crates/shell" }
 apace-traits = { path = "../apace/crates/traits" }
 apace-accesskit-adapter = { path = "../apace/crates/accesskit-adapter" }
 wingy = { path = "../wingy/crates/wingy" }
-style = { package = "stylot", path = "../stylot/style" }
+style = { package = "stylot", path = "../stylot/crates/stylot" }

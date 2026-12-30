@@ -4,7 +4,7 @@ name = "glory-apace"
 version.workspace = true
 authors.workspace = true
 edition.workspace = true
-rust-version.workspace = true
+rust-version = "1.100"
 license.workspace = true
 description = "Incremental Apace document host for Glory semantic UI"
 
