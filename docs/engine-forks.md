@@ -6,8 +6,9 @@
 本地原生渲染需要 Rust 1.100 或更新版本。Apace 从 `../stylot/crates/` 引入
 各个包，Glory 和独立浏览器使用相同类型。`style` 是引擎 `stylot` 的依赖别名，
 `style_config` 对应 `stylot-static-refs`。Apace 与 Stylot 共用 crates.io 的
-`selectors` 和 `stylo_traits`，`stylot-servo-arc` 直接导出与 `selectors`、`to_shmem` 相同的
-`servo_arc`。Wry 经 `dom_query` 引入的版本可以独立升级。
+`selectors` 和 `stylo_traits`。Stylot 直接依赖 crates.io 的 `servo_arc`，与
+`selectors`、`stylo_traits` 和 `to_shmem` 共用同一版本。Wry 经 `dom_query`
+引入的版本可以独立升级。
 
 这组改动仅用于本地联调。外部 Git 消费者不会继承 Glory 的 Cargo 配置。
 发布前需要先验证 Stylot 和新版 Apace 的注册表依赖，更新版本与来源记录。

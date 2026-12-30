@@ -130,14 +130,16 @@ def main():
             assert packages_by_id[shared]["source"] == "registry+https://github.com/rust-lang/crates.io-index"
         traits = dependency(style, "style_traits")
         assert dependency(traits, "selectors") == dependency(style, "selectors")
-        for alias, upstream in (("servo_arc", "servo_arc"), ("stylo_atoms", "stylo_atoms"),
-                                ("malloc_size_of", "stylo_malloc_size_of")):
+        for alias, upstream in (("stylo_atoms", "stylo_atoms"), ("malloc_size_of", "stylo_malloc_size_of")):
             shared = dependency(traits, alias)
             wrapper = dependency(style, alias)
             assert dependency(wrapper, upstream) == shared, alias
-        for alias in ("selectors", "to_shmem"):
+        arc = dependency(style, "servo_arc")
+        assert packages_by_id[arc]["name"] == "servo_arc"
+        assert packages_by_id[arc]["source"] == "registry+https://github.com/rust-lang/crates.io-index"
+        for alias in ("selectors", "style_traits", "to_shmem"):
             consumer = dependency(style, alias)
-            assert dependency(consumer, "servo_arc") == dependency(traits, "servo_arc"), alias
+            assert dependency(consumer, "servo_arc") == arc, alias
     lock = tomllib.loads((root / "Cargo.lock").read_text(encoding="utf-8"))
     for fork in record["forks"]:
         assert len(fork["rev"]) == 40 and all(c in "0123456789abcdef" for c in fork["rev"])
