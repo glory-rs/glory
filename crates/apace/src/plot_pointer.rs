@@ -439,15 +439,14 @@ fn geometry(state: &State, id: NodeId) -> Option<[f64; 4]> {
         cursor = node.parent;
     }
     let rect = state.dom.doc.get_client_bounding_rect(physical)?;
-    let scroll = *state.dom.doc.get_node(physical)?.scroll_offset();
     let offset = state
         .dom
         .translations
         .offset(tree, id, state.dom.time)
         .ok()?;
     let values = [
-        rect.x + scroll.x + offset.x,
-        rect.y + scroll.y + offset.y,
+        rect.x + offset.x,
+        rect.y + offset.y,
         rect.width,
         rect.height,
     ];

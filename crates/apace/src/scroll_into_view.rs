@@ -42,24 +42,16 @@ pub(super) fn reveal_within(
         if !host.has_boxes() {
             continue;
         }
-        let (Some(mut rect), Some(mut outer)) = (
+        let (Some(rect), Some(mut outer)) = (
             state.dom.doc.get_client_bounding_rect(target),
             state.dom.doc.get_client_bounding_rect(parent),
         ) else {
             continue;
         };
-        let own = *state
-            .dom
-            .doc
-            .get_node(target)
-            .ok_or(Error::NodeGone(id))?
-            .scroll_offset();
-        rect.x += own.x;
-        rect.y += own.y;
         let before = *host.scroll_offset();
         let layout = host.final_layout();
-        outer.x += before.x + f64::from(layout.border.left);
-        outer.y += before.y + f64::from(layout.border.top);
+        outer.x += f64::from(layout.border.left);
+        outer.y += f64::from(layout.border.top);
         let width = f64::from(
             (layout.size.width
                 - layout.border.left

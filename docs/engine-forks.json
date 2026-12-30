@@ -5,6 +5,7 @@
       "name": "takia",
       "git": "https://github.com/glory-rs/takia",
       "rev": "ffe368928eaa63bfe0daba7d87100099b3dc345d",
+      "checkout_rev": "b63d277094b3181b4dc1bcd732e8e8709ebe9be4",
       "upstream": "https://github.com/DioxusLabs/taffy",
       "upstream_rev": "6d53ad8f1512974d8bdeb9d1a298702388106173",
       "packages": [
@@ -152,7 +153,7 @@
         }
       },
       "path": "../apace",
-      "checkout_rev": "63cdeec2fd7e1204f47c4ca61cc69732b0bfcad5",
+      "checkout_rev": "fe8e7ba07c061e8247c9ae870091405e69080ce6",
       "source_notes": "The development checkout adds local Stylot to the 0.6.1 line. The rev field still identifies the published Apace release.",
       "revisions": {
         "apace-debug-timing": "685f873bec264523251c0ad6ede8307927f678e7"
@@ -246,7 +247,7 @@
     {
       "name": "stylot",
       "git": "https://github.com/glory-rs/stylot",
-      "rev": "eccdf5bf3c8d0c0e8a295b6b2ac880bd61c27314",
+      "rev": "4e1972d58b6fcd8834f865c3f99e3f273364275f",
       "upstream": "https://github.com/servo/stylo",
       "upstream_rev": "af11cdb514b6dd99fdcb015298853944c9b422d9",
       "path": "../stylot",

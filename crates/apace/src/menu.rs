@@ -215,12 +215,9 @@ pub(super) fn context(state: &mut State, target: EngineId, event: &DomEventData)
                     let Some(rect) = state.dom.doc.get_client_bounding_rect(target) else {
                         return false;
                     };
-                    let Some(host) = state.dom.doc.get_node(target) else {
-                        return false;
-                    };
                     ContextPoint {
-                        x: rect.x + host.scroll_offset().x,
-                        y: rect.y + host.scroll_offset().y + rect.height,
+                        x: rect.x,
+                        y: rect.y + rect.height,
                     }
                 }
             };

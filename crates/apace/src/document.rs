@@ -2159,25 +2159,14 @@ impl Render for Renderer {
                         .doc
                         .get_client_bounding_rect(node)
                         .ok_or(Error::Unsupported("Apace bounds on this node"))?;
-                    // beta.4 physical_unrounded_geometry subtracts this node's
-                    // own scroll as well as its ancestors'. A scroller's border
-                    // box stays put while only its content moves. Compensate at
-                    // this pinned-version boundary; do not change descendant
-                    // offsets or add the viewport scroll back a second time.
-                    let own_scroll = *state
-                        .dom
-                        .doc
-                        .get_node(node)
-                        .ok_or(Error::NodeGone(query.node()))?
-                        .scroll_offset();
                     let translation = state.dom.translations.offset(
                         state.mapper.tree(),
                         query.node(),
                         state.dom.time,
                     )?;
                     Ok(QueryValue::Bounds(Rect {
-                        x: rect.x + own_scroll.x + translation.x,
-                        y: rect.y + own_scroll.y + translation.y,
+                        x: rect.x + translation.x,
+                        y: rect.y + translation.y,
                         width: rect.width,
                         height: rect.height,
                     }))

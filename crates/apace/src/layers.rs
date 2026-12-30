@@ -25,14 +25,11 @@ pub(super) struct Layers {
     scroll: Option<apace_dom::Point<f64>>,
 }
 
-// Apace's client rect includes the queried node's own scroll. Placement and
-// outside-hit policy need its border box, retaining all ancestor/viewport scroll.
 fn border_box(dom: &Dom, physical: EngineId) -> Option<Rect> {
     let rect = dom.doc.get_client_bounding_rect(physical)?;
-    let own = dom.doc.get_node(physical)?.scroll_offset();
     Some(Rect {
-        x: rect.x + own.x,
-        y: rect.y + own.y,
+        x: rect.x,
+        y: rect.y,
         width: rect.width,
         height: rect.height,
     })

@@ -462,12 +462,11 @@ impl Tree {
                 .doc
                 .get_client_bounding_rect(physical)
                 .map(|rect| {
-                    let own = *host.scroll_offset();
                     ::accesskit::Rect::new(
-                        rect.x + own.x,
-                        rect.y + own.y,
-                        rect.x + own.x + rect.width,
-                        rect.y + own.y + rect.height,
+                        rect.x,
+                        rect.y,
+                        rect.x + rect.width,
+                        rect.y + rect.height,
                     )
                 });
             let bounds_bits = bounds_rect.map(|r| {

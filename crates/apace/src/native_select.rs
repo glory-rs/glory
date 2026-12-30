@@ -275,13 +275,9 @@ pub(super) fn position(dom: &mut Dom) -> bool {
     let Some(main_id) = dom.main(id).ok() else {
         return false;
     };
-    let Some(mut main) = dom.doc.get_client_bounding_rect(main_id) else {
+    let Some(main) = dom.doc.get_client_bounding_rect(main_id) else {
         return false;
     };
-    if let Some(host) = dom.doc.get_node(main_id) {
-        main.x += host.scroll_offset().x;
-        main.y += host.scroll_offset().y;
-    }
     let (vw, vh) = dom.doc.viewport().logical_size();
     let width = main.width.max(120.).min(f64::from(vw).max(0.));
     let x = main.x.max(0.).min((f64::from(vw) - width).max(0.));
@@ -456,10 +452,8 @@ pub(super) fn reveal_row(state: &mut State, id: NodeId, index: usize) {
         return;
     };
     let host = state.dom.doc.get_node(panel).expect("select panel");
-    // Apace includes the queried node's own scroll in its client rect. Undo
-    // only that term; the row must keep the panel/ancestor scroll transform.
     let layout = host.final_layout();
-    let top = outer.y + host.scroll_offset().y + f64::from(layout.border.top);
+    let top = outer.y + f64::from(layout.border.top);
     let height = f64::from(
         (layout.size.height
             - layout.border.top
