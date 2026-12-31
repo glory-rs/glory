@@ -1,23 +1,14 @@
 # 引擎依赖维护
 
-当前开发版使用同级目录中的 Apace 0.6.1、Takia 0.17.1、Wingy 0.32.1
-和 Stylot 0.26.0。请将四个仓库与 Glory 放在同一父目录，并在 Glory 根目录
-或其子目录运行 Cargo，以便加载 `.cargo/config.toml` 的本地路径覆盖。
-本地原生渲染需要 Rust 1.100 或更新版本。Apace 从 `../stylot/crates/` 引入
-各个包，Glory 和独立浏览器使用相同类型。`style` 是引擎 `stylot` 的依赖别名，
-`style_config` 对应 `stylot-static-refs`。Apace 与 Stylot 共用 crates.io 的
-`selectors` 和 `stylo_traits`。Stylot 直接依赖 crates.io 的 `servo_arc`，与
-`selectors`、`stylo_traits` 和 `to_shmem` 共用同一版本。Wry 经 `dom_query`
-引入的版本可以独立升级。
+Glory 0.15.0 从 crates.io 加载 Apace 0.7.0、Takia 0.17.2、Wingy 0.32.1
+和 Stylot 0.26.0。构建 Apace 渲染器或 Salvo 2.0.0-rc.5 适配器需要 Rust 1.100。
+应用和独立浏览器共用同一套样式类型。`style` 是 `stylot` 的别名，`style_config`
+对应 `stylot-static-refs`。Apace 与 Stylot 共用 `selectors` 和 `stylo_traits`。
+Wry 经 `dom_query` 引入的版本可以独立升级。
 
-这组改动仅用于本地联调。外部 Git 消费者不会继承 Glory 的 Cargo 配置。
-发布前需要先验证 Stylot 和新版 Apace 的注册表依赖，更新版本与来源记录。
-先前使用的 Servo Stylo 0.23.0 和 glory-rs/stylo 0.22.0 记录保留在
-`docs/engine-forks.json` 的 `previous_release` 中。
-
-`python scripts/check-engine-forks.py` 校验同级仓库、提交、包版本和共享类型。
-加上 `--test` 会在各引擎的工作区内运行记录的测试。
-原始版权、许可证和第三方来源保留，无 vendor 或全局 Cargo patch。
+`python scripts/check-engine-forks.py` 核对注册表版本、源码提交、归档校验和及
+共享类型。加上 `--test` 会检出记录中的提交并运行各引擎测试。版本和历史来源
+见 `docs/engine-forks.json`。
 
 所有库、示例和基准的 Cargo.lock 均不纳入 Git；website 独立保留锁文件。
 设置 Cargo 构建环境后运行 `python scripts/ci/library_lockfiles.py`，首次生成缺失的锁，

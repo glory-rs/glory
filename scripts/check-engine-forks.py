@@ -35,7 +35,8 @@ def test_fork(fork, directory, target, android):
     if development:
         assert directory.is_dir(), directory
     elif not directory.exists():
-        run("git", "clone", "--filter=blob:none", "--no-checkout", fork["git"], str(directory))
+        run("git", "init", "--quiet", str(directory))
+        run("git", "-C", str(directory), "remote", "add", "origin", fork["git"])
     elif not development:
         assert not output("git", "-C", str(directory), "status", "--porcelain"), directory
     assert output("git", "-C", str(directory), "remote", "get-url", "origin").rstrip("/").removesuffix(".git") == fork["git"].rstrip("/").removesuffix(".git")
@@ -45,7 +46,7 @@ def test_fork(fork, directory, target, android):
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         )
         if available.returncode:
-            run("git", "-C", str(directory), "fetch", "origin", fork["rev"])
+            run("git", "-C", str(directory), "fetch", "--depth", "1", "origin", fork["rev"])
         run("git", "-C", str(directory), "checkout", "--detach", fork["rev"])
     manifest = str(directory / "Cargo.toml")
     # Each independent engine owns its Cargo configuration and normal target.

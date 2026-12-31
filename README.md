@@ -32,15 +32,14 @@ CommonMark/GFM editing, selection-aware commands and safe semantic previews.
 - **Tools owned by your project.** Build, run, watch, diagnose and bundle with a
   CLI pinned alongside your application dependencies.
 
-> **Linux and BSD accessibility.** Glory 0.14.2 temporarily disables the native
+> **Linux and BSD accessibility.** Glory 0.15.0 temporarily disables the native
 > AT-SPI bridge due to [RUSTSEC-2026-0724](https://rustsec.org/advisories/RUSTSEC-2026-0724.html).
 > Screen readers cannot use this bridge to inspect or operate native controls.
 > Browser accessibility is unaffected.
 
-> **0.14.2 release line · Rust 1.99+ (1.100+ for the local Apace renderer).** This series includes breaking API changes.
-> Source development uses sibling Glory, Apace, Stylot, Takia
-> and Wingy repositories; see [engine setup](docs/engine-forks.md) and
-> [release readiness](docs/release-readiness.md).
+> **0.15.0 release line · Rust 1.99+ (1.100+ for Apace and Salvo).** This series includes breaking API changes.
+> The engine dependencies are pinned to crates.io releases. See
+> [engine setup](docs/engine-forks.md) and [release readiness](docs/release-readiness.md).
 
 ## Start building
 
@@ -48,14 +47,11 @@ Add Glory to your application:
 
 ```toml
 [dependencies]
-glory = { version = "=0.14.2", default-features = false }
+glory = { version = "=0.15.0", default-features = false }
 ```
 
-For local development, run Cargo inside the Glory checkout to load its
-[engine overrides](.cargo/config.toml). A separate application using
-`path = "../glory/crates/glory"` must also provide those overrides in its own
-Cargo configuration while Stylot is unpublished. Registry consumers of the
-released version do not need the engine source checkouts.
+Cargo resolves the renderer dependencies from crates.io. The `glory-salvo`
+adapter uses Salvo `2.0.0-rc.5`.
 
 Add the host features your application needs. `web` selects the browser host;
 `ssr` enables server rendering; `hydrate` enables browser adoption of SSR output.

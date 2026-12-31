@@ -31,14 +31,6 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: 0
-      - &engines
-        name: Check out declared engine sources
-        shell: bash
-        run: |
-          set -euo pipefail
-          git clone --depth 1 --branch takia-v0.17.1 https://github.com/glory-rs/takia ../takia
-          python scripts/ci/checkout_engine.py wingy
-          git clone --depth 1 --branch apace-v0.6.1 https://github.com/glory-rs/apace ../apace
       - &python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
@@ -68,7 +60,6 @@ jobs:
     defaults: *release-defaults
     steps:
       - *checkout
-      - *engines
       - *python
       - *compiler
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333

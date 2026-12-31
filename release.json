@@ -30,13 +30,5 @@
     "tools/cli/Cargo.toml"
   ],
   "registry_verifier": "scripts/verify-registry.py",
-  "uniform_version": true,
-  "external_path_dependencies": {
-    "apace-dom": "=0.6.1",
-    "apace-traits": "=0.6.1",
-    "apace-paint": "=0.6.1",
-    "apace-accesskit-adapter": "=0.2.6",
-    "apace-shell": "=0.6.1",
-    "wingy": "=0.32.1"
-  }
+  "uniform_version": true
 }

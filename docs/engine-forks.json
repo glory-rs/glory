@@ -4,8 +4,7 @@
     {
       "name": "takia",
       "git": "https://github.com/glory-rs/takia",
-      "rev": "ffe368928eaa63bfe0daba7d87100099b3dc345d",
-      "checkout_rev": "b63d277094b3181b4dc1bcd732e8e8709ebe9be4",
+      "rev": "e00e513add8b7a59cc9e81860f2a8b47d1951acf",
       "upstream": "https://github.com/DioxusLabs/taffy",
       "upstream_rev": "6d53ad8f1512974d8bdeb9d1a298702388106173",
       "packages": [
@@ -16,17 +15,21 @@
         "takia",
         "--lib"
       ],
-      "version": "0.17.1",
+      "version": "0.17.2",
       "previous_release": {
-        "version": "0.17.0",
-        "rev": "af493f08699cc01d617eca5f1c2ba80c584721b7"
+        "version": "0.17.1",
+        "rev": "ffe368928eaa63bfe0daba7d87100099b3dc345d",
+        "previous_release": {
+          "version": "0.17.0",
+          "rev": "af493f08699cc01d617eca5f1c2ba80c584721b7"
+        }
       },
       "path": "../takia"
     },
     {
       "name": "apace",
       "git": "https://github.com/glory-rs/apace",
-      "rev": "28238e3675f7198c0b2c0f7f7ffbce1fea421f23",
+      "rev": "b648c0f7c5a9fb34a2b9b407c65739bf8269debc",
       "upstream": "https://github.com/DioxusLabs/blitz",
       "upstream_rev": "631cf24bb2246fa9fe6066e436f1f4c821bcbc9a",
       "packages": [
@@ -139,22 +142,28 @@
           "android-game-activity"
         ]
       ],
-      "version": "0.6.1",
+      "version": "0.7.0",
       "versions": {
         "apace-debug-timing": "0.1.5",
-        "apace-accesskit-adapter": "0.2.6"
+        "apace-accesskit-adapter": "0.2.7"
       },
       "previous_release": {
-        "version": "0.6.0",
-        "rev": "391d8c8eca44198b3fafd3825c6dd458092eb7b4",
+        "version": "0.6.1",
+        "rev": "28238e3675f7198c0b2c0f7f7ffbce1fea421f23",
         "versions": {
           "apace-debug-timing": "0.1.5",
-          "apace-accesskit-adapter": "0.2.5"
+          "apace-accesskit-adapter": "0.2.6"
+        },
+        "previous_release": {
+          "version": "0.6.0",
+          "rev": "391d8c8eca44198b3fafd3825c6dd458092eb7b4",
+          "versions": {
+            "apace-debug-timing": "0.1.5",
+            "apace-accesskit-adapter": "0.2.5"
+          }
         }
       },
       "path": "../apace",
-      "checkout_rev": "32a56db3ac0dbb644e35a1f4cf7166e7d5057813",
-      "source_notes": "The development checkout adds local Stylot to the 0.6.1 line. The rev field still identifies the published Apace release.",
       "revisions": {
         "apace-debug-timing": "685f873bec264523251c0ad6ede8307927f678e7"
       }
@@ -334,6 +343,6 @@
       "source_notes": "The Servo backend uses selectors, stylo_traits, stylo_derive, to_shmem, to_shmem_derive, servo_arc, stylo_atoms and stylo_malloc_size_of from crates.io. Wry can use different versions through dom_query."
     }
   ],
-  "source_mode": "sibling-development",
-  "publication": "Local Apace, Takia, Wingy and Stylot checkouts. The recorded revisions identify source baselines, not a new publication."
+  "source_mode": "published-registry",
+  "publication": "Resolve all engine dependencies from crates.io and verify their release commits and archive checksums."
 }

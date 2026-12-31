@@ -22,14 +22,6 @@ jobs:
         shell: pwsh
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - name: Check out pinned engine releases
-        shell: bash
-        run: |
-          python scripts/ci/checkout_engine.py apace
-          if [ ! -d ../takia/.git ]; then
-            git clone --filter=blob:none --branch takia-v0.17.1 https://github.com/glory-rs/takia ../takia
-          fi
-          python scripts/ci/checkout_engine.py wingy
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: '3.13'
@@ -62,14 +54,6 @@ jobs:
         shell: pwsh
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - name: Check out pinned engine releases
-        shell: bash
-        run: |
-          python scripts/ci/checkout_engine.py apace
-          if [ ! -d ../takia/.git ]; then
-            git clone --filter=blob:none --branch takia-v0.17.1 https://github.com/glory-rs/takia ../takia
-          fi
-          python scripts/ci/checkout_engine.py wingy
       - name: Verify Rust 1.100 native workspace and Rust 1.99 core and CLI
         run: |
           New-Item -ItemType Directory -Force $env:CARGO_TARGET_DIR,$env:TEMP | Out-Null
@@ -82,7 +66,7 @@ jobs:
           if ($LASTEXITCODE -or [IO.Path]::GetFullPath($meta.target_directory) -ne [IO.Path]::GetFullPath($env:CARGO_TARGET_DIR)) { throw 'Unexpected target' }
           cargo check --locked --workspace --all-features
           if ($LASTEXITCODE) { throw 'Workspace MSRV failed' }
-          rustup toolchain install 1.99.0 --profile minimal
+          rustup toolchain install 1.99.0 --profile minimal --component clippy
           if ($LASTEXITCODE) { throw 'Core toolchain installation failed' }
           cargo +1.99.0 test --locked --manifest-path tools/cli/Cargo.toml --all-targets
           if ($LASTEXITCODE) { throw 'CLI MSRV tests failed' }
@@ -93,14 +77,6 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - name: Check out pinned engine releases
-        shell: bash
-        run: |
-          python scripts/ci/checkout_engine.py apace
-          if [ ! -d ../takia/.git ]; then
-            git clone --filter=blob:none --branch takia-v0.17.1 https://github.com/glory-rs/takia ../takia
-          fi
-          python scripts/ci/checkout_engine.py wingy
       - name: Prepare isolated remote runner storage
         run: |
           export CARGO_HOME="$RUNNER_TEMP/glory-quality/cargo"
@@ -138,13 +114,5 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - name: Check out pinned engine releases
-        shell: bash
-        run: |
-          python scripts/ci/checkout_engine.py apace
-          if [ ! -d ../takia/.git ]; then
-            git clone --filter=blob:none --branch takia-v0.17.1 https://github.com/glory-rs/takia ../takia
-          fi
-          python scripts/ci/checkout_engine.py wingy
       - name: Full prepared Apple host gate
         run: sh scripts/check-semantic-apple.sh --forks
