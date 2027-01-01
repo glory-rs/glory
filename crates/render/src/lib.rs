@@ -2097,6 +2097,8 @@ pub use table::{MAX_CELL_HEADERS, MAX_TABLE_SPAN, SortDirection, TableMetadata};
 mod swipe;
 pub use swipe::SwipeCapture;
 
+mod rich_window;
+pub use rich_window::{RichPart, RichWindow, RichWindowEdit};
 mod rich_document;
 pub use rich_document::{
     MAX_RICH_BLOCKS, MAX_RICH_LINK_BYTES, MAX_RICH_METADATA_BYTES, MAX_RICH_RUNS,

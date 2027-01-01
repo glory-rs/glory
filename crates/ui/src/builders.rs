@@ -146,7 +146,7 @@ impl Element {
             }),
         );
     }
-    fn build(&mut self, scope: &Scope) -> Result {
+    fn build_node(&mut self, scope: &Scope) -> Result<NodeId> {
         if self.needs_alt {
             return Err(glory_render::Error::InvalidProps(
                 "image requires alt text or explicit decorative()",
@@ -188,7 +188,7 @@ impl Element {
                 });
             })?;
         }
-        Ok(())
+        Ok(node)
     }
     fn options<T: Send + Sync + 'static>(&mut self, value: T) {
         self.descriptor
@@ -335,7 +335,7 @@ macro_rules! element {
                 self.inner.static_plan()
             }
             fn build(&mut self, scope: &Scope) -> Result {
-                self.inner.build(scope)
+                self.inner.build_node(scope).map(|_| ())
             }
         }
         impl $name {
@@ -418,6 +418,85 @@ common!(
     View, Text, Button, Input, File, Select, Check, Image, Graphic, Link, RichEditor
 );
 impl RichEditor {
+    /// Bind a bounded text window in a larger, application-owned document.
+    ///
+    /// This terminal builder owns the document and RichEdit handler. Return
+    /// true after committing the splice to the source, or false to restore
+    /// the current window. IME drafts stay in the host until composition
+    /// ends. Program writes (e.g. toolbar commands) become the next baseline.
+    /// Remount on changes to the identity or source offset of this window.
+    /// Keep focused windows mounted and use stable keys for surrounding objects.
+    ///
+    /// ```
+    /// use glory_render::{RichDocument, RichPart, RichWindow};
+    /// use glory_ui::{App, Widget, rich_editor};
+    /// let app = App::memory();
+    /// let mut parts = vec![RichPart::Object("figure")];
+    /// parts.extend(
+    ///     RichDocument::default()
+    ///         .blocks
+    ///         .into_iter()
+    ///         .map(RichPart::Text),
+    /// );
+    /// let window = RichWindow::at(&parts, 1).unwrap().unwrap();
+    /// let source = app.scope().cage(parts);
+    /// let mounted = rich_editor()
+    ///     .name("Caption")
+    ///     .window(window, move |edit| {
+    ///         source.revise(|parts| edit.apply(parts).is_ok())
+    ///     })
+    ///     .mount(app.scope())
+    ///     .unwrap();
+    /// ```
+    pub fn window(
+        self,
+        window: glory_render::RichWindow,
+        commit: impl FnMut(&glory_render::RichWindowEdit) -> bool + 'static,
+    ) -> impl Widget {
+        let mut binding = Some((self, window, commit));
+        widget(move |scope| {
+            let (editor, window, mut commit) = binding.take().ok_or(crate::Error::Gone)?;
+            let start = window.range().start;
+            let mut editor = editor.document(window.document().clone());
+            editor.inner.handlers.remove(&EventKind::RichEdit);
+            let node = editor.inner.build_node(scope)?;
+            let weak = scope.downgrade();
+            scope.on(node, EventKind::RichEdit, move |event| {
+                let Event::RichEdit(snapshot) = event else {
+                    return;
+                };
+                if snapshot.composing {
+                    return;
+                }
+                let Some(scope) = weak.upgrade() else { return };
+                let mut update = || -> Result {
+                    let (current, revision) = scope.rich_editor_value(node)?;
+                    if revision != snapshot.revision || !scope.rich_editor_editable(node)? {
+                        return Ok(());
+                    }
+                    let window = glory_render::RichWindow::new(start, current)?;
+                    let Some(edit) = window.edit(&snapshot)? else {
+                        return Ok(());
+                    };
+                    let accepted = if commit(&edit) {
+                        edit.after()
+                    } else {
+                        edit.before()
+                    };
+                    // A host callback may itself have replaced the document.
+                    if scope.rich_editor_value(node)?.1 == revision {
+                        scope.set_rich_document(node, accepted.document().clone())?;
+                    }
+                    Ok(())
+                };
+                if let Err(error) = update()
+                    && let Ok(session) = scope.session()
+                {
+                    session.report(error);
+                }
+            })
+        })
+    }
     pub fn document(
         mut self,
         value: impl Into<Vary<std::sync::Arc<glory_render::RichDocument>>>,

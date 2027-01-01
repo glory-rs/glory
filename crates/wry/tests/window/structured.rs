@@ -14,6 +14,8 @@ pub(super) fn mount(app: &WindowApp) -> glory_ui::Result {
     let header_state = scope.cage(String::new());
     let edit_state = scope.cage(String::new());
     let rich_state = scope.cage(String::new());
+    let commits = scope.cage(String::new());
+    let window = glory_render::RichWindow::new(900, Default::default())?;
     let node = scope.cage(None);
     let file_scope = scope.downgrade();
     let rich_scope = scope.downgrade();
@@ -145,6 +147,22 @@ pub(super) fn mount(app: &WindowApp) -> glory_ui::Result {
                     rich_state.revise(|v| *v = "rejected".into())
                 }),
             text().class("structured-rich-state").content(rich_state),
+            view().class("structured-page").fill((
+                rich_editor()
+                    .class("window-text")
+                    .window(window, move |change| {
+                        let text = change.after().document().plain_text();
+                        if text == "refuse" {
+                            return false;
+                        }
+                        commits.revise(|log| {
+                            log.push_str(&format!("{}:{text};", change.removed().start))
+                        });
+                        true
+                    }),
+                text().class("window-object").content("Figure"),
+                text().class("window-commits").content(commits),
+            )),
         )),
     )
 }
