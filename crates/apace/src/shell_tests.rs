@@ -928,8 +928,17 @@ fn real_windows_present_scroll_resume_and_release_owned_tasks() {
         error: Rc::default(),
     };
     let mut data = Vec::new();
+    let observed = Rc::new(RefCell::new([None, None]));
     for adaptive in [false, true] {
-        let (app, entry) = fixture(adaptive);
+        let (mut app, entry) = fixture(adaptive);
+        let events = observed.clone();
+        app.on_window_event(move |window, event| {
+            if matches!(event, WindowEvent::RedrawRequested) {
+                let mut ids = events.borrow_mut();
+                let id = ids[usize::from(adaptive)].get_or_insert(window.id());
+                assert_eq!(*id, window.id());
+            }
+        });
         data.push(entry);
         shell.add_window(
             app,
@@ -962,6 +971,10 @@ fn real_windows_present_scroll_resume_and_release_owned_tasks() {
         .unwrap();
     let _ = stop.send(());
     watchdog.join().unwrap();
+    let [Some(first), Some(second)] = Rc::try_unwrap(observed).unwrap().into_inner() else {
+        panic!("missing per-window redraw");
+    };
+    assert_ne!(first, second);
     assert!(done.get());
     assert!(live.iter().all(|n| n.get() == 0));
     assert!(counts.iter().all(|count| count.try_get().is_err()));
