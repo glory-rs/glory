@@ -150,9 +150,12 @@ impl From<glory_ui::Error> for ShellError {
     }
 }
 
+type WindowObserver = Box<dyn FnMut(&dyn wingy::window::Window, &WindowEvent)>;
+
 /// Owns one App/document and its local tasks. Move it into Shell::add_window.
 /// Dropping the window drops App before the executor, cancelling owned tasks.
 pub struct WindowApp {
+    observer: Option<WindowObserver>,
     app: App,
     renderer: Renderer,
     executor: Rc<Executor>,
@@ -197,6 +200,7 @@ impl WindowApp {
         });
         Self {
             app,
+            observer: None,
             renderer: renderer.expect("renderer factory"),
             executor,
             revision: Cell::new(0),
@@ -216,6 +220,17 @@ impl WindowApp {
             requested_visible: true,
         }
     }
+    /// Observe this window's native events before document dispatch. The observer
+    /// runs on the event-loop thread, cannot consume events, and is dropped with
+    /// this document. Registering again replaces the previous observer.
+    /// Use the borrowed window to position native children on redraw or resize.
+    pub fn on_window_event(
+        &mut self,
+        observer: impl FnMut(&dyn wingy::window::Window, &WindowEvent) + 'static,
+    ) {
+        self.observer = Some(Box::new(observer));
+    }
+
     pub fn app(&self) -> &App {
         &self.app
     }
@@ -2183,6 +2198,12 @@ impl ApplicationHandler for Shell {
             }
         }
         if let Some(view) = self.inner.windows.get_mut(&id) {
+            let app = (&mut *view.doc as &mut dyn std::any::Any)
+                .downcast_mut::<WindowApp>()
+                .expect("Shell only stores WindowApp documents");
+            if let Some(observer) = &mut app.observer {
+                observer(view.window.as_ref(), &event);
+            }
             prepare(view);
             #[cfg(all(
                 feature = "files",
