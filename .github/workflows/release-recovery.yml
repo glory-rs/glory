@@ -17,7 +17,11 @@ concurrency:
   cancel-in-progress: false
 jobs:
   publish:
-    runs-on: windows-latest
+    runs-on: >-
+      ${{ github.ref == 'refs/heads/main' &&
+          github.event_name == 'workflow_dispatch' &&
+          vars.WINDOWS_AMD64_RUNNER ||
+          'windows-latest' }}
     timeout-minutes: 360
     permissions:
       contents: write

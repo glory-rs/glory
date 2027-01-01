@@ -16,7 +16,11 @@ jobs:
         with:
           config: typos.toml
   format:
-    runs-on: windows-latest
+    runs-on: >-
+      ${{ github.ref == 'refs/heads/main' &&
+          github.event_name == 'push' &&
+          vars.WINDOWS_AMD64_RUNNER ||
+          'windows-latest' }}
     env:
       CARGO_TARGET_DIR: ${{ github.workspace }}/target
     defaults:

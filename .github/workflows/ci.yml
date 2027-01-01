@@ -13,7 +13,11 @@ jobs:
   quality:
     uses: ./.github/workflows/quality.yml
   semantic-ui:
-    runs-on: windows-latest
+    runs-on: >-
+      ${{ github.ref == 'refs/heads/main' &&
+          (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') &&
+          vars.WINDOWS_AMD64_RUNNER ||
+          'windows-latest' }}
     timeout-minutes: 90
     env:
       CARGO_TARGET_DIR: ${{ github.workspace }}/target

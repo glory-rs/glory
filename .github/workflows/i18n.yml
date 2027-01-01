@@ -6,7 +6,11 @@ permissions:
   contents: read
 jobs:
   i18n:
-    runs-on: windows-latest
+    runs-on: >-
+      ${{ github.ref == 'refs/heads/main' &&
+          github.event_name == 'push' &&
+          vars.WINDOWS_AMD64_RUNNER ||
+          'windows-latest' }}
     env:
       CARGO_TARGET_DIR: ${{ github.workspace }}/target
       CARGO_INCREMENTAL: '0'
