@@ -186,7 +186,9 @@ decoded RGBA per image. External font registrations allow 64 successful loads /
 32MiB per document; invalid font data consumes no successful-load quota. These
 limits are configurable. Reuse-cache bytes exclude live node ownership, engine
 metadata/system fonts and backend conversions; entry limits bound cache metadata.
-SVG is not enabled and its opaque tree is not charged as a guessed RGBA size.
+SVG decoding and painting are opt-in via `glory-apace/svg` or `glory/apace-svg`.
+Use trusted SVG assets. Opaque SVG trees are not charged as guessed RGBA sizes.
+Enabling SVG does not change loader URL policy. Use packaged asset URLs for icons.
 
 All external resource handlers now share 256 request leases (fetching, decoding
 and completed), a 32MiB completion charge and an 8MiB encoded-input limit.
@@ -213,7 +215,7 @@ UTF-8 bytes; CSS/SVG charge source bytes, with a count limit on their opaque
 structures. Diagnostic URLs/errors retain at most 4096/512 UTF-8 bytes and cannot
 retain a larger String capacity. CSS/SVG AST overhead, decoder scratch, queued
 request metadata, live nodes/fonts/cache and paint surfaces have separate
-ownership; this is not a total-process RSS budget. Glory does not enable SVG/WOFF.
+ownership; this is not a total-process RSS budget. SVG is optional and WOFF stays disabled.
 
 `LoadConfig::mounts` explicitly grants up to 32 read-only directory roots using
 named `asset://` hosts. `app` remains reserved for the immutable embedded package:

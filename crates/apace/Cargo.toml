@@ -20,6 +20,7 @@ permissions = ["dep:glory-native-io", "glory-native-io/permissions"]
 clipboard = ["dep:glory-native-io", "glory-native-io/clipboard", "dep:futures-timer"]
 files = ["dep:glory-native-io", "glory-native-io/files", "dep:futures-timer", "dep:tokio"]
 paint = ["dep:apace-paint", "dep:anyrender", "dep:kurbo", "dep:peniko", "apace-dom/custom-widget", "apace-paint/custom-widget"]
+svg = ["paint", "apace-paint/svg"]
 raster = ["paint", "dep:anyrender_vello_cpu"]
 # Backend-neutral plumbing; select shell or shell-cpu for a window host.
 shell-base = ["paint", "dep:glory-core", "dep:glory-ui", "dep:apace-shell", "dep:wingy", "dep:keyboard-types"]
