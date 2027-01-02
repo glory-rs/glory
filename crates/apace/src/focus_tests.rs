@@ -655,3 +655,36 @@ fn huge_fixed_and_measured_lists_pin_native_editors_and_navigate_without_source_
         assert_eq!(app.renderer.stats().nodes, 0);
     }
 }
+
+#[test]
+fn focused_view_key_can_consume_tab_without_intercepting_editor_input() {
+    let mut app = WindowApp::new();
+    let target = app.app.scope().cage(None);
+    let editor = app.app.scope().cage(None);
+    app.mount(
+        view().fill((
+            view()
+                .focus(FocusMode::TabStop)
+                .node_ref(target)
+                .fill(glory_ui::text().content("Surface")),
+            input().node_ref(editor).name("Editor"),
+        )),
+    )
+    .unwrap();
+    settle(&mut app);
+    let id = target.get().unwrap();
+    let seen = std::rc::Rc::new(std::cell::Cell::new(0));
+    let log = seen.clone();
+    app.on_focused_view_key(move |from, key, _| {
+        assert_eq!(from, id);
+        log.set(log.get() + 1);
+        key.key == "Tab" && !key.shift
+    });
+    focus(&mut app, id);
+    key(&mut app, Key::Named(NamedKey::Tab), Modifiers::empty());
+    assert_eq!(focused(&app), Some(id));
+    key(&mut app, Key::Named(NamedKey::Tab), Modifiers::SHIFT);
+    assert_eq!(focused(&app), editor.get());
+    key(&mut app, Key::Character("z".into()), Modifiers::empty());
+    assert_eq!(seen.get(), 2);
+}

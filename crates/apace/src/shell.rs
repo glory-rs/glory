@@ -150,12 +150,15 @@ impl From<glory_ui::Error> for ShellError {
     }
 }
 
+type ViewKeyHandler = Box<dyn FnMut(NodeId, glory_render::KeyboardInput<'_>, Option<&str>) -> bool>;
+
 type WindowObserver = Box<dyn FnMut(&dyn wingy::window::Window, &WindowEvent)>;
 
 /// Owns one App/document and its local tasks. Move it into Shell::add_window.
 /// Dropping the window drops App before the executor, cancelling owned tasks.
 pub struct WindowApp {
     observer: Option<WindowObserver>,
+    view_key: Option<ViewKeyHandler>,
     app: App,
     renderer: Renderer,
     executor: Rc<Executor>,
@@ -201,6 +204,7 @@ impl WindowApp {
         Self {
             app,
             observer: None,
+            view_key: None,
             renderer: renderer.expect("renderer factory"),
             executor,
             revision: Cell::new(0),
@@ -229,6 +233,25 @@ impl WindowApp {
         observer: impl FnMut(&dyn wingy::window::Window, &WindowEvent) + 'static,
     ) {
         self.observer = Some(Box::new(observer));
+    }
+
+    /// Offer physical key presses to the focused View before default navigation.
+    /// Match the mounted NodeId and return true only for handled keys. Editors,
+    /// composition and unfocused ancestors never enter this callback. The final
+    /// argument is the platform text, which may differ from the logical key.
+    pub fn on_focused_view_key(
+        &mut self,
+        handler: impl FnMut(NodeId, glory_render::KeyboardInput<'_>, Option<&str>) -> bool + 'static,
+    ) {
+        self.view_key = Some(Box::new(handler));
+    }
+
+    fn focused_view(&self) -> Option<NodeId> {
+        let mut state = self.renderer.0.borrow_mut();
+        state.sync_focus();
+        let id = state.focused?;
+        let node = state.mapper.tree().node(id).ok()?;
+        matches!(node.descriptor.view().props, glory_render::Props::View).then_some(id)
     }
 
     pub fn app(&self) -> &App {
@@ -348,6 +371,28 @@ impl Document for WindowApp {
         }))
     }
     fn handle_ui_event(&mut self, mut event: UiEvent) {
+        if let UiEvent::KeyDown(key) = &event
+            && !key.is_composing
+            && self.view_key.is_some()
+            && let Some(id) = self.focused_view()
+            && let Some(handler) = &mut self.view_key
+            && handler(
+                id,
+                glory_render::KeyboardInput {
+                    key: &key.key.to_string(),
+                    control: key.modifiers.contains(Modifiers::CONTROL),
+                    meta: key.modifiers.contains(Modifiers::META),
+                    alt: key.modifiers.contains(Modifiers::ALT),
+                    shift: key.modifiers.contains(Modifiers::SHIFT),
+                    repeat: key.is_auto_repeating,
+                    ..Default::default()
+                },
+                key.text.as_deref(),
+            )
+        {
+            self.renderer.invalidate();
+            return;
+        }
         plot_pointer::begin_ui(&mut self.renderer.0.borrow_mut(), &event);
         #[cfg(feature = "routing")]
         if let UiEvent::KeyDown(key) = &event {
